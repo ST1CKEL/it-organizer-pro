@@ -1,8 +1,17 @@
 # Windows- und macOS-Vorschau
 
-Geplant: IT-Organizer Pro 0.5.1-beta.1 für Windows x64 (Setup.exe), macOS
+IT-Organizer Pro 0.5.1-beta.1 für Windows x64 (Setup.exe), macOS
 Apple Silicon und macOS Intel (jeweils DMG und komprimiertes App-Bundle).
-Die Pakete sind erst nach einem erfolgreichen nativen Build vorhanden.
+
+Stand 22.10.2026: Alle drei nativen Builds sind erfolgreich abgeschlossen.
+Pro Plattform bestanden 46 JavaScript- und 42 Rust-Tests. Der
+[Build-Lauf](https://github.com/ST1CKEL/it-organizer-pro/actions/runs/39844660463)
+verwendet den Quellcommit `0a5492f62cfd820c250f4977c8f5a53346db5c7e`.
+Die Installationsdateien liegen lokal unter `output/preview/`; Prüfsummen,
+App-Kennung und die tatsächlichen Binärarchitekturen wurden nach dem Download
+kontrolliert. Beide Mac-Builds prüften zusätzlich App-Signatur und DMG.
+Prüfprotokolle liegen unter `output/security-review/desktop-preview/`.
+Die Dateien wurden noch nicht auf stickelbroeck.com veröffentlicht.
 
 Diese Versionen sind experimentell. Ein erfolgreicher Build und automatisierte
 Tests ersetzen keine Prüfung von Installation, Darstellung, Dateidialogen,
