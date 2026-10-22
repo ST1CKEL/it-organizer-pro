@@ -1,0 +1,16 @@
+node_modules/
+dist/
+output/
+src-tauri/target/
+web/target/
+web/public/
+.env
+*.secret
+
+# Local data, credentials and generated build metadata
+*.age
+*.itbackup
+*.pem
+*.key
+.env.*
+src-tauri/gen/

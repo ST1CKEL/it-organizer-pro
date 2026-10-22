@@ -1,0 +1,24 @@
+{
+  "name": "it-organizer-pro",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/launch.mjs",
+    "dev": "npm run prepare:frontend && tauri dev --no-dev-server",
+    "test": "node --test tests/*.test.js",
+    "check": "node --check workflows.js && node --check productivity.js && node --check import-impact.js && node --check save-state.js && node --check app.js && node --check model.js && node --check native.js && node --check features.js && node --check transfers.js && node --check gate.js && node --check web-bridge.js",
+    "build": "node scripts/build-release.mjs",
+    "prepare:frontend": "node scripts/prepare-frontend.mjs",
+    "test:native": "cargo test --release --features custom-protocol --manifest-path src-tauri/Cargo.toml",
+    "smoke:native": "node scripts/native-smoke.mjs",
+    "postbuild": "node scripts/package-desktop.mjs && node scripts/prepare-release.mjs",
+    "install:launcher": "node scripts/install-launcher.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.4"
+  }
+}

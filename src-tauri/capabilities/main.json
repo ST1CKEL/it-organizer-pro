@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-window",
+  "description": "Local application window; file and clipboard operations are limited to Rust commands.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

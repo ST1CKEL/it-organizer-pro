@@ -1,0 +1,66 @@
+name: Desktop preview (Windows and macOS)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-preview-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            artifact: windows-x86_64
+          - name: macOS Apple Silicon
+            runner: macos-15
+            target: aarch64-apple-darwin
+            artifact: macos-arm64
+          - name: macOS Intel
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+            artifact: macos-x86_64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal
+          rustup override set 1.98.1
+          rustup target add '${{ matrix.target }}'
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Check JavaScript and run tests
+        run: |
+          npm run check
+          npm test
+          npm run prepare:frontend
+      - name: Run native Rust tests
+        run: cargo test --locked --release --features custom-protocol --manifest-path src-tauri/Cargo.toml
+      - name: Build experimental installer
+        run: node scripts/build-preview.mjs '${{ matrix.target }}'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: it-organizer-preview-${{ matrix.artifact }}
+          path: output/preview/${{ matrix.artifact }}/
+          if-no-files-found: error
+          retention-days: 14

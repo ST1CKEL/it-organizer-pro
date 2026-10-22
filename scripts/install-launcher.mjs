@@ -1,0 +1,11 @@
+import { copyFile, mkdir, access } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root=fileURLToPath(new URL('../',import.meta.url));
+const source=join(root,'output/linux/IT-Organizer Pro.desktop');
+await access(join(root,'output/linux/IT-Organizer-Pro'));await access(source);
+const directory=join(process.env.XDG_DATA_HOME||join(homedir(),'.local/share'),'applications');
+await mkdir(directory,{recursive:true});
+await copyFile(source,join(directory,'de.it-organizer.pro.desktop'));
+console.log('IT-Organizer Pro ist im persönlichen App-Menü eingetragen.');
