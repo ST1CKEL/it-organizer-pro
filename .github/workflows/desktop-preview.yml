@@ -55,7 +55,7 @@ jobs:
           npm test
           npm run prepare:frontend
       - name: Run native Rust tests
-        run: cargo test --locked --release --features custom-protocol --manifest-path src-tauri/Cargo.toml
+        run: cargo test --locked --release --target '${{ matrix.target }}' --features custom-protocol --manifest-path src-tauri/Cargo.toml
       - name: Build experimental installer
         run: node scripts/build-preview.mjs '${{ matrix.target }}'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
