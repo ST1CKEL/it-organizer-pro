@@ -1,4 +1,12 @@
-# IT-Organizer Pro 0.6.0
+# IT-Organizer Pro
+
+Die neue native Desktop-Ausgabe liegt in [`native/`](native/README.md): **C#/.NET 10 für das Backend, Rust/egui für die Oberfläche**, ohne HTML oder WebView. Sie startet leer, verwendet einen eigenen verschlüsselten Arbeitsbereich und kann Sicherungen der bisherigen App importieren.
+
+Unter Linux: `native/output/linux/IT-Organizer-Pro/IT-Organizer-Pro` starten oder den Menüeintrag **IT-Organizer Pro Native** verwenden. Den Ordner erzeugt `native/scripts/build-linux.sh`; Laufzeit und Importmodul sind im Paket enthalten. Funktionsumfang, Systemwechsel und Grenzen stehen in der [nativen Anleitung](native/README.md), die Prüfungen im [Prüfstand](native/VALIDATION.md). Native Plattform-Builds laufen über [GitHub Actions](../../actions/workflows/native-desktop.yml).
+
+## Dokumentation der bisherigen Tauri-Ausgabe 0.6.0
+
+Die folgenden Abschnitte beziehen sich auf die bisherige Architektur und ihre Dateiformate. Diese Installation sowie ihr Datenverzeichnis bleiben bei der nativen Neuentwicklung erhalten.
 
 Lokale Desktop-App von [Stickelbroeck Labs](https://stickelbroeck.com/#it-organizer-pro). Server bilden das Verzeichnis; ihre Untermenüs zeigen Übersicht, Schlüssel, Zugänge, Dokumentation, Git, KI-Freigaben und Verlauf. Die App benötigt keinen Webserver. Nutzdaten werden nicht auf stickelbroeck.com hochgeladen; dort liegen Produktinformationen, Downloads und Updates.
 
