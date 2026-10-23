@@ -2,7 +2,9 @@
 
 Die neue native Desktop-Ausgabe liegt in [`native/`](native/README.md): **C#/.NET 10 für das Backend, Rust/egui für die Oberfläche**, ohne HTML oder WebView. Sie startet leer, verwendet einen eigenen verschlüsselten Arbeitsbereich und kann Sicherungen der bisherigen App importieren.
 
-Unter Linux: `native/output/linux/IT-Organizer-Pro/IT-Organizer-Pro` starten oder den Menüeintrag **IT-Organizer Pro Native** verwenden. Den Ordner erzeugt `native/scripts/build-linux.sh`; Laufzeit und Importmodul sind im Paket enthalten. Funktionsumfang, Systemwechsel und Grenzen stehen in der [nativen Anleitung](native/README.md), die Prüfungen im [Prüfstand](native/VALIDATION.md). Native Plattform-Builds laufen über [GitHub Actions](../../actions/workflows/native-desktop.yml).
+Unter Linux: `native/output/linux/IT-Organizer-Pro/IT-Organizer-Pro` starten oder den Menüeintrag **IT-Organizer Pro Native** verwenden. Den Ordner erzeugt `native/scripts/build-linux.sh`; Laufzeit und Importmodul sind im Paket enthalten. Funktionsumfang, Systemwechsel und Grenzen stehen in der [nativen Anleitung](native/README.md), die Prüfungen im [Prüfstand](native/VALIDATION.md). Native Plattform-Builds laufen über [GitHub Actions](https://github.com/ST1CKEL/it-organizer-pro/actions/runs/39966333305).
+
+Das [Build-Ergebnis für Linux, Windows und beide Mac-Architekturen](docs/NATIVE-1.0.0-BUILD.md) dokumentiert Pakete, durchgeführte Prüfungen und noch offene Plattformtests.
 
 ## Dokumentation der bisherigen Tauri-Ausgabe 0.6.0
 
