@@ -17,6 +17,7 @@ public sealed class Api(Workspace workspace)
         string,
         (WorkspaceData Data, long Expires, string Kind)
     > previews = new();
+    readonly object previewGate = new();
     long backupRetryAfter;
     string backupError = "";
 
@@ -575,6 +576,13 @@ public sealed class Api(Workspace workspace)
 
     object Preview(JsonElement a, string kind)
     {
+        lock (previewGate)
+            return PreviewCore(a, kind);
+    }
+
+    object PreviewCore(JsonElement a, string kind)
+    {
+        var generation = Workspace.Generation;
         var path = S(a, "path");
         CryptoStore.SafePath(path);
         WorkspaceData d;
@@ -600,6 +608,8 @@ public sealed class Api(Workspace workspace)
                 }
             }
         }
+        if (generation != Workspace.Generation)
+            throw new InvalidOperationException("APP_LOCKED");
         previews.Clear();
         var id = Guid.NewGuid().ToString("N");
         previews[id] = (d, Environment.TickCount64 + 300000, kind);

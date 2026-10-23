@@ -248,7 +248,7 @@ impl App {
             .map(|b| b.rx.try_iter().collect::<Vec<_>>())
             .unwrap_or_default();
         for reply in replies {
-            if reply.epoch != self.epoch && reply.method != "fatal" {
+            if reply.epoch != self.epoch && reply.method != "fatal" && reply.method != "locked" {
                 continue;
             }
             self.busy.remove(&reply.method);
@@ -263,6 +263,10 @@ impl App {
                     }
                 }
                 Ok(v) => match reply.method.as_str() {
+                    "locked" => {
+                        self.clear();
+                        self.call("status", json!({}));
+                    }
                     "status" => {
                         let open = v["workspace"]["unlocked"] == true;
                         if !open && self.unlocked {
@@ -1697,8 +1701,24 @@ impl App {
             let mut cancel = false;
             let mut submit = false;
             egui::Modal::new(egui::Id::unique("form")).show(ctx, |ui| {
-                submit = form.ui(ui);
-                if ui.button("Abbrechen").clicked() {
+                let busy = self.busy.contains(&form.method);
+                ui.add_enabled_ui(!busy, |ui| {
+                    submit = form.ui(ui);
+                });
+                if busy {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("Vorgang läuft …");
+                    });
+                }
+                if ui
+                    .button(if busy {
+                        "Dialog schließen"
+                    } else {
+                        "Abbrechen"
+                    })
+                    .clicked()
+                {
                     cancel = true;
                 }
             });

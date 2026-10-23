@@ -27,6 +27,7 @@ if mac:
     subprocess.run(['codesign','--force','--deep','--sign','-',str(app)],check=True)
     subprocess.run(['codesign','--verify','--deep','--strict',str(app)],check=True)
 (out/'build-status.json').write_text(json.dumps(dict(version='1.0.0',platform=platform,manualPlatformTest=False,publisherSignature='ad-hoc; not notarized' if mac else 'unsigned',architecture='C#/.NET 10 backend; Rust/egui frontend'),indent=2))
+subprocess.run([sys.executable,str(root/'native/scripts/collect-licenses.py'),str(licenses/'THIRD-PARTY-NOTICES.txt')],check=True)
 with zipfile.ZipFile(out.with_suffix('.zip'),'w',zipfile.ZIP_DEFLATED) as archive:
     for path in out.rglob('*'):
         if path.is_file():archive.write(path,path.relative_to(out.parent))

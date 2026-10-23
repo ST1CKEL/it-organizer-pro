@@ -32,6 +32,11 @@ try
     {
         broker.RevokeAll();
         api.ClearPreviews();
+        try
+        {
+            Console.Out.WriteLine(Json.Write(new { notification = "locked" }));
+        }
+        catch (IOException) { }
     };
     broker.Start();
     monitor.Start();
@@ -54,7 +59,7 @@ try
     });
     var writerGate = new SemaphoreSlim(1);
     var operations = new System.Collections.Concurrent.ConcurrentDictionary<Guid, Task>();
-    async Task Respond(JsonElement root)
+    async Task Respond(JsonElement root, int? expectedGeneration = null)
     {
         var id = root.TryGetProperty("id", out var value)
             ? value.Clone()
@@ -62,6 +67,8 @@ try
         string response;
         try
         {
+            if (expectedGeneration is { } expected && workspace.Generation != expected)
+                throw new InvalidOperationException("APP_LOCKED");
             var input = root.TryGetProperty("args", out var a)
                 ? a
                 : JsonSerializer.SerializeToElement(new { });
@@ -106,7 +113,7 @@ try
     {
         using var request = JsonDocument.Parse(line);
         var root = request.RootElement.Clone();
-        // Only network operations run concurrently. Mutations retain request order.
+        // Network and read-only preview operations run concurrently. Mutations retain request order.
         if (
             Api.S(root, "method")
             is "host-scan"
@@ -114,6 +121,9 @@ try
                 or "check-update"
                 or "download-update"
                 or "mcp-test"
+                or "preview-backup"
+                or "preview-previous"
+                or "preview-import"
         )
         {
             if (operations.Count >= 6)
@@ -131,7 +141,8 @@ try
                 continue;
             }
             var job = Guid.NewGuid();
-            var task = Task.Run(() => Respond(root));
+            var generation = workspace.Generation;
+            var task = Task.Run(() => Respond(root, generation));
             operations[job] = task;
             _ = task.ContinueWith(completed => operations.TryRemove(job, out var removed));
         }

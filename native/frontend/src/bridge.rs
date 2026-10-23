@@ -94,6 +94,16 @@ impl Bridge {
                     break;
                 }
                 if let Ok(v) = serde_json::from_str::<Value>(&line) {
+                    if v["notification"] == "locked" {
+                        let _ = replies.send(Reply {
+                            method: "locked".into(),
+                            epoch: 0,
+                            value: Ok(Value::Null),
+                        });
+                        line.zeroize();
+                        ctx.request_repaint();
+                        continue;
+                    }
                     let id = v["id"].as_u64().unwrap_or(0);
                     if let Some((method, epoch)) = map.lock().unwrap().remove(&id) {
                         let value = if v["ok"] == true {

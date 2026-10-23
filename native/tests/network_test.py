@@ -14,12 +14,13 @@ def check(value, name):
 class Rpc:
     def __init__(self, args):
         self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
-        self.pending = {}; self.serial = 0; self.guard = threading.Lock()
+        self.notifications = []; self.pending = {}; self.serial = 0; self.guard = threading.Lock()
         threading.Thread(target=self.read, daemon=True).start()
     def read(self):
         for line in self.p.stdout:
             try:
                 obj=json.loads(line)
+                if 'notification' in obj: self.notifications.append(obj['notification'])
                 if obj.get('id') in self.pending: self.pending[obj['id']].put(obj)
             except Exception: pass
     def request(self, method, args={}, mcp=False, timeout=15):
@@ -96,7 +97,7 @@ with tempfile.TemporaryDirectory(prefix='itop-network-') as directory:
                 rpc.call('approve',{'id':pending[0]['id'],'allow':True})
                 result=future.result(10);check('echo individually-approved' in commands and 'result' in result,'approved exact command executes once')
                 check(not rpc.request('approve',{'id':pending[0]['id'],'allow':True})['ok'],'approval cannot be reused')
-            rpc.call('lock');check(not pathlib.Path(grant['profile']).exists(),'lock removes MCP credential profile')
+            rpc.call('lock');check('locked' in rpc.notifications,'backend immediately notifies frontend about lock');check(not pathlib.Path(grant['profile']).exists(),'lock removes MCP credential profile')
             check('error' in mcp.request('tools/list',{},True),'MCP fails closed after app lock')
         finally:mcp.close()
         rpc.call('unlock',{'password':'network-master-passphrase'})

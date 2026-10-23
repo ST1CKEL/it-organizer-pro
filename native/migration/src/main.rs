@@ -9,7 +9,7 @@ struct Request {
 }
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut input = Zeroizing::new(String::new());
-    std::io::stdin().take(16000).read_to_string(&mut input)?;
+    std::io::stdin().take(100000).read_to_string(&mut input)?;
     let mut request: Request = serde_json::from_str(&input)?;
     let metadata = std::fs::symlink_metadata(&request.path)?;
     if !metadata.is_file()
