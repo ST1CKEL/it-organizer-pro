@@ -48,7 +48,7 @@ fn master_status(
     if !unlocked && !master.is_opening() && master.workspace.has_session() {
         lock_all(&app, "inactivity");
     }
-    serde_json::json!({"exists":master.exists(),"unlocked":unlocked,"existingVault":vault.path.exists(),"web":false,"recoverable":true,"idleMinutes":master.workspace.idle_minutes(),"remainingSeconds":master.workspace.remaining_seconds(),"pendingSave":master.workspace.has_pending(),"systemLock":system_lock::status()})
+    serde_json::json!({"exists":master.exists(),"unlocked":unlocked,"existingVault":vault.path.exists(),"existingCatalog":master.workspace.directory.join("catalog.json").exists()||master.workspace.directory.join("catalog.age").exists(),"web":false,"recoverable":true,"idleMinutes":master.workspace.idle_minutes(),"remainingSeconds":master.workspace.remaining_seconds(),"pendingSave":master.workspace.has_pending(),"systemLock":system_lock::status()})
 }
 #[tauri::command]
 async fn master_unlock(
@@ -109,7 +109,7 @@ fn guarded_handler<R: tauri::Runtime>(
     move |invoke| {
         #[cfg(feature = "smoke-test")]
         if std::env::var_os("IT_ORGANIZER_SMOKE_REPORT").is_some()
-            && ["smoke_report", "smoke_capture"].contains(&invoke.message.command())
+            && ["smoke_report", "smoke_capture", "smoke_window_size"].contains(&invoke.message.command())
         {
             return handler(invoke);
         }
@@ -1029,6 +1029,14 @@ async fn smoke_mcp_call(
 }
 #[cfg(feature = "smoke-test")]
 #[tauri::command]
+fn smoke_seed_catalog(workspace: State<'_, Arc<workspace::Workspace>>) -> Result<(), String> {
+    if std::env::var_os("IT_ORGANIZER_SMOKE_REPORT").is_none() {
+        return Err("Nur im isolierten Testlauf verfügbar".into());
+    }
+    workspace.save_catalog(include_str!("../tests/catalog-fixture.json"))
+}
+#[cfg(feature = "smoke-test")]
+#[tauri::command]
 fn smoke_report(app: tauri::AppHandle, report: serde_json::Value) -> Result<(), String> {
     let path = std::env::var("IT_ORGANIZER_SMOKE_REPORT").map_err(|e| e.to_string())?;
     fs::write(
@@ -1081,6 +1089,7 @@ fn smoke_window_size(
 async fn smoke_capture(app: tauri::AppHandle, name: String) -> Result<(), String> {
     use webkit2gtk::WebViewExt;
     if ![
+        "empty-light", "empty-dark", "setup-light", "overview-light", "new-server-light",
         "credentials",
         "maintenance",
         "recovery",
@@ -1317,6 +1326,7 @@ fn main() {
         revoke_agent_grant,
         decide_agent_request,
         smoke_report,
+        smoke_seed_catalog,
         smoke_verify_update,
         smoke_seed_private,
         smoke_backup_preview,

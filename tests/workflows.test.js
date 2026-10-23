@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialData,validData,searchServers} from '../model.js';
+import {initialData} from './fixtures/catalog.js';import {validData,searchServers} from '../model.js';
 import {templateFrom,validDate,validReminder,afterDays,reminders} from '../workflows.js';
 test('templates copy operational defaults without identities, secrets or history',()=>{const s=initialData().servers[0];s.credentials=[{secret:'no'}];s.owner='operator';const t=templateFrom(s,'template','Linux');for(const field of ['host','keyId','notes','repositories','credentials','history','owner','archived','reminders'])assert.equal(field in t,false,field);assert.notEqual(t.services,s.services);const d=initialData();d.templates=[t];assert.equal(validData(d),true);});
 test('server archive changes active fleet and reminders without deleting records',()=>{const d=initialData(),s=d.servers[0];s.reminders=[{id:'r1',title:'Schlüssel prüfen',kind:'rotation',due:'2026-10-20',owner:'Martin',done:false,repeatDays:90}];assert.equal(reminders(d).length,1);s.archived=true;assert.equal(searchServers(d).some(v=>v.id===s.id),false);assert.deepEqual(searchServers(d,'','',{archive:'archived'}).map(s=>s.id),[s.id]);assert.equal(reminders(d).length,0);assert.equal(reminders(d,s.id).length,1);assert.equal(validData(d),true);s.archived=false;assert.equal(reminders(d).length,1);});

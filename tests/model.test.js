@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialData, searchServers, issues, parseSSH, importRows, validData } from '../model.js';
+import {initialData} from './fixtures/catalog.js';import {searchServers,issues,parseSSH,importRows,validData} from '../model.js';
 test('seed is valid and relations remain intact after renaming', () => {
   const data = initialData(); assert.ok(validData(data));
   const key = data.keys[0]; key.name = 'renamed-key'; data.servers[0].name = 'renamed-host';

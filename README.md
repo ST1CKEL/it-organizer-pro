@@ -1,14 +1,18 @@
-# IT-Organizer Pro 0.5.0
+# IT-Organizer Pro 0.6.0
 
 Lokale Desktop-App von [Stickelbroeck Labs](https://stickelbroeck.com/#it-organizer-pro). Server bilden das Verzeichnis; ihre Untermenüs zeigen Übersicht, Schlüssel, Zugänge, Dokumentation, Git, KI-Freigaben und Verlauf. Die App benötigt keinen Webserver. Nutzdaten werden nicht auf stickelbroeck.com hochgeladen; dort liegen Produktinformationen, Downloads und Updates.
 
 ## Starten
 
-Unter Linux `output/linux/IT-Organizer-Pro` starten oder den eingerichteten Menüeintrag verwenden. Das Fedora-Paket heißt `IT-Organizer-Pro-0.5.0-1.x86_64.rpm`. Die derzeit gebauten Pakete sind für Linux x86_64 mit Fedora 44, GTK 3 und WebKitGTK 4.1 vorgesehen. Node.js ist zum Benutzen nicht erforderlich. Eine zweite Instanz aktiviert das vorhandene Fenster.
+Unter Linux `output/linux/IT-Organizer-Pro` starten oder den eingerichteten Menüeintrag verwenden. Das Fedora-Paket heißt `IT-Organizer-Pro-0.6.0-1.x86_64.rpm`. Die derzeit gebauten Pakete sind für Linux x86_64 mit Fedora 44, GTK 3 und WebKitGTK 4.1 vorgesehen. Node.js ist zum Benutzen nicht erforderlich. Eine zweite Instanz aktiviert das vorhandene Fenster.
 
 Für Windows x64 sowie macOS Intel und Apple Silicon ist ein separater, experimenteller Build-Workflow eingerichtet. Build-Status, Grenzen und Anleitung: [Windows-/macOS-Vorschau](docs/DESKTOP-PREVIEW.md). Eine manuelle Prüfung auf diesen Betriebssystemen steht noch aus. Das Sicherungsformat ist unabhängig vom Betriebssystem; auf dem Zielsystem wird zusätzlich eine passende App-Version benötigt. Der native SSH-/MCP-Broker und die Integration der Gerätesperre sind derzeit für Linux umgesetzt.
 
-Beim ersten Start zwischen **Leer beginnen**, **Demo ansehen** und **Sicherung wiederherstellen** wählen. Die Demo enthält ausschließlich dokumentarische Beispieladressen und Fingerprints. Für echte Verbindungen einen echten Schlüssel importieren oder erzeugen und zuordnen.
+Beim ersten Start eine Master-Passphrase festlegen. Ein neuer Arbeitsbereich startet ohne Server, Schlüssel oder Beispieldaten. **Server hinzufügen** benötigt zunächst nur Name und Adresse; weitere Angaben lassen sich bei Bedarf aufklappen. **Sicherung wiederherstellen** bleibt am Sperrbildschirm verfügbar. Ein bereits vorhandener lokaler Katalog wird beibehalten; die Einrichtung weist darauf hin.
+
+**Hell / Dunkel** lässt sich am Sperrbildschirm und oben im Arbeitsbereich umschalten. Ohne eigene Auswahl folgt die App der Systemeinstellung. Die gewählte Darstellung bleibt auf dem Gerät gespeichert.
+
+Die Seitenleiste zeigt Server und ihre wichtigsten Bereiche. KI-Freigabe, Wartung und Verlauf stehen beim Server unter **Weitere Bereiche**; globale Termine, KI-Freigaben, Klärung und Schlüssel unter **Weitere Werkzeuge**. **Mehr** beim Server enthält Verwaltung und Export. Serverdaten lassen sich in der Übersicht aufklappen.
 
 ## Master-Zugang und lokale Verschlüsselung
 
@@ -46,7 +50,7 @@ Ein leeres Geheimnisfeld beim Bearbeiten behält den bisherigen Wert. Entfernte 
 
 ## Serverarchiv und Vorlagen
 
-Beim Server **Verwalten** öffnen. Archivieren erhält Dokumentation, Git-Zuordnungen, Termine und Tresoreinträge; vorhandene KI-Freigaben werden endgültig widerrufen. Im Filter **Bestand → Archivierte Server** lassen sich Server wiederherstellen. Für KI-Zugriff ist danach eine neue Freigabe erforderlich.
+Beim Server **Mehr → Verwalten** öffnen. Archivieren erhält Dokumentation, Git-Zuordnungen, Termine und Tresoreinträge; vorhandene KI-Freigaben werden endgültig widerrufen. Im Filter **Bestand → Archivierte Server** lassen sich Server wiederherstellen. Für KI-Zugriff ist danach eine neue Freigabe erforderlich.
 
 Duplizieren und Vorlagen übernehmen ausschließlich Grundeinstellungen wie Betriebssystem, Rolle, Dienste, Port und Sammlung. Zieladresse, SSH-Schlüssel, Zugangsdaten, Notizen, Git-Zuordnungen und Termine werden separat erfasst. Vorlagen lassen sich in den Einstellungen verwenden oder löschen und sind Teil des verschlüsselten Katalogs und der Komplettsicherung.
 

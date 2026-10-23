@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialData } from '../model.js';
+import {initialData} from './fixtures/catalog.js';
 
 let calls = [];
 globalThis.window = { __TAURI__: { core: { invoke: async name => { calls.push(name); throw new Error('Unexpected native call'); } } } };

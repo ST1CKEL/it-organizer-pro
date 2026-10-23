@@ -14,8 +14,8 @@ export async function ensureMaster({recovery=false,signal,onUnlocking=()=>{},mes
   const aborted=()=>reject(signal.reason);
   signal?.addEventListener('abort',aborted,{once:true});
   const finish=value=>{checkCurrent();signal?.removeEventListener('abort',aborted);resolve(value);};
-  let preview=null,choice='empty';
-  const shell=(body)=>{checkCurrent();app.innerHTML=`<main class="lock-screen"><section class="lock-panel"><div class="lock-brand"><img src="assets/stickelbroeck-mark.png" alt=""><div><strong>Stickelbroeck <span>Labs</span></strong><small>IT-Organizer Pro</small></div></div>${body}<p id="master-error" role="alert" aria-live="polite">${escape(message)}</p></section></main>`;message='';};
+  let preview=null;
+  const shell=(body)=>{checkCurrent();app.innerHTML=`<main class="lock-screen"><section class="lock-panel">${window.organizerTheme?.controls()||''}<div class="lock-brand"><img src="assets/stickelbroeck-mark.png" alt=""><div><strong>Stickelbroeck <span>Labs</span></strong><small>IT-Organizer Pro</small></div></div>${body}<p id="master-error" role="alert" aria-live="polite">${escape(message)}</p></section></main>`;message='';};
   const run=(form,fn)=>{form.onsubmit=async ev=>{ev.preventDefault();if(signal?.aborted)return;const controls=[...form.querySelectorAll('button')];controls.forEach(b=>b.disabled=true);try{await fn(new FormData(form));}catch(error){if(!signal?.aborted&&form.isConnected){document.querySelector('#master-error').textContent=String(error);form.querySelectorAll('[type="password"]').forEach(i=>i.value='');}}finally{controls.forEach(b=>b.disabled=false);}};};
   const discard=async()=>{if(preview){await call('discard_full_backup',{id:preview.id}).catch(()=>{});checkCurrent();preview=null;}};
   const showRestore=()=>{
@@ -31,12 +31,12 @@ export async function ensureMaster({recovery=false,signal,onUnlocking=()=>{},mes
   };
   const showUnlock=()=>{
    const setup=!status.exists;
-   shell(`<h1>${setup?'Arbeitsbereich einrichten':'App entsperren'}</h1><p>${setup?'Server, Dokumentation und Schlüssel werden auf diesem Gerät verschlüsselt gespeichert.':'Entsperre deinen verschlüsselten Arbeitsbereich mit der Master-Passphrase.'}</p>${setup&&status.existingVault?'<p>Verwende die bisherige Passphrase des vorhandenen Tresors.</p>':''}<form id="master-form">${setup&&!status.existingVault?`<fieldset class="start-options"><legend>Beginnen mit</legend><label><input type="radio" name="start" value="empty" checked><span><strong>Leer beginnen</strong><small>Eigene Server und Schlüssel hinzufügen</small></span></label><label><input type="radio" name="start" value="demo"><span><strong>Demo ansehen</strong><small>Beispieldaten ohne echte Zugänge</small></span></label></fieldset>`:''}${passwordField('Master-Passphrase','passphrase',setup?'new-password':'current-password')}${setup?passwordField('Passphrase wiederholen','confirm')+passphraseHint:''}<button class="button primary" type="submit">${setup?'Arbeitsbereich anlegen':'Entsperren'}</button></form><button class="button" id="recover-workspace">Sicherung wiederherstellen</button><p class="lock-footnote">Die automatische Sperre lässt sich in den Sicherheitseinstellungen anpassen. Eine Sicherung kann auch bei beschädigtem Arbeitsbereich eingespielt werden.</p>`);
+   shell(`<h1>${setup?'Arbeitsbereich einrichten':'App entsperren'}</h1><p>${setup?'Lege eine Master-Passphrase fest. Danach kannst du deinen ersten Server hinzufügen.':'Entsperre deinen verschlüsselten Arbeitsbereich mit der Master-Passphrase.'}</p>${setup&&status.existingCatalog?'<p class="notice">Ein vorhandener lokaler Katalog wird übernommen. Deine gespeicherten Einträge bleiben erhalten.</p>':''}${setup&&status.existingVault?'<p>Verwende die bisherige Passphrase des vorhandenen Tresors.</p>':''}<form id="master-form">${passwordField('Master-Passphrase','passphrase',setup?'new-password':'current-password')}${setup?passwordField('Passphrase wiederholen','confirm')+passphraseHint:''}<button class="button primary" type="submit">${setup?'Arbeitsbereich anlegen':'Entsperren'}</button></form><button class="button" id="recover-workspace">Sicherung wiederherstellen</button><p class="lock-footnote">Die automatische Sperre lässt sich in den Sicherheitseinstellungen anpassen. Eine Sicherung kann auch bei beschädigtem Arbeitsbereich eingespielt werden.</p>`);
    document.querySelector('#recover-workspace').onclick=showRestore;
    run(document.querySelector('#master-form'),async f=>{
     const passphrase=String(f.get('passphrase'));if(setup&&!status.existingVault&&!validatePassphrase(passphrase))throw new Error('Die Passphrase muss 12 bis 1.024 Zeichen enthalten.');if(setup&&passphrase!==f.get('confirm'))throw new Error('Die Passphrasen stimmen nicht überein.');
-    choice=String(f.get('start')||'empty');onUnlocking(true);
-    try{await call('master_unlock',{passphrase,create:setup});document.querySelectorAll('input').forEach(i=>i.value='');setUnlocked(true);finish(setup?choice:null);}finally{onUnlocking(false);}
+    onUnlocking(true);
+    try{await call('master_unlock',{passphrase,create:setup});document.querySelectorAll('input').forEach(i=>i.value='');setUnlocked(true);finish(null);}finally{onUnlocking(false);}
    });
    document.querySelector('[name="passphrase"]').focus();
   };

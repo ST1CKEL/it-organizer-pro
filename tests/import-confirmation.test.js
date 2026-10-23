@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialData } from '../model.js';
+import {initialData} from './fixtures/catalog.js';
 import { exportItem } from '../transfers.js';
 
 let nativeCall;

@@ -25,7 +25,7 @@ try {
   if(!report.ok)throw new Error(JSON.stringify(report));
   await mkdir(join(root,'output'),{recursive:true});
   await import('node:fs/promises').then(fs=>fs.copyFile(reportPath,join(root,'output/native-smoke.json')));
-  for(const name of ['credentials','maintenance','recovery','fleet','overview','overview-wide','overview-compact','settings','keys','server-keys','access','knowledge','git','agent','approval','backup']) {
+  for(const name of ['new-server-light','empty-light','empty-dark','setup-light','overview-light','credentials','maintenance','recovery','fleet','overview','overview-wide','overview-compact','settings','keys','server-keys','access','knowledge','git','agent','approval','backup']) {
     await import('node:fs/promises').then(fs=>fs.copyFile(join(dir,`native-${name}.png`),join(root,`output/native-${name}.png`)));
   }
   console.log('Native Startprüfung bestanden:',report.checks.join(', '));

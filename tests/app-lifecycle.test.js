@@ -8,7 +8,7 @@ import { createSaveState } from '../save-state.js';
 // Catalog loads stay pending so a second lock can occur in the exact window
 // between a successful unlock and the first render.
 const source = (await readFile(new URL('../app.js', import.meta.url), 'utf8'))
-  .replace(/^import .*;\s*$/gm, '').replace(/^export \{ features \};\s*$/gm, '');
+  .replace(/^import .*;\s*$/gm, '').replace(/^export \{[^}]+\};\s*$/gm, '');
 function fixture() {
   const app = { innerHTML: '', addEventListener() {}, querySelector: selector => selector === '.lock-screen' && app.innerHTML.includes('lock-screen') ? {} : null };
   const dialog = { open: false, innerHTML: '', querySelectorAll: () => [], close() {} };

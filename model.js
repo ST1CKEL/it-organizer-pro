@@ -1,23 +1,6 @@
 import {validReminder,validTemplate} from './workflows.js';
 export const uid = () => crypto.randomUUID();
 export const today = () => new Intl.DateTimeFormat('de-DE').format(new Date());
-export const initialData = () => ({
-  version: 1,
-  keys: [
-    { id: 'key-apps', name: 'deploy-apps-2026', fingerprint: 'SHA256:demo-apps-n8pQ7', type: 'Ed25519', purpose: 'Deployment interner Anwendungen', created: '18.10.2026' },
-    { id: 'key-admin', name: 'homelab-admin', fingerprint: 'SHA256:demo-admin-k2Vx9', type: 'Ed25519', purpose: 'Administration im Homelab', created: '12.10.2026' },
-    { id: 'key-mail', name: 'mail-production', fingerprint: 'SHA256:demo-mail-r4Lc2', type: 'Ed25519', purpose: 'Wartung des Mailservers', created: '15.10.2026' },
-    { id: 'key-backup', name: 'backup-readonly', fingerprint: 'SHA256:demo-backup-b7Fm4', type: 'Ed25519', purpose: 'Lesender Zugriff auf Sicherungen', created: '16.10.2026' },
-    { id: 'key-old', name: 'legacy-migration', fingerprint: 'SHA256:demo-legacy-z9Jt1', type: 'RSA', purpose: 'Zuordnung noch offen', created: '01.10.2026' }
-  ],
-  servers: [
-    { id: 'srv-apps', name: 'apps-01', host: '192.0.2.20', port: 22, user: 'deploy', protocol: 'SSH', project: 'Projekte', environment: 'Produktion', os: 'Debian 13', role: 'Containerhost', purpose: 'Containerhost für interne Anwendungen', services: ['Docker', 'Nextcloud', 'Traefik'], network: 'Internes VPN erforderlich', keyId: 'key-apps', evidence: 'documented', source: 'Beispieldaten · SSH-Inventur', notes: [{ id: 'note-apps', title: 'Anwendungen und Betrieb', text: 'Nextcloud und interne Anwendungen laufen als Docker-Container. Traefik übernimmt den Reverse Proxy. Vor Wartungsarbeiten das interne VPN verbinden.', source: 'Beispiel einer Betriebsnotiz', date: '20.10.2026' }], history: [{ text: 'Beispielzuordnung für deploy-apps-2026 dokumentiert', date: '20.10.2026' }] },
-    { id: 'srv-proxmox', name: 'proxmox-01', host: '192.0.2.10', port: 22, user: 'admin', protocol: 'SSH', project: 'Homelab', environment: 'Infrastruktur', os: 'Proxmox VE', role: 'Virtualisierung', purpose: 'Virtuelle Maschinen und Container im Homelab', services: ['Proxmox', 'LXC'], network: 'Lokales Netzwerk', keyId: 'key-admin', evidence: 'documented', source: 'Beispieldaten · manuell erfasst', notes: [], history: [{ text: 'Server als Beispieldatensatz angelegt', date: '18.10.2026' }] },
-    { id: 'srv-mail', name: 'mail-01', host: '192.0.2.30', port: 22, user: 'admin', protocol: 'SSH', project: 'Projekte', environment: 'Produktion', os: 'Debian 12', role: 'Mailserver', purpose: 'Mailzustellung und Postfächer', services: ['Postfix', 'Dovecot'], network: 'Internes VPN erforderlich', keyId: 'key-mail', evidence: 'documented', source: 'Beispieldaten · manuell erfasst', notes: [], history: [] },
-    { id: 'srv-backup', name: 'backup-01', host: '192.0.2.40', port: 22, user: 'backup', protocol: 'SSH', project: 'Homelab', environment: 'Infrastruktur', os: 'Ubuntu 24.04 LTS', role: 'Sicherungsserver', purpose: 'Versionierte Sicherungen des Homelabs', services: ['Restic', 'SFTP'], network: 'Lokales Netzwerk', keyId: 'key-backup', evidence: 'documented', source: 'Beispieldaten · manuell erfasst', notes: [], history: [] },
-    { id: 'srv-win', name: 'win-admin', host: '192.0.2.50', port: 3389, user: 'administrator', protocol: 'RDP', project: 'Homelab', environment: 'Test', os: 'Windows 11', role: 'Administration', purpose: 'Windows-Testumgebung und Administration', services: ['RDP'], network: 'Lokales Netzwerk', keyId: '', evidence: 'suggested', source: 'Beispieldaten · noch zu dokumentieren', notes: [], history: [] }
-  ]
-});
 const serverNameOrder = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
 export function searchServers(data, query = '', project = '', filters = {}) {
   const terms = query.toLocaleLowerCase('de').trim().split(/\s+/).filter(Boolean);

@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {initialData,validData} from '../model.js';import{exportItem,importItem,validateTransfer,validRepository}from'../transfers.js';
+import {initialData} from './fixtures/catalog.js';import {validData} from '../model.js';import{exportItem,importItem,validateTransfer,validRepository}from'../transfers.js';
 const repo={id:'repo1',name:'Anwendung',remote:'git@github.com:example/app.git',path:'/srv/app',branch:'main',keyId:'key-admin',account:'git',notes:''};
 test('single server exports include only dependencies including Git keys',()=>{const d=initialData();d.servers[0].repositories=[repo];const b=exportItem(d,'server',d.servers[0].id);assert.equal(b.catalog.servers.length,1);assert.equal(b.catalog.keys.length,2);assert.ok(validateTransfer(b));assert.ok(!JSON.stringify(b).includes('privateKey'));});
 test('import maps duplicate fingerprints without stealing a local private-key ID',()=>{const d=initialData(),source=initialData();source.keys[0].fingerprint='SHA256:foreign';const b=exportItem(source,'key',source.keys[0].id);const r=importItem(d,b);assert.equal(r.keysAdded,1);assert.notEqual(r.keyId,source.keys[0].id);assert.equal(d.servers[0].keyId,'key-apps');assert.ok(validData(d));});

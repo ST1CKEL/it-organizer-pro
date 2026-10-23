@@ -83,3 +83,7 @@ Grundlagen: [GitHub-Runner](https://docs.github.com/en/actions/reference/runners
 [Tauri-Pipelines](https://v2.tauri.app/distribute/pipelines/github/),
 [Windows-Installer](https://v2.tauri.app/distribute/windows-installer/),
 [macOS-App-Bundles](https://v2.tauri.app/distribute/macos-application-bundle/).
+
+## Oberfläche 0.6.0
+
+Der aktuelle Quellstand enthält den vereinfachten Einstieg und Hell-/Dunkelmodus. Die Build-Konfiguration ist dafür auf `0.6.0-beta.1` gesetzt. Die oben dokumentierten, bereits erzeugten Vorschaupakete bleiben auf `0.5.1-beta.1`; für die neue Oberfläche wurden noch keine Windows-/macOS-Pakete gebaut.
