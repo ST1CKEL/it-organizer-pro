@@ -106,6 +106,7 @@ public sealed class SystemLock(Workspace workspace) : IDisposable
             catch (Exception) when (!stop.IsCancellationRequested) { }
             finally
             {
+                var wasConnected = session ? sessionConnected : systemConnected;
                 if (session)
                     sessionConnected = false;
                 else
@@ -118,7 +119,7 @@ public sealed class SystemLock(Workspace workspace) : IDisposable
                         process.Kill(true);
                     process.Dispose();
                 }
-                if (!stop.IsCancellationRequested)
+                if (!stop.IsCancellationRequested && wasConnected)
                     workspace.Lock();
             }
             try

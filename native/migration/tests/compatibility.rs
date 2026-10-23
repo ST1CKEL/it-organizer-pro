@@ -27,6 +27,9 @@ fn reads_existing_age_files_without_plaintext_files_or_password_arguments() {
     recipient.set_work_factor(10); // Fast fixture; production imports preserve the legacy file's factor.
     let mut bytes = age::encrypt(&recipient, plain).unwrap();
     std::fs::write(&path, &bytes).unwrap();
+    if let Ok(output) = std::env::var("ITOP_LEGACY_TEST_FIXTURE") {
+        std::fs::write(output, &bytes).unwrap();
+    }
     let result = invoke(&path, "fixture-backup-passphrase");
     assert!(
         result.status.success(),

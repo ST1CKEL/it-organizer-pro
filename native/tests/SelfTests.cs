@@ -518,6 +518,30 @@ public static class SelfTests
                 );
             }
         }
+        if (OperatingSystem.IsLinux())
+        {
+            var oldBus = Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS");
+            try
+            {
+                Environment.SetEnvironmentVariable(
+                    "DBUS_SESSION_BUS_ADDRESS",
+                    "unix:path=" + Path.Combine(dir, "no-session-bus")
+                );
+                using var isolated = new Workspace(Path.Combine(dir, "no-desktop-monitor"));
+                isolated.Unlock("monitor-fallback-passphrase", true);
+                using var monitor = new SystemLock(isolated);
+                monitor.Start();
+                await Task.Delay(500);
+                Check(
+                    isolated.Unlocked,
+                    "missing desktop monitor permits documented inactivity-lock fallback"
+                );
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS", oldBus);
+            }
+        }
         Directory.Delete(dir, true);
         Console.WriteLine($"{count} backend integration checks passed.");
     }
