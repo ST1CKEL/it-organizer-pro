@@ -1,0 +1,341 @@
+use eframe::egui;
+use serde_json::{Value, json};
+use zeroize::Zeroize;
+#[derive(Clone)]
+pub enum Kind {
+    Text,
+    Password,
+    Long,
+    Number,
+    Bool,
+    Choice(Vec<(String, String)>),
+}
+pub struct Field {
+    pub name: String,
+    pub label: String,
+    pub value: String,
+    pub kind: Kind,
+    pub advanced: bool,
+}
+pub struct Form {
+    pub title: String,
+    pub method: String,
+    pub entity: String,
+    pub data: Value,
+    pub args: Value,
+    pub fields: Vec<Field>,
+    pub confirmation: Option<String>,
+    pub confirmed: bool,
+    pub advanced: bool,
+    pub error: String,
+    pub notice: Option<String>,
+}
+pub fn s(v: &Value, k: &str) -> String {
+    v[k].as_str().unwrap_or("").into()
+}
+pub fn list(v: &Value, k: &str) -> Vec<Value> {
+    v[k].as_array().cloned().unwrap_or_default()
+}
+impl Form {
+    pub fn new(title: &str, method: &str) -> Self {
+        Self {
+            title: title.into(),
+            method: method.into(),
+            entity: String::new(),
+            data: json!({}),
+            args: json!({}),
+            fields: vec![],
+            confirmation: None,
+            confirmed: false,
+            advanced: false,
+            error: String::new(),
+            notice: None,
+        }
+    }
+    pub fn field(mut self, name: &str, label: &str, value: impl ToString, kind: Kind) -> Self {
+        self.fields.push(Field {
+            name: name.into(),
+            label: label.into(),
+            value: value.to_string(),
+            kind,
+            advanced: false,
+        });
+        self
+    }
+    pub fn from_entity(title: &str, method: &str, entity: &str, data: Value) -> Self {
+        let mut form = Self::new(title, method);
+        form.entity = entity.into();
+        form.data = data;
+        form
+    }
+    pub fn input(mut self, name: &str, label: &str, kind: Kind) -> Self {
+        let value = match &self.data[name] {
+            Value::Number(n) => n.to_string(),
+            Value::Array(a) => a
+                .iter()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join(", "),
+            _ => s(&self.data, name),
+        };
+        self.fields.push(Field {
+            name: name.into(),
+            label: label.into(),
+            value,
+            kind,
+            advanced: false,
+        });
+        self
+    }
+    pub fn args(mut self, args: Value) -> Self {
+        self.args = args;
+        self
+    }
+    pub fn confirm(mut self, text: &str) -> Self {
+        self.confirmation = Some(text.into());
+        self
+    }
+    pub fn ui(&mut self, ui: &mut egui::Ui) -> bool {
+        ui.set_min_width(440.0);
+        ui.set_max_width(620.0);
+        ui.heading(&self.title);
+        ui.add_space(12.0);
+        let max = (ui.ctx().content_rect().height() - 230.0).max(200.0);
+        egui::ScrollArea::vertical().max_height(max).show(ui, |ui| {
+            if let Some(notice) = &self.notice {
+                ui.label(notice);
+                ui.separator();
+            }
+            let mut show_advanced = self.advanced;
+            for field in &mut self.fields {
+                if field.advanced && !show_advanced {
+                    continue;
+                }
+                ui.push_id(&field.name, |ui| {
+                    ui.label(&field.label);
+                    match &field.kind {
+                        Kind::Bool => {
+                            let mut checked = field.value == "true";
+                            ui.checkbox(&mut checked, "Einschließen");
+                            field.value = checked.to_string();
+                        }
+                        Kind::Long => {
+                            ui.add(
+                                egui::TextEdit::multiline(&mut field.value)
+                                    .desired_width(f32::INFINITY)
+                                    .desired_rows(7),
+                            );
+                        }
+                        Kind::Password => {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut field.value)
+                                    .password(true)
+                                    .desired_width(f32::INFINITY),
+                            );
+                        }
+                        Kind::Choice(options) => {
+                            let label = options
+                                .iter()
+                                .find(|(id, _)| id == &field.value)
+                                .map(|(_, n)| n.as_str())
+                                .unwrap_or("Bitte wählen");
+                            egui::ComboBox::from_id_salt(&field.name)
+                                .width(400.0)
+                                .selected_text(label)
+                                .show_ui(ui, |ui| {
+                                    for (id, name) in options {
+                                        ui.selectable_value(&mut field.value, id.clone(), name);
+                                    }
+                                });
+                        }
+                        _ => {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut field.value)
+                                    .desired_width(f32::INFINITY),
+                            );
+                        }
+                    }
+                    ui.add_space(10.0);
+                });
+            }
+            if self.fields.iter().any(|f| f.advanced) {
+                ui.checkbox(&mut show_advanced, "Zugang und weitere Angaben");
+                self.advanced = show_advanced;
+            }
+            if let Some(text) = &self.confirmation {
+                ui.add_space(10.0);
+                ui.checkbox(&mut self.confirmed, text);
+            }
+        });
+        if !self.error.is_empty() {
+            ui.colored_label(egui::Color32::from_rgb(220, 95, 75), &self.error);
+        }
+        ui.add_space(12.0);
+        ui.add_enabled(
+            self.confirmation.is_none() || self.confirmed,
+            egui::Button::new(if self.method.starts_with("save-") {
+                "Speichern"
+            } else if self.method.starts_with("preview-") {
+                "Inhalt prüfen"
+            } else if self.method.starts_with("export-") || self.method == "backup" {
+                "Exportieren"
+            } else if self.method == "import-ssh" && self.confirmation.is_none() {
+                "Vorschau anzeigen"
+            } else {
+                "Bestätigen"
+            })
+            .min_size(egui::vec2(130.0, 36.0)),
+        )
+        .clicked()
+    }
+    pub fn payload(&mut self) -> Result<Value, String> {
+        let mut data = self.data.clone();
+        if let Some(repeat) = self.fields.iter().find(|f| f.name == "passwordRepeat") {
+            if self
+                .fields
+                .iter()
+                .find(|f| f.name == "password")
+                .is_some_and(|f| f.value != repeat.value)
+            {
+                return Err("Die Passphrasen stimmen nicht überein.".into());
+            }
+        }
+        for f in &self.fields {
+            if f.name == "passwordRepeat" {
+                continue;
+            }
+            let value = match f.kind {
+                Kind::Bool => json!(f.value == "true"),
+                Kind::Number => json!(
+                    f.value
+                        .parse::<i64>()
+                        .map_err(|_| format!("{}: ganze Zahl eingeben.", f.label))?
+                ),
+                _ if f.name == "services" => json!(
+                    f.value
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|x| !x.is_empty())
+                        .collect::<Vec<_>>()
+                ),
+                _ => json!(f.value),
+            };
+            data[&f.name] = value;
+        }
+        let mut args = self.args.clone();
+        if self.entity.is_empty() {
+            for (k, v) in data.as_object().unwrap() {
+                args[k] = v.clone();
+            }
+        } else {
+            args[&self.entity] = data;
+        }
+        if self.confirmation.is_some() {
+            args["confirmed"] = json!(self.confirmed);
+        }
+        Ok(args)
+    }
+}
+impl Drop for Form {
+    fn drop(&mut self) {
+        for field in &mut self.fields {
+            if matches!(field.kind, Kind::Password) {
+                field.value.zeroize();
+            }
+        }
+    }
+}
+pub fn options(snapshot: &Value, key: &str) -> Kind {
+    let mut options = vec![(String::new(), "Nicht zugeordnet".into())];
+    options.extend(
+        list(snapshot, key)
+            .iter()
+            .map(|v| (s(v, "id"), s(v, "name"))),
+    );
+    Kind::Choice(options)
+}
+pub fn server(data: Value, snapshot: &Value) -> Form {
+    let editing = data.get("id").is_some();
+    let data = if data.is_null() {
+        json!({"name":"","host":"","port":22,"user":"","protocol":"SSH","project":"Meine Server","environment":"Unbekannt","services":[]})
+    } else {
+        data
+    };
+    let mut form = Form::from_entity(
+        if editing {
+            "Server bearbeiten"
+        } else {
+            "Server hinzufügen"
+        },
+        "save-server",
+        "server",
+        data,
+    )
+    .input("name", "Servername", Kind::Text)
+    .input("host", "Adresse", Kind::Text)
+    .input(
+        "protocol",
+        "Protokoll",
+        Kind::Choice(["SSH", "HTTPS", "RDP"].map(|x| (x.into(), x.into())).into()),
+    )
+    .input("port", "Port", Kind::Number)
+    .input("user", "Benutzer", Kind::Text)
+    .input("keyId", "SSH-Schlüssel", options(snapshot, "keys"))
+    .input("project", "Sammlung", Kind::Text)
+    .input("environment", "Umgebung", Kind::Text)
+    .input("os", "Betriebssystem", Kind::Text)
+    .input("role", "Rolle", Kind::Text)
+    .input("purpose", "Zweck", Kind::Text)
+    .input("owner", "Verantwortlich", Kind::Text)
+    .input("network", "Netzwerk / VPN", Kind::Text)
+    .input("services", "Dienste, durch Komma getrennt", Kind::Text);
+    for f in form.fields.iter_mut().skip(2) {
+        f.advanced = true;
+    }
+    form.advanced = editing;
+    form
+}
+
+pub fn repository_options(snapshot: &Value) -> Kind {
+    let mut choices = vec![(String::new(), "Nicht zugeordnet".into())];
+    for server in list(snapshot, "servers") {
+        for repo in list(&server, "repositories") {
+            choices.push((
+                s(&repo, "id"),
+                format!("{} / {}", s(&server, "name"), s(&repo, "name")),
+            ));
+        }
+    }
+    Kind::Choice(choices)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn editing_server_preserves_nested_data() {
+        let data = json!({"id":"server-1","name":"Server","host":"192.0.2.1","port":22,"user":"deploy","protocol":"SSH","project":"Own","environment":"Test","services":["SSH"],"notes":[{"id":"note-1","title":"Keep"}],"repositories":[]});
+        let mut form = server(data.clone(), &json!({"keys":[]}));
+        let payload = form.payload().unwrap();
+        assert_eq!(payload["server"]["notes"], data["notes"]);
+        assert_eq!(payload["server"]["port"], 22);
+        assert_eq!(payload["server"]["services"], json!(["SSH"]));
+    }
+    #[test]
+    fn export_defaults_exclude_private_material() {
+        let mut form = Form::new("Export", "export-server")
+            .field("private", "Secret", "false", Kind::Bool)
+            .args(json!({"id":"s", "private":true}));
+        assert_eq!(form.payload().unwrap()["private"], false);
+    }
+    #[test]
+    fn password_repeat_cannot_be_accidentally_submitted_or_mismatched() {
+        let mut form = Form::new("Backup", "backup")
+            .field("password", "Password", "secret", Kind::Password)
+            .field("passwordRepeat", "Repeat", "wrong", Kind::Password);
+        assert!(form.payload().is_err());
+        form.fields[1].value = "secret".into();
+        let args = form.payload().unwrap();
+        assert!(args.get("passwordRepeat").is_none());
+    }
+}

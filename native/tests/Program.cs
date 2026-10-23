@@ -1,0 +1,1 @@
+await Organizer.SelfTests.Run();

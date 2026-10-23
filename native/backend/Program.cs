@@ -1,0 +1,262 @@
+using System.IO.Pipes;
+using System.Text;
+using System.Text.Json;
+using Organizer;
+
+if (args.Length == 2 && args[0] == "--mcp")
+{
+    await Protocol.McpClient(args[1]);
+    return;
+}
+if (args.Length != 0 && (args.Length != 2 || args[0] != "--data-dir"))
+{
+    Console.Error.WriteLine("Ungültige Startparameter.");
+    Environment.ExitCode = 1;
+    return;
+}
+var directory =
+    args.Length == 2
+        ? args[1]
+        : Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "StickelbroeckLabs",
+            "ITOrganizerProNative"
+        );
+try
+{
+    using var workspace = new Workspace(directory);
+    using var broker = new Broker(workspace);
+    using var monitor = new SystemLock(workspace);
+    var api = new Api(workspace) { Broker = broker, Monitor = monitor };
+    workspace.Locked = () =>
+    {
+        broker.RevokeAll();
+        api.ClearPreviews();
+    };
+    broker.Start();
+    monitor.Start();
+    using var stop = new CancellationTokenSource();
+    var ticker = Task.Run(async () =>
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(1000, stop.Token);
+                api.Tick();
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (Exception) { }
+        }
+    });
+    var writerGate = new SemaphoreSlim(1);
+    var operations = new System.Collections.Concurrent.ConcurrentDictionary<Guid, Task>();
+    async Task Respond(JsonElement root)
+    {
+        var id = root.TryGetProperty("id", out var value)
+            ? value.Clone()
+            : JsonSerializer.SerializeToElement<object?>(null);
+        string response;
+        try
+        {
+            var input = root.TryGetProperty("args", out var a)
+                ? a
+                : JsonSerializer.SerializeToElement(new { });
+            var result = await api.Call(Api.S(root, "method"), input);
+            response = Json.Write(
+                new
+                {
+                    id,
+                    ok = true,
+                    result,
+                }
+            );
+        }
+        catch (Exception e)
+        {
+            var error =
+                e is OperationCanceledException ? "Vorgang abgebrochen oder Zeitlimit erreicht."
+                : e is KeyNotFoundException or NullReferenceException
+                || e is InvalidOperationException && e.Message.Contains("Sequence")
+                    ? "Eintrag fehlt oder ist ungültig."
+                : e.Message;
+            response = Json.Write(
+                new
+                {
+                    id,
+                    ok = false,
+                    error,
+                }
+            );
+        }
+        await writerGate.WaitAsync();
+        try
+        {
+            await Console.Out.WriteLineAsync(response);
+        }
+        finally
+        {
+            writerGate.Release();
+        }
+    }
+    while (await Protocol.ReadLine(Console.In, 5_000_000, CancellationToken.None) is { } line)
+    {
+        using var request = JsonDocument.Parse(line);
+        var root = request.RootElement.Clone();
+        // Only network operations run concurrently. Mutations retain request order.
+        if (
+            Api.S(root, "method")
+            is "host-scan"
+                or "ssh-test"
+                or "check-update"
+                or "download-update"
+                or "mcp-test"
+        )
+        {
+            if (operations.Count >= 6)
+            {
+                await Console.Out.WriteLineAsync(
+                    Json.Write(
+                        new
+                        {
+                            id = root.GetProperty("id"),
+                            ok = false,
+                            error = "Zu viele laufende Netzwerkvorgänge.",
+                        }
+                    )
+                );
+                continue;
+            }
+            var job = Guid.NewGuid();
+            var task = Task.Run(() => Respond(root));
+            operations[job] = task;
+            _ = task.ContinueWith(completed => operations.TryRemove(job, out var removed));
+        }
+        else
+            await Respond(root);
+    }
+    workspace.Lock();
+    stop.Cancel();
+    await ticker;
+}
+catch (Exception e)
+{
+    Console.Error.WriteLine("Backend konnte nicht gestartet werden: " + e.Message);
+    Environment.ExitCode = 1;
+}
+
+namespace Organizer
+{
+    public static class Protocol
+    {
+        public static async Task<string> ReadBounded(
+            TextReader reader,
+            int max,
+            CancellationToken token
+        )
+        {
+            var text = new StringBuilder();
+            var buffer = new char[8192];
+            int length;
+            while ((length = await reader.ReadAsync(buffer, token)) > 0)
+            {
+                if (text.Length + length > max)
+                    throw new InvalidDataException("Antwort überschreitet das Größenlimit.");
+                text.Append(buffer, 0, length);
+            }
+            return text.ToString();
+        }
+
+        public static async Task<string?> ReadLine(
+            TextReader reader,
+            int max,
+            CancellationToken token
+        )
+        {
+            var result = new StringBuilder();
+            var buffer = new char[1];
+            while (await reader.ReadAsync(buffer, token) > 0)
+            {
+                if (buffer[0] == '\n')
+                    return result.ToString();
+                if (buffer[0] != '\r')
+                    result.Append(buffer[0]);
+                if (result.Length > max)
+                    throw new InvalidDataException("Nachricht ist zu groß.");
+            }
+            return result.Length > 0 ? result.ToString() : null;
+        }
+
+        public static async Task McpClient(string path)
+        {
+            CryptoStore.SafePath(path);
+            var profile = JsonDocument.Parse(File.ReadAllText(path)).RootElement;
+            while (await ReadLine(Console.In, 100000, CancellationToken.None) is { } line)
+            {
+                using var doc = JsonDocument.Parse(line);
+                var r = doc.RootElement;
+                if (!r.TryGetProperty("id", out var id))
+                    continue;
+                try
+                {
+                    await using var pipe = new NamedPipeClientStream(
+                        ".",
+                        Api.S(profile, "pipe"),
+                        PipeDirection.InOut,
+                        PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+                    );
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                    await pipe.ConnectAsync(3000, timeout.Token);
+                    await using var writer = new StreamWriter(
+                        pipe,
+                        new UTF8Encoding(false),
+                        4096,
+                        true
+                    )
+                    {
+                        AutoFlush = true,
+                    };
+                    using var reader = new StreamReader(pipe, Encoding.UTF8, false, 4096, true);
+                    await writer.WriteLineAsync(
+                        Json.Write(
+                            new
+                            {
+                                id = Api.S(profile, "id"),
+                                token = Api.S(profile, "token"),
+                                request = r,
+                            }
+                        )
+                    );
+                    var response = JsonDocument
+                        .Parse(
+                            await ReadLine(reader, 200000, timeout.Token)
+                                ?? throw new IOException("Broker hat die Verbindung beendet.")
+                        )
+                        .RootElement;
+                    if (Api.B(response, "ok"))
+                        await Console.Out.WriteLineAsync(
+                            response.GetProperty("result").GetRawText()
+                        );
+                    else
+                        throw new IOException(Api.S(response, "error"));
+                }
+                catch (Exception e)
+                {
+                    await Console.Out.WriteLineAsync(
+                        Json.Write(
+                            new
+                            {
+                                jsonrpc = "2.0",
+                                id,
+                                error = new { code = -32000, message = e.Message },
+                            }
+                        )
+                    );
+                }
+            }
+        }
+    }
+}

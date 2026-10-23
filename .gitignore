@@ -14,3 +14,14 @@ web/public/
 *.key
 .env.*
 src-tauri/gen/
+
+# Native C# / Rust builds and local tooling
+native/**/bin/
+native/**/obj/
+native/**/target/
+native/output/
+*.itvault
+*.itvault.previous
+native/evidence/
+__pycache__/
+*.pyc

@@ -1,0 +1,11 @@
+[package]
+name = "itop-legacy-import"
+version = "1.0.0"
+edition = "2024"
+[dependencies]
+age = { version = "0.12", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zeroize = "1"
+[profile.release]
+strip = true
