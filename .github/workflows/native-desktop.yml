@@ -61,8 +61,14 @@ jobs:
       - name: Build self-contained binaries
         run: |
           dotnet publish native/backend/Organizer.Backend.csproj -c Release -r '${{ matrix.rid }}' --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o native/output/publish
-          cargo build --locked --release --manifest-path native/frontend/Cargo.toml
-          cargo build --locked --release --manifest-path native/migration/Cargo.toml
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=+crt-static"
+            cargo build --locked --release --target x86_64-pc-windows-msvc --manifest-path native/frontend/Cargo.toml
+            cargo build --locked --release --target x86_64-pc-windows-msvc --manifest-path native/migration/Cargo.toml
+          else
+            cargo build --locked --release --manifest-path native/frontend/Cargo.toml
+            cargo build --locked --release --manifest-path native/migration/Cargo.toml
+          fi
       - name: Package native application
         run: python native/scripts/package-ci.py '${{ matrix.platform }}'
       - name: Packaged runtime smoke test

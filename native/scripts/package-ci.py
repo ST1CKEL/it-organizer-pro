@@ -11,9 +11,10 @@ binaries=app/'Contents/MacOS' if mac else app
 binaries.mkdir(parents=True,exist_ok=True)
 for path in (root/'native/output/publish').iterdir():
     if path.is_file() and path.suffix != '.pdb': shutil.copy2(path,binaries/path.name)
-shutil.copy2(root/f'native/frontend/target/release/it-organizer-native{suffix}',binaries/f'IT-Organizer-Pro{suffix}')
-shutil.copy2(root/f'native/migration/target/release/itop-legacy-import{suffix}',binaries/f'itop-legacy-import{suffix}')
-shutil.copy2(root/f'native/migration/target/release/itop-key-export{suffix}',binaries/f'itop-key-export{suffix}')
+rust_output='x86_64-pc-windows-msvc/release' if windows else 'release'
+rust_binaries=[root/f'native/frontend/target/{rust_output}/it-organizer-native{suffix}',root/f'native/migration/target/{rust_output}/itop-legacy-import{suffix}',root/f'native/migration/target/{rust_output}/itop-key-export{suffix}']
+if windows:subprocess.run([sys.executable,str(root/'native/scripts/check-windows-runtime.py'),*map(str,rust_binaries)],check=True)
+for source,name in zip(rust_binaries,['IT-Organizer-Pro','itop-legacy-import','itop-key-export']):shutil.copy2(source,binaries/(name+suffix))
 shutil.copy2(root/'native/README.md',out/'LIESMICH.md')
 for name in ['MANUAL-ACCEPTANCE.md','VALIDATION.md']:shutil.copy2(root/'native'/name,out/name)
 licenses=out/'licenses';licenses.mkdir(exist_ok=True)
