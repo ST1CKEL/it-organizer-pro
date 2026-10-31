@@ -37,7 +37,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh run download 41220398692 --name 'it-organizer-native-${{ matrix.platform }}' --dir native/output/vm-package
-          python3 -c "import zipfile; zipfile.ZipFile('native/output/vm-package/${{ matrix.platform }}.zip').extractall('native/output/vm-package/unpacked')"
+          python3 - <<'PYTHON'
+          import os,pathlib,zipfile
+          output=pathlib.Path('native/output/vm-package/unpacked')
+          with zipfile.ZipFile('native/output/vm-package/${{ matrix.platform }}.zip') as archive:
+              archive.extractall(output)
+              for entry in archive.infolist():
+                  mode=(entry.external_attr >> 16) & 0o777
+                  if mode:os.chmod(output/entry.filename,mode)
+          PYTHON
       - name: Build explicit UI test harness
         run: cargo build --locked --features ui-test --manifest-path native/frontend/Cargo.toml
       - name: Native desktop and clipboard acceptance
