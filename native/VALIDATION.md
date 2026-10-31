@@ -111,3 +111,15 @@ Produktcode `afb3f8c` auf `codex/fluent-2026`. Dieser Abschnitt betrifft eine ge
 - Zusätzlich das tatsächliche Produktionsfrontend in einem getrennten Grafikdesktop mit temporärem Datenverzeichnis gestartet: Grafikinitialisierung und Start genau des mitgelieferten Backends erfolgreich, keine Startfehler, sämtliche Testprozesse anschließend beendet. Diese Startprüfung verwendet keinen UI-Testtreiber. Das Beenden per Testsignal ist kein Nachweis eines manuellen Fensterschließens. Nachweis: `native/output/fluent-evidence/production-launch.json`.
 
 Offen bleiben die weiteren Verwaltungs-/Verbindungsabläufe, echte gemeinsame Bestände und die erneute Plattform-/vollständige Bedienabnahme. Der Gesamtumfang steht in [DESIGN-2026.md](DESIGN-2026.md), die Zusammenarbeit im ausdrücklich noch nicht implementierten [Team-Entwurf](TEAM-ARCHITECTURE-2026.md).
+
+## Öffentliche Download-Vorschau auf stickelbroeck.com
+
+Auf ausdrücklichen Nutzerwunsch ist die Linux-Fluent-Vorschau nun auf [stickelbroeck.com](https://stickelbroeck.com/#it-organizer-pro) zum Herunterladen angeboten. Dies ergänzt den Veröffentlichungsstand der vorigen Abschnitte; der vollständige Funktions-/Plattformausbau bleibt offen.
+
+- Unveränderlicher Pfad `previews/2026-10-31-fluent-afb3f8c/linux/` mit Archiv, SHA-256-Prüfsummen und öffentlichem Prüfbericht. Öffentlicher Archiv-SHA-256: `260d8d88614eca46a7c69a2db1d40357ca66911defb106e137dc8c11f925f342`. Die Veröffentlichungsdokumentation wurde ergänzt; alle vier Programme stimmen bytegleich mit dem zuvor geprüften Produktcode `afb3f8c` überein.
+- Die Produktseite beschreibt den tatsächlich vorhandenen nativen Stand und kennzeichnet gemeinsame Bestände und die aktuelle Windows-/Mac-Freigabe als offen. Aktuelle Bilder verwenden ausschließlich künstliche Testdaten. Die vorherige Tauri-Ausgabe ist gesondert erreichbar.
+- Website-Build einschließlich Typprüfung erfolgreich. Im Browser Deutsch/Englisch, bisherige Downloads, Tastaturfokus und eine 375 px schmale Darstellung ohne horizontalen Überlauf geprüft. Vor Aktivierung ein eigener Container mit dem neuen Image: Health-Endpunkt, Produktdownload, beide neuen Bilder sowie Impressum und Datenschutz erfolgreich.
+- Der bestehende Website-Container wurde mit Rückfallstand ersetzt und ist gesund. Die öffentliche Produktseite wurde nach Aktivierung geprüft. Ein tatsächlicher Klick auf den öffentlichen Download speicherte das Archiv im Browser; Dateigröße, SHA-256, alle vier Programme und ausführbare Dateirechte stimmen mit dem lokalen Veröffentlichungskandidaten überein.
+- Quellen und Verfahren: [Distribution](distribution/README.md). Nachweise: `native/output/website-evidence/`, insbesondere `deployment-result.json`, `download-result.json` und `public-download-page.jpg`. Die Veröffentlichung ersetzt nicht die ausstehende vollständige Plattformabnahme.
+
+Der öffentliche Prüfbericht und seine Prüfsummenliste liegen in Fassung `VALIDATION-v2.txt` / `SHA256SUMS-v2` vor; ein nicht öffentlich erreichbarer Quellcode-Verweis wurde entfernt. Das angebotene App-Archiv und seine SHA-256-Prüfsumme bleiben unverändert.

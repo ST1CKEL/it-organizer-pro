@@ -4,6 +4,8 @@ C#/.NET 10 enthält die Daten- und Sicherheitslogik. Rust/egui stellt die native
 
 ## Entwicklungsstand 2026
 
+Die geprüfte Linux-Fluent-Vorschau ist auf [stickelbroeck.com](https://stickelbroeck.com/#it-organizer-pro) als öffentliche Entwicklungsvorschau mit Prüfsummen und Prüfbericht erhältlich. [Download-Bereitstellung](distribution/README.md).
+
 Die native Oberfläche wird an Fluent 2 ausgerichtet: neutrale helle/dunkle Flächen, blaue Hauptaktionen, erkennbare Navigation und einheitliche Dialoge. Red Hat Text und Source Code Pro werden weiterhin lokal mitgeliefert. Unter **Einstellungen → Darstellung und Bedienung** lassen sich System/Hell/Dunkel, komfortable oder kompakte Abstände und reduzierte Bewegung auswählen. Die Gerätepräferenzen werden in `preferences.json` gespeichert; eine bisherige `appearance`-Datei wird beim Lesen berücksichtigt. Dort stehen keine Tresordaten oder Geheimnisse.
 
 **Befehle** in der App-Leiste oder **Strg/Cmd+Umschalt+P** öffnet die Befehlsübersicht. Sie durchsucht sichtbare Servernamen, Adressen, Sammlungen und Aktionen. Pfeile und Eingabe öffnen einen Treffer, Escape schließt die Übersicht. Laufende Sitzungen lassen sich ohne Neuverbindung aufrufen. Geheime Werte sind nicht Teil dieser Suche. Bei geöffneten Formularen, Geheimnisanzeigen und Bestätigungsdialogen bleibt die Übersicht geschlossen.

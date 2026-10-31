@@ -8,6 +8,8 @@ Das [Build-Ergebnis für Linux, Windows und beide Mac-Architekturen](docs/NATIVE
 
 Der Ausbau **1.1.0** ergänzt die serverzentrierte Arbeitsfläche, ein natives SSH-Terminal, VNC über SSH-Gateways und einen komfortableren Tresor. Bedienung und Formatwechsel: [native Anleitung](native/README.md). Tatsächlich ausgeführte Prüfungen und offene Plattformabnahmen: [Prüfstand](native/VALIDATION.md).
 
+Die aktuelle **native Linux-Fluent-Vorschau 2026** steht auf [stickelbroeck.com zum Download](https://stickelbroeck.com/#it-organizer-pro), mit Prüfsummen und Prüfbericht. Sie ist ein Entwicklungsstand; gemeinsame Bestände und der vollständige 2026-Ausbau sind noch in Arbeit. [Bereitstellung und Nachweise](native/distribution/README.md).
+
 ## Dokumentation der bisherigen Tauri-Ausgabe 0.6.0
 
 Die folgenden Abschnitte beziehen sich auf die bisherige Architektur und ihre Dateiformate. Diese Installation sowie ihr Datenverzeichnis bleiben bei der nativen Neuentwicklung erhalten.

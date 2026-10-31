@@ -1,6 +1,6 @@
 # Ausbau 2026: Fluent 2 und vollständige Arbeitsabläufe
 
-Ziel: die native App gestalterisch und funktional auf den Stand 2026 bringen. Der Nutzer hat schnelle Bedienung, zusätzliche Verbindungs-/Verwaltungsfunktionen und Zusammenarbeit mit gemeinsamen Beständen ausdrücklich in den Umfang aufgenommen. Die vorhandenen Funktionen aus 1.1.0 bleiben Bestandteil der Abnahme. Die frühere Vereinbarung, mit lokal verfügbaren Prüfungen zu arbeiten, gilt weiter; öffentliche Veröffentlichung ist ein eigener Schritt.
+Ziel: die native App gestalterisch und funktional auf den Stand 2026 bringen. Der Nutzer hat schnelle Bedienung, zusätzliche Verbindungs-/Verwaltungsfunktionen und Zusammenarbeit mit gemeinsamen Beständen ausdrücklich in den Umfang aufgenommen. Die vorhandenen Funktionen aus 1.1.0 bleiben Bestandteil der Abnahme. Die frühere Vereinbarung, mit lokal verfügbaren Prüfungen zu arbeiten, gilt weiter; öffentliche Veröffentlichung ist ein eigener Schritt. Inzwischen hat der Nutzer ausdrücklich die Downloadbereitstellung auf https://stickelbroeck.com/ verlangt; geprüfte Entwicklungsvorschauen werden dort mit ihrem tatsächlichen Funktions- und Plattformstand angeboten.
 
 ## Gestaltungsentscheidung
 
@@ -32,6 +32,8 @@ Der Stand wird anhand der Implementierung und ausgeführter Prüfungen fortgesch
 - [ ] Erweiterte Verbindungs-/Verwaltungsabläufe: gut sichtbare Voraussetzungen und Sitzungszustände, Profilpflege, SSH/VNC/Gateway, Wiederverbindung und nachvollziehbarer Abbau; echte Shell/vim/htop-Prüfung bleibt erforderlich.
 - [ ] Zusammenarbeit und gemeinsame Bestände: explizite Arbeitsbereichsauswahl, Benutzer/Rollen/Rechte, Einladungen und Entzug, gemeinsamer Änderungsstand, Konflikterkennung und Prüfung gleichzeitiger Änderungen. Ein Dateiexport ersetzt keinen gemeinsamen Bestand. Lokale Einzeltresore müssen ohne Teamdienst weiter funktionieren. Zugangsdaten dürfen nicht in normale Ansichts- oder MCP-Daten gelangen.
 - [ ] Tastatur, Fokus, Kontrast, kleine Fenster, lange Inhalte sowie helle/dunkle Darstellung tatsächlich prüfen; bestehende native Tests und Migration dürfen nicht regressieren.
+- [x] Öffentliche Linux-Fluent-Vorschau auf stickelbroeck.com mit Archiv, Prüfsummen, Prüfbericht und aktuellen Bildern; tatsächlicher Browserdownload verifiziert. Die endgültige App-Veröffentlichung folgt dem noch offenen Gesamtumfang.
+- [ ] Versions- und Updatekennung des nativen Backends vereinheitlichen; Vorschau- und stabile Updatekanäle passend zum veröffentlichten Paket prüfen.
 - [ ] Nutzbare lokale Pakete, aktualisierte Bedien-/Prüfdokumentation und nachvollziehbare verbleibende Plattformgrenzen. Die vollständige aktuelle Mac-Abnahme bleibt bis zu verfügbaren Testmitteln offen und darf nicht aus alten Ergebnissen abgeleitet werden.
 
 ## Ausgangsbasis
@@ -43,3 +45,5 @@ Quellstand `76ad499`: native Serverarbeitsfläche, Schlüssel-/Passworttresor, v
 Produktcode `afb3f8c`: gemeinsame Gestaltung und Komponenten, persönliche Darstellung und Befehlsübersicht implementiert; 19 Frontendprüfungen, 18 Linux-Ansichten, Befehls- und Passphrasen-Ereignisabläufe sowie echte SSH-/VNC-/Restore-Szenarien erfolgreich. Die getrennte Linux-Vorschau ist unter `native/output/fluent-preview/` erzeugt. Die oben genannten vollständigen Abnahmepunkte bleiben bis zur jeweiligen Funktions- und Plattformprüfung offen. Details: `VALIDATION.md`.
 
 Nächste Arbeit: weitere Verwaltungs-/Verbindungsbedienung und Umsetzung des gemeinsamen Bestands. Der [Team-Entwurf](TEAM-ARCHITECTURE-2026.md) hält Rollen, Einladungen, Konfliktbehandlung und erforderliche Mehrclientprüfungen fest; er bezeichnet keine bereits vorhandene Funktion.
+
+Die öffentliche Downloadbereitstellung ist im [Distributionsverfahren](distribution/README.md) und im Prüfbericht dokumentiert. Die Teamfunktion ist weiterhin nicht implementiert; die Bereitstellung wird nicht als Fertigstellung des Gesamtziels gewertet.

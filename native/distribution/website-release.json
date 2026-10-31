@@ -1,0 +1,119 @@
+{
+  "releaseId": "2026-10-31-fluent-afb3f8c",
+  "productCodeCommit": "afb3f8c765d6217213d08aaeb2a5de70b7fb861d",
+  "project": {
+    "slug": "it-organizer-pro",
+    "name": "IT-Organizer Pro",
+    "tagline": "A native workspace for servers, SSH, VNC and encrypted credentials.",
+    "description": "Manage servers, credentials, SSH keys and documentation in a local encrypted desktop workspace. The current Linux preview introduces a Fluent-inspired interface, a searchable command palette and personal display settings. SSH terminals and direct or tunneled VNC desktops stay inside the app. Shared workspaces and the remaining 2026 features are still in development.",
+    "category": "Infrastructure · DevOps",
+    "status": "Beta",
+    "version": "2026 · Fluent preview",
+    "technologies": [
+      "C# / .NET 10",
+      "Rust",
+      "egui",
+      "SSH / VNC",
+      "MCP"
+    ],
+    "features": [
+      "Fluent-inspired native workspace with light, dark and system appearance",
+      "Searchable command palette and keyboard navigation",
+      "Encrypted password, token and SSH key vaults with a password generator",
+      "Native SSH terminal with Unicode, colors, vim and htop",
+      "VNC directly or over SSH through the target server or a separate gateway",
+      "Combined server filters, documentation, attachments and maintenance dates",
+      "Encrypted server packages and complete backup restoration",
+      "Scoped local MCP access with individual approvals"
+    ],
+    "repository": "https://stickelbroeck.com/#it-organizer-pro",
+    "isPublicRepo": false,
+    "homepage": "https://stickelbroeck.com/#it-organizer-pro",
+    "platforms": [
+      "Linux x64 · native preview"
+    ],
+    "accentColor": "#0EA5A8",
+    "screenshots": [
+      {
+        "url": "/assets/projects/it-organizer/fluent-2026-overview-dark.png",
+        "caption": "Native Fluent preview – server workspace with synthetic test data",
+        "isCover": true
+      },
+      {
+        "url": "/assets/projects/it-organizer/fluent-2026-overview-light.png",
+        "caption": "Native Fluent preview – light appearance with synthetic test data"
+      }
+    ],
+    "downloads": [
+      {
+        "type": "tar.gz",
+        "label": "Linux x64 · Fluent-Vorschau herunterladen",
+        "labelEn": "Linux x64 · Download Fluent preview",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-10-31-fluent-afb3f8c/linux/IT-Organizer-Pro-2026-Fluent-preview-linux-x64.tar.gz"
+      },
+      {
+        "type": "sha256",
+        "label": "SHA-256",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-10-31-fluent-afb3f8c/linux/SHA256SUMS-v2"
+      },
+      {
+        "type": "validation",
+        "label": "Prüfbericht",
+        "labelEn": "Validation report",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-10-31-fluent-afb3f8c/linux/VALIDATION-v2.txt"
+      }
+    ],
+    "downloadNotice": {
+      "de": "Entwicklungsvorschau vom 31. Oktober 2026, auf Fedora Linux 44 / x64 geprüft. Archiv entpacken und IT-Organizer-Pro starten. Benötigt X11 oder Wayland, OpenGL 2.0 oder neuer und ein Desktop-Portal für Dateidialoge; die .NET-Laufzeit wird mitgeliefert. Gemeinsame Bestände sind noch nicht enthalten. Windows und macOS sind für diesen Fluent-Stand noch nicht freigegeben.",
+      "en": "Development preview from October 31, 2026, checked on Fedora Linux 44 / x64. Extract the archive and launch IT-Organizer-Pro. Requires X11 or Wayland, OpenGL 2.0 or newer and a desktop portal for file dialogs; the .NET runtime is bundled. Shared workspaces are not included yet. Windows and macOS are not released for this Fluent build."
+    },
+    "legacyDownloads": [
+      {
+        "type": "rpm",
+        "label": "0.5.0 · Fedora RPM (x86_64)",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/0.5.0/linux/IT-Organizer-Pro-0.5.0-1.x86_64.rpm"
+      },
+      {
+        "type": "tar.gz",
+        "label": "0.5.0 · Linux (tar.gz, x86_64)",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/0.5.0/linux/IT-Organizer-Pro-0.5.0-linux-x86_64.tar.gz"
+      },
+      {
+        "type": "sha256",
+        "label": "0.5.0 · SHA-256",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/0.5.0/linux/SHA256SUMS"
+      }
+    ]
+  },
+  "german": {
+    "tagline": "Eine native Arbeitsfläche für Server, SSH, VNC und verschlüsselte Zugänge.",
+    "description": "Server, Zugänge, SSH-Schlüssel und Dokumentation in einer lokal verschlüsselten Desktop-App verwalten. Die aktuelle Linux-Vorschau bringt eine Oberfläche in Richtung Fluent 2, eine durchsuchbare Befehlsübersicht und persönliche Anzeigeeinstellungen. SSH-Terminal und direkte oder getunnelte VNC-Desktops bleiben in der App. Gemeinsame Bestände und die übrigen 2026-Erweiterungen sind noch in Arbeit.",
+    "features": [
+      "Native Arbeitsfläche mit Fluent-orientierter Gestaltung und System/Hell/Dunkel",
+      "Durchsuchbare Befehlsübersicht und Tastaturnavigation",
+      "Verschlüsselter Passwort-, Token- und SSH-Schlüsseltresor mit Passwortgenerator",
+      "Natives SSH-Terminal mit Unicode, Farben, vim und htop",
+      "VNC direkt oder per SSH über Zielserver oder separaten Gateway",
+      "Kombinierte Serverfilter, Dokumentation, Anhänge und Wartungstermine",
+      "Verschlüsselte Serverpakete und Wiederherstellung kompletter Sicherungen",
+      "Begrenzte lokale MCP-Freigaben mit Einzelbestätigung"
+    ],
+    "status": "Beta",
+    "screenshots": [
+      {
+        "url": "/assets/projects/it-organizer/fluent-2026-overview-dark.png",
+        "caption": "Native Fluent-Vorschau – Serverarbeitsfläche mit künstlichen Testdaten",
+        "isCover": true
+      },
+      {
+        "url": "/assets/projects/it-organizer/fluent-2026-overview-light.png",
+        "caption": "Native Fluent-Vorschau – heller Modus mit künstlichen Testdaten"
+      }
+    ]
+  },
+  "sourceHashes": {
+    "src/content/projects/index.ts": "52facea6d5619017f598b0f425c0d58f1062005d2e11a4c5f409c3e245a551d7",
+    "src/components/projects/ProjectsSection.tsx": "151a3b928b0635e5dda3180f48f2842ffc9fe1a3602807763dccea62f245462c",
+    "src/types/project.ts": "97e9b094c433d5f2ccceee659c6b9278968d4906ab0241de12a4c92efff59331"
+  }
+}
