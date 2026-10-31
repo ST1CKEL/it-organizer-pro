@@ -22,9 +22,17 @@ public static class CryptoStore
     public static byte[] Derive(string passphrase, byte[] salt) =>
         Rfc2898DeriveBytes.Pbkdf2(passphrase, salt, Iterations, HashAlgorithmName.SHA256, 32);
 
-    public static byte[] Encrypt(WorkspaceData data, byte[] key, byte[] salt)
+    public static byte[] Encrypt(WorkspaceData data, byte[] key, byte[] salt) => EncryptObject(data, key, salt);
+
+    public static byte[] EncryptStore(WorkspaceStore store, byte[] key, byte[] salt)
     {
-        var plain = JsonSerializerBytes(data);
+        store.Check();
+        return EncryptObject(store, key, salt);
+    }
+
+    static byte[] EncryptObject<T>(T data, byte[] key, byte[] salt)
+    {
+        var plain = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(data, Json.Options);
         var nonce = RandomNumberGenerator.GetBytes(12);
         var encrypted = new byte[plain.Length];
         var tag = new byte[16];
@@ -70,21 +78,33 @@ public static class CryptoStore
         return e;
     }
 
-    public static WorkspaceData Decrypt(Envelope e, byte[] key)
+    public static WorkspaceData Decrypt(Envelope e, byte[] key) => DecryptStore(e, key).Local;
+
+    public static WorkspaceStore DecryptStore(Envelope e, byte[] key)
     {
         var plain = new byte[e.Ciphertext.Length];
         try
         {
             using var aes = new AesGcm(key, 16);
             aes.Decrypt(e.Nonce, e.Ciphertext, e.Tag, plain, Context);
-            var d = Json.Read<WorkspaceData>(Encoding.UTF8.GetString(plain));
+            using var document = System.Text.Json.JsonDocument.Parse(plain);
+            if (document.RootElement.TryGetProperty("version", out var version) && version.GetInt32() == 3)
+            {
+                var store = System.Text.Json.JsonSerializer.Deserialize<WorkspaceStore>(plain, Json.Options)
+                    ?? throw new InvalidDataException("Lokaler Arbeitsbereichsspeicher fehlt.");
+                store.Check();
+                store.NativeV3 = true;
+                return store;
+            }
+            var d = System.Text.Json.JsonSerializer.Deserialize<WorkspaceData>(plain, Json.Options)
+                ?? throw new InvalidDataException("Arbeitsbereich fehlt.");
             if (d.Version == 1)
             {
                 d.Version = 2;
                 d.MigratedFromV1 = true;
             }
             Validation.Check(d);
-            return d;
+            return new WorkspaceStore { Local = d };
         }
         catch (CryptographicException)
         {

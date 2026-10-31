@@ -10,5 +10,6 @@
   <ItemGroup>
     <ProjectReference Include="../service/Organizer.Team.Service.csproj" />
     <ProjectReference Include="../client/Organizer.Team.Client.csproj" />
+    <ProjectReference Include="../../backend/Organizer.Backend.csproj" />
   </ItemGroup>
 </Project>

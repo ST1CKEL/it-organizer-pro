@@ -22,6 +22,7 @@ cargo build --locked --release --manifest-path "$ROOT/native/migration/Cargo.tom
 install_binary "$ROOT/native/frontend/target/release/it-organizer-native" IT-Organizer-Pro
 install_binary "$ROOT/native/migration/target/release/itop-legacy-import" itop-legacy-import
 install_binary "$ROOT/native/migration/target/release/itop-key-export" itop-key-export
+install_binary "$ROOT/native/migration/target/release/itop-team-crypto" itop-team-crypto
 install -m 644 "$ROOT/assets/stickelbroeck-mark.png" "$OUT/icon.png"
 install -m 644 "$ROOT/native/README.md" "$OUT/LIESMICH.md"
 install -m 644 "$ROOT/native/MANUAL-ACCEPTANCE.md" "$OUT/MANUAL-ACCEPTANCE.md"
@@ -60,7 +61,7 @@ root=pathlib.Path(sys.argv[1]);out=pathlib.Path(sys.argv[2])
 frontend=(out/'IT-Organizer-Pro').read_bytes()
 assert b'ITOP_UI_CLIPBOARD_TEST' not in frontend and b'ui-test-passphrase-only' not in frontend, 'UI harness must not be packaged'
 commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
-modified=subprocess.run(['git','diff','--quiet','--','native/frontend','native/scripts/build-linux.sh'],cwd=root).returncode!=0
+modified=bool(subprocess.check_output(['git','status','--porcelain','--untracked-files=normal','--','native'],cwd=root,text=True).strip())
 (out/'BUILD-INFO.json').write_text(json.dumps(dict(version='1.1.0',codeCommit=commit,sourceModified=modified,platform='linux-x64',completionScope='development-build',completePlatformAcceptance=False,publiclyPublished=False),indent=2)+'\n')
 PYINFO
 ARCHIVE="$OUTPUT_ROOT/${ITOP_ARCHIVE_NAME:-IT-Organizer-Pro-1.1.0-linux-x64.tar.gz}"

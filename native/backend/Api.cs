@@ -6,6 +6,14 @@ namespace Organizer;
 
 public sealed class Api(Workspace workspace)
 {
+    static readonly HashSet<string> DataMutations = new(StringComparer.Ordinal)
+    {
+        "save-server", "archive-server", "favorite", "save-note", "archive-note", "attach", "remove-attachment",
+        "save-repository", "remove-repository", "save-vnc-profile", "save-credential", "delete-credential", "assign-key",
+        "generate-key", "import-key", "save-key", "archive-key", "delete-key", "rotate-key", "apply-import", "import-ssh",
+        "save-reminder", "complete-reminder", "delete-reminder", "save-template", "delete-template",
+        "team-invite", "team-revoke-member", "team-cancel-invitation",
+    };
     public Workspace Workspace { get; } = workspace;
     readonly Updates updates = new(workspace);
 
@@ -90,6 +98,18 @@ public sealed class Api(Workspace workspace)
         }
         if (!Workspace.Unlocked)
             throw new InvalidOperationException("APP_LOCKED");
+        var contextId = S(a, "contextId");
+        var baseRevision = a.TryGetProperty("baseRevision", out var revision) && revision.TryGetInt64(out var parsedRevision) ? parsedRevision : -1;
+        var editToken = S(a, "editToken");
+        using var expectation = contextId.Length > 0 ? Workspace.ExpectEdit(contextId, baseRevision, editToken) : null;
+        if (DataMutations.Contains(method) && (Workspace.Shared || contextId.Length > 0))
+        {
+            Workspace.RequireEditExpectation(contextId, baseRevision, editToken);
+            Workspace.DemandWritableTeam();
+        }
+        if (method is not ("activity" or "snapshot" or "team-select" or "team-refresh" or "team-prepare" or "team-create"
+            or "team-join" or "team-remove" or "change-password" or "save-settings" or "remote-close" or "revoke"))
+            Workspace.DemandReadableTeam();
         if (
             method
             is "backup"
@@ -117,6 +137,40 @@ public sealed class Api(Workspace workspace)
         }
         switch (method)
         {
+            case "team-prepare":
+                return await Workspace.PrepareTeam();
+            case "team-edit-begin":
+                return Workspace.BeginTeamEdit(contextId, baseRevision, a.GetProperty("requestId").GetInt64());
+            case "team-edit-end":
+                Workspace.EndTeamEdit(editToken);
+                return true;
+            case "team-create":
+                if (B(a, "shareLocal") && !B(a, "confirmed")) throw new InvalidOperationException("Freigabe des lokalen Bestands einschließlich aller Geheimnisse ausdrücklich bestätigen.");
+                return await Workspace.CreateTeam(Guid.Parse(S(a, "profileId")), S(a, "address"), S(a, "name"), S(a, "memberName"), S(a, "bootstrap"), B(a, "shareLocal"));
+            case "team-join":
+                return await Workspace.JoinTeam(Guid.Parse(S(a, "profileId")), S(a, "invitation"));
+            case "team-select":
+                return await Workspace.SelectTeam(S(a, "id") == "local" ? null : Guid.Parse(S(a, "id")), B(a, "offline"));
+            case "team-refresh":
+                return await Workspace.RefreshTeam();
+            case "team-invite":
+                return await Workspace.InviteTeam(S(a, "name"), S(a, "recipient"), S(a, "role"), a.GetProperty("hours").GetInt32(), B(a, "confirmed"));
+            case "team-revoke-member":
+                return await Workspace.RevokeTeam(Guid.Parse(S(a, "id")), B(a, "confirmed"));
+            case "team-cancel-invitation":
+                return await Workspace.CancelTeamInvitation(Guid.Parse(S(a, "id")), B(a, "confirmed"));
+            case "team-invitation-code":
+                return Workspace.TeamInvitationCode(Guid.Parse(S(a, "id")));
+            case "team-retry":
+                return await Workspace.RetryTeam(B(a, "rebaseMembership"), B(a, "confirmed"));
+            case "team-compare":
+                return await Workspace.CompareTeamDraft();
+            case "team-resolve":
+                return await Workspace.ResolveTeamDraft(Guid.Parse(S(a, "pendingId")), a.GetProperty("remoteRevision").GetInt64(), D<Dictionary<string, string>>(a, "choices"), B(a, "confirmed"));
+            case "team-discard":
+                return await Workspace.DiscardTeamPending(B(a, "confirmed"));
+            case "team-remove":
+                return await Workspace.RemoveTeamProfile(Guid.Parse(S(a, "id")), B(a, "confirmed"));
             case "check-update":
                 return await updates.Check();
             case "download-update":
@@ -947,6 +1001,7 @@ public sealed class Api(Workspace workspace)
             if (entry.Value.Expires <= Environment.TickCount64)
                 previews.TryRemove(entry.Key, out _);
         Workspace.Tick();
+        Workspace.PollTeam();
         Broker.Expire();
         if (!Workspace.Unlocked || Environment.TickCount64 < backupRetryAfter)
             return;

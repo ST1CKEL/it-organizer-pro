@@ -2,13 +2,16 @@ using System.Security.Cryptography;
 
 namespace Organizer;
 
-public sealed class Workspace : IDisposable
+public sealed partial class Workspace : IDisposable
 {
     readonly object gate = new();
     readonly FileStream instance;
     byte[]? key;
     byte[]? salt;
     WorkspaceData? data;
+    WorkspaceStore? store;
+    readonly SemaphoreSlim mutations = new(1);
+    CancellationTokenSource workStop = new();
     long lastActivity = Environment.TickCount64;
     int generation;
     bool needsUpgrade;
@@ -16,6 +19,7 @@ public sealed class Workspace : IDisposable
     public string DirectoryPath { get; }
     public string FilePath => Path.Combine(DirectoryPath, "workspace.itvault");
     public Action? Locked;
+    public Action? ContextChanged;
 
     public Workspace(string directory)
     {
@@ -72,6 +76,7 @@ public sealed class Workspace : IDisposable
                 version = Updates.Current,
                 architecture = "C# / Rust",
                 directory = DirectoryPath,
+                context = data is null ? null : Context(),
             };
     }
 
@@ -92,12 +97,18 @@ public sealed class Workspace : IDisposable
             var k = CryptoStore.Derive(password, s);
             try
             {
-                var d = e is null ? new WorkspaceData() : CryptoStore.Decrypt(e, k);
+                var next = e is null ? new WorkspaceStore() : CryptoStore.DecryptStore(e, k);
+                var d = next.Local;
                 if (create)
                     CryptoStore.WriteAtomic(FilePath, CryptoStore.Encrypt(d, k, s));
                 key = k;
                 salt = s;
                 data = d;
+                store = next;
+                selectedTeam = null;
+                var oldStop = workStop;
+                workStop = new CancellationTokenSource();
+                oldStop.Dispose();
                 needsUpgrade = d.MigratedFromV1;
                 catalogRevision++;
                 generation++;
@@ -134,14 +145,20 @@ public sealed class Workspace : IDisposable
 
     public void Lock()
     {
+        // Network/crypto work never holds gate. Cancel it before waiting for local persistence.
+        workStop.Cancel();
         lock (gate)
         {
+            workStop.Cancel();
             generation++;
             if (key is not null)
                 CryptographicOperations.ZeroMemory(key);
             key = null;
             salt = null;
             data = null;
+            store = null;
+            selectedTeam = null;
+            editBases.Clear();
             Locked?.Invoke();
         }
     }
@@ -163,26 +180,22 @@ public sealed class Workspace : IDisposable
 
     public WorkspaceData Clone() => Read(Json.Clone);
 
-    public T Change<T>(Func<WorkspaceData, T> action)
+    public T Change<T>(Func<WorkspaceData, T> action) => ChangeCore(action);
+
+    void SaveStore(WorkspaceStore next)
     {
-        lock (gate)
-        {
-            Require();
-            // Keep the original encrypted v1 file beyond the rolling .previous copy.
-            if (needsUpgrade)
-            {
-                // JSON format upgrade is additive; preserve a ciphertext checkpoint once.
-                CryptoStore.WriteAtomic(FilePath + ".pre-v2", File.ReadAllBytes(FilePath));
-            }
-            var draft = Json.Clone(data!);
-            var result = action(draft);
-            Validation.Check(draft);
-            CryptoStore.WriteAtomic(FilePath, CryptoStore.Encrypt(draft, key!, salt!), true);
-            data = draft;
-            needsUpgrade = false;
-            catalogRevision++;
-            return result;
-        }
+        Require();
+        next.Check();
+        var format3 = store?.NativeV3 == true || next.Teams.Count > 0;
+        if (needsUpgrade) CryptoStore.WriteAtomic(FilePath + ".pre-v2", File.ReadAllBytes(FilePath));
+        if (format3 && store?.NativeV3 != true && !File.Exists(FilePath + ".pre-v3"))
+            CryptoStore.WriteAtomic(FilePath + ".pre-v3", File.ReadAllBytes(FilePath));
+        var encrypted = format3 ? CryptoStore.EncryptStore(next, key!, salt!) : CryptoStore.Encrypt(next.Local, key!, salt!);
+        CryptoStore.WriteAtomic(FilePath, encrypted, true);
+        next.NativeV3 = format3;
+        store = next;
+        if (selectedTeam is null) data = next.Local;
+        needsUpgrade = false;
     }
 
     public void Replace(WorkspaceData next, string password)
@@ -200,6 +213,8 @@ public sealed class Workspace : IDisposable
                         FilePath + ".pre-v2",
                         FilePath + ".pre-v2.restore-" + Guid.NewGuid().ToString("N")
                     );
+                if (File.Exists(FilePath + ".pre-v3"))
+                    File.Move(FilePath + ".pre-v3", FilePath + ".pre-v3.restore-" + Guid.NewGuid().ToString("N"));
                 CryptoStore.WriteAtomic(FilePath, CryptoStore.Encrypt(next, k, s), true);
                 Lock();
             }
@@ -232,7 +247,7 @@ public sealed class Workspace : IDisposable
             {
                 if (needsUpgrade)
                     CryptoStore.WriteAtomic(FilePath + ".pre-v2", File.ReadAllBytes(FilePath));
-                var encrypted = CryptoStore.Encrypt(data!, k, s);
+                var encrypted = store!.NativeV3 ? CryptoStore.EncryptStore(store, k, s) : CryptoStore.Encrypt(store.Local, k, s);
                 if (File.Exists(FilePath + ".pre-v2"))
                 {
                     var checkpoint = CryptoStore.Decrypt(
@@ -243,6 +258,12 @@ public sealed class Workspace : IDisposable
                         FilePath + ".pre-v2",
                         CryptoStore.Encrypt(checkpoint, k, s)
                     );
+                }
+                if (File.Exists(FilePath + ".pre-v3"))
+                {
+                    var checkpoint = CryptoStore.DecryptStore(CryptoStore.Read(FilePath + ".pre-v3"), key!);
+                    CryptoStore.WriteAtomic(FilePath + ".pre-v3", checkpoint.NativeV3
+                        ? CryptoStore.EncryptStore(checkpoint, k, s) : CryptoStore.Encrypt(checkpoint.Local, k, s));
                 }
                 // The local recovery copy must not keep accepting the former master passphrase.
                 CryptoStore.WriteAtomic(FilePath + ".previous", encrypted);
@@ -292,6 +313,7 @@ public sealed class Workspace : IDisposable
     public object Snapshot() =>
         Read(d => new
         {
+            context = Context(),
             servers = d.Servers,
             keys = d.Keys,
             templates = d.Templates,

@@ -167,8 +167,11 @@ public sealed class Broker(Workspace workspace) : IDisposable
         return CreateGrant(a, "", ["catalog"]);
     }
 
-    object CreateGrant(JsonElement a, string id, string[] scopes) => workspace.Read<object>(_ =>
+    object CreateGrant(JsonElement a, string id, string[] scopes)
     {
+        string? created = null;
+        var result = workspace.Read<object>(_ =>
+        {
         if (grants.Count >= 20) throw new InvalidOperationException("Höchstens 20 gleichzeitige Freigaben.");
         Validation.Text(Api.S(a, "label"), 200, "Clientname", true);
         int generation = workspace.Generation;
@@ -191,7 +194,6 @@ public sealed class Broker(Workspace workspace) : IDisposable
             generation,
             profile
         );
-        workspace.Audit(id, g.Label, "grant", "created");
         CryptoStore.WriteAtomic(
             profile,
             Encoding.UTF8.GetBytes(
@@ -211,6 +213,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
             throw new InvalidOperationException("APP_LOCKED");
         }
         grants[g.Id] = g;
+        created = g.Id;
         var exe = Environment.ProcessPath!;
         return new
         {
@@ -219,7 +222,11 @@ public sealed class Broker(Workspace workspace) : IDisposable
             configuration = new { command = exe, args = new[] { "--mcp", profile } },
             expires = g.Expires,
         };
-    });
+        });
+        // Do not wait for a shared mutation while holding Workspace.Read's local gate.
+        try { workspace.Audit(id, Api.S(a, "label", "KI-Client"), "grant", "created"); return result; }
+        catch { if (created is not null) Revoke(created); throw; }
+    }
 
     public void Decide(string id, bool allow)
     {
@@ -234,6 +241,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
 
     public async Task<object> Scan(string id)
     {
+        await workspace.VerifyTeamAccess();
         var s = workspace.Read(d => Json.Clone(d.Servers.Single(s => s.Id == id)));
         Validation.Target(s);
         int generation = workspace.Generation;
@@ -319,6 +327,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
 
     async Task<object> Execute(string serverId, string command, GrantRecord? grant)
     {
+        await workspace.VerifyTeamAccess();
         await slots.WaitAsync(lifetime.Token);
         var jobId = Guid.NewGuid();
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
@@ -553,6 +562,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
 
     async Task<object> Mcp(GrantRecord g, JsonElement r)
     {
+        workspace.DemandReadableTeam();
         var id = r.TryGetProperty("id", out var i)
             ? i.Clone()
             : JsonDocument.Parse("null").RootElement;
@@ -789,6 +799,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
             if (!await decision.Task.WaitAsync(TimeSpan.FromSeconds(120), lifetime.Token))
                 throw new InvalidOperationException("Bestandsimport abgelehnt.");
             if (plan.Expires <= Environment.TickCount64) throw new InvalidOperationException("Importvorschau abgelaufen.");
+            await workspace.VerifyTeamAccess();
             var result = catalog.Apply(plan, () => Active(g));
             // Imported endpoint/key changes invalidate existing remote-server grants.
             var saved = JsonSerializer.SerializeToElement(result, Json.Options);

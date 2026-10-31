@@ -9,6 +9,8 @@ public sealed record PublicMember(Guid Id, string Name, TeamRole Role, string Re
 public sealed record PublicInvitation(Guid Id, string Name, TeamRole Role, string Recipient, long ExpiresAt);
 public sealed record TeamState(Guid Id, string Name, long Revision, byte[] Ciphertext,
     PublicMember[] Members, PublicInvitation[] Invitations, long ServerTime);
+public sealed record TeamHead(Guid Id, string Name, long Revision,
+    PublicMember[] Members, PublicInvitation[] Invitations, long ServerTime);
 public sealed record CommitReceipt(long Revision, bool AlreadyApplied = false);
 public sealed record CreateTeam(Guid Id, string Name, Guid MemberId, string MemberName,
     string Recipient, string TokenHash, byte[] Ciphertext);

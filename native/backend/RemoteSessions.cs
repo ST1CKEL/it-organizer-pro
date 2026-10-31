@@ -96,6 +96,7 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
 
     public async Task<object> OpenSsh(string id, int columns = 120, int rows = 36)
     {
+        await workspace.VerifyTeamAccess();
         Size(columns, rows);
         var state = workspace.Read(d => (Data: Json.Clone(d), Generation: workspace.Generation));
         var server = state.Data.Servers.Single(s => s.Id == id);
@@ -250,6 +251,7 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
 
     public async Task<object> OpenVnc(JsonElement a)
     {
+        await workspace.VerifyTeamAccess();
         var state = workspace.Read(d => (Data: Json.Clone(d), Generation: workspace.Generation));
         var server = state.Data.Servers.Single(s => s.Id == Api.S(a, "id"));
         if (server.Archived)

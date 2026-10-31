@@ -12,9 +12,9 @@ binaries.mkdir(parents=True,exist_ok=True)
 for path in (root/'native/output/publish').iterdir():
     if path.is_file() and path.suffix != '.pdb': shutil.copy2(path,binaries/path.name)
 rust_output='x86_64-pc-windows-msvc/release' if windows else 'release'
-rust_binaries=[root/f'native/frontend/target/{rust_output}/it-organizer-native{suffix}',root/f'native/migration/target/{rust_output}/itop-legacy-import{suffix}',root/f'native/migration/target/{rust_output}/itop-key-export{suffix}']
+rust_binaries=[root/f'native/frontend/target/{rust_output}/it-organizer-native{suffix}',root/f'native/migration/target/{rust_output}/itop-legacy-import{suffix}',root/f'native/migration/target/{rust_output}/itop-key-export{suffix}',root/f'native/migration/target/{rust_output}/itop-team-crypto{suffix}']
 if windows:subprocess.run([sys.executable,str(root/'native/scripts/check-windows-runtime.py'),*map(str,rust_binaries)],check=True)
-for source,name in zip(rust_binaries,['IT-Organizer-Pro','itop-legacy-import','itop-key-export']):shutil.copy2(source,binaries/(name+suffix))
+for source,name in zip(rust_binaries,['IT-Organizer-Pro','itop-legacy-import','itop-key-export','itop-team-crypto']):shutil.copy2(source,binaries/(name+suffix))
 shutil.copy2(root/'native/README.md',out/'LIESMICH.md')
 for name in ['MANUAL-ACCEPTANCE.md','VALIDATION.md']:shutil.copy2(root/'native'/name,out/name)
 shutil.copy2(root/'docs/NATIVE-1.1.0-TESTLAB.md',out/'TESTLAB.md')
@@ -28,7 +28,7 @@ if mac:
     with (app/'Contents/Info.plist').open('wb') as stream:
         plistlib.dump(dict(CFBundleExecutable='IT-Organizer-Pro',CFBundleIdentifier='de.stickelbroeck.itorganizer.native',CFBundleName='IT-Organizer Pro',CFBundleVersion='1.1.0',CFBundleShortVersionString='1.1.0',CFBundlePackageType='APPL',CFBundleIconFile='icon.icns',NSHighResolutionCapable=True,LSMinimumSystemVersion='13.0'),stream)
     for file in binaries.iterdir():
-        if file.suffix=='.dylib' or file.name in ['IT-Organizer-Pro','Organizer.Backend','itop-legacy-import','itop-key-export']:
+        if file.suffix=='.dylib' or file.name in ['IT-Organizer-Pro','Organizer.Backend','itop-legacy-import','itop-key-export','itop-team-crypto']:
             subprocess.run(['codesign','--force','--sign','-',str(file)],check=True)
     subprocess.run(['codesign','--force','--deep','--sign','-',str(app)],check=True)
     subprocess.run(['codesign','--verify','--deep','--strict',str(app)],check=True)

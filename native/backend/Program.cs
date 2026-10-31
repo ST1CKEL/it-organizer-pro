@@ -38,6 +38,12 @@ try
         }
         catch (IOException) { }
     };
+    workspace.ContextChanged = () =>
+    {
+        broker.RevokeAll(); api.ClearPreviews();
+        try { Console.Out.WriteLine(Json.Write(new { notification = "workspace-changed" })); }
+        catch (IOException) { }
+    };
     broker.Start();
     monitor.Start();
     using var stop = new CancellationTokenSource();
@@ -59,6 +65,7 @@ try
     });
     var writerGate = new SemaphoreSlim(1);
     var operations = new System.Collections.Concurrent.ConcurrentDictionary<Guid, Task>();
+    Task ordered = Task.CompletedTask;
     async Task Respond(JsonElement root, int? expectedGeneration = null)
     {
         var id = root.TryGetProperty("id", out var value)
@@ -68,7 +75,7 @@ try
         try
         {
             if (expectedGeneration is { } expected && workspace.Generation != expected)
-                throw new InvalidOperationException("APP_LOCKED");
+                throw new InvalidOperationException(workspace.Unlocked ? "APP_CONTEXT_CHANGED" : "APP_LOCKED");
             var input = root.TryGetProperty("args", out var a)
                 ? a
                 : JsonSerializer.SerializeToElement(new { });
@@ -113,9 +120,14 @@ try
     {
         using var request = JsonDocument.Parse(line);
         var root = request.RootElement.Clone();
+        var method = Api.S(root, "method");
+        var orderedRequest = method.StartsWith("team-", StringComparison.Ordinal) && method != "team-select"
+            || workspace.Shared && method is not ("status" or "snapshot" or "lock" or "activity" or "ssh-io" or "vnc-io" or "ssh-resize"
+                or "remote-close" or "approve" or "revoke" or "team-select");
+        var concurrentControl = method is "team-select" or "approve";
         // Network and read-only preview operations run concurrently. Mutations retain request order.
         if (
-            Api.S(root, "method")
+            orderedRequest || concurrentControl || method
             is "ssh-open"
                 or "vnc-open"
                 or "host-scan"
@@ -128,7 +140,7 @@ try
                 or "preview-import"
         )
         {
-            if (operations.Count >= 6)
+            if (operations.Count >= 6 && !concurrentControl)
             {
                 await Console.Out.WriteLineAsync(
                     Json.Write(
@@ -144,7 +156,9 @@ try
             }
             var job = Guid.NewGuid();
             var generation = workspace.Generation;
-            var task = Task.Run(() => Respond(root, generation));
+            var previous = ordered;
+            var task = Task.Run(async () => { if (orderedRequest) await previous; await Respond(root, generation); });
+            if (orderedRequest) ordered = task;
             operations[job] = task;
             _ = task.ContinueWith(completed => operations.TryRemove(job, out var removed));
         }

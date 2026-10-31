@@ -30,6 +30,15 @@
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "8.0.2"
         }
+      },
+      "organizer.team.client": {
+        "type": "Project",
+        "dependencies": {
+          "Organizer.Team.Protocol": "[1.0.0, )"
+        }
+      },
+      "organizer.team.protocol": {
+        "type": "Project"
       }
     }
   }

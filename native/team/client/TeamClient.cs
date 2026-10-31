@@ -34,6 +34,13 @@ public sealed class TeamClient : IDisposable
 
     public Task<TeamState> Create(CreateTeam request, string bootstrap, CancellationToken cancel = default) =>
         Send<TeamState>(HttpMethod.Post, "v1/teams", bootstrap, request, null, cancel);
+    public async Task<TeamHead> Head(Guid id, string token, CancellationToken cancel = default)
+    {
+        var head = await Send<TeamHead>(HttpMethod.Get, $"v1/teams/{id:D}/head", token, null, null, cancel);
+        if (head.Id != id || head.Members is null || head.Invitations is null)
+            throw new TeamFailure(502, "INVALID_RESPONSE", "Ungültige Arbeitsbereichsübersicht.");
+        return head;
+    }
     public async Task<TeamState> Get(Guid id, string token, CancellationToken cancel = default)
     {
         var state = await Send<TeamState>(HttpMethod.Get, $"v1/teams/{id:D}", token, null, null, cancel);
@@ -103,7 +110,7 @@ public sealed class TeamClient : IDisposable
             throw new TeamFailure((int)response.StatusCode, code is not null && message != "Der Teamdienst konnte die Anfrage nicht ausführen." ? code : "SERVICE_ERROR", message);
         }
         var value = Read<T>(buffer) ?? throw new TeamFailure(502, "INVALID_RESPONSE", "Dienstantwort ist ungültig.");
-        var receivedRevision = value switch { TeamState state => state.Revision, CommitReceipt receipt => receipt.Revision, _ => 0 };
+        var receivedRevision = value switch { TeamState state => state.Revision, TeamHead head => head.Revision, CommitReceipt receipt => receipt.Revision, _ => 0 };
         if (receivedRevision < 1 || response.Headers.ETag is not { IsWeak: false } etag || etag.Tag != $"\"{receivedRevision}\"")
             throw new TeamFailure(502, "INVALID_RESPONSE", "Die Versionsbestätigung des Dienstes ist ungültig.");
         return value;

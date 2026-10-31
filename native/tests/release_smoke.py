@@ -26,6 +26,9 @@ with tempfile.TemporaryDirectory(prefix='itop-package-test-') as temp:
     try:
         assert call('status')['workspace']['exists'] is False
         call('unlock',dict(password='packaged-test-passphrase',create=True))
+        team=call('team-prepare')
+        assert len(team['id'])==32 and team['recipient'].startswith('age1')
+        assert call('snapshot')['context']['profiles'][0]['id']==team['id']
         sid=call('save-server',dict(server=dict(name='Package smoke test',host='192.0.2.1')))
         call('generate-key',dict(name='Package key',serverId=sid))
         backup=temp+'/portable.itbackup';call('backup',dict(path=backup,password='portable-backup-password'))
@@ -36,10 +39,12 @@ with tempfile.TemporaryDirectory(prefix='itop-package-test-') as temp:
             assert preview['servers']==[] and preview['keys']==0
         call('lock');call('unlock',dict(password='packaged-test-passphrase'))
         assert len(call('snapshot')['servers'])==1
+        assert call('snapshot')['context']['profiles'][0]['id']==team['id']
         call('lock')
     finally:
         p.stdin.close()
         try:p.wait(timeout=5)
         except subprocess.TimeoutExpired:p.kill();p.wait()
     assert p.returncode==0,p.stderr.read()
-print('PASS self-contained release: startup, encryption, keys, backup, legacy helper, lock/reopen, clean shutdown')
+print('PASS self-contained release: startup, encrypted team identity/helper, keys, backup, lock/reopen, clean shutdown'
+      + ('; legacy fixture imported' if args.legacy_fixture else '; no legacy fixture supplied'))

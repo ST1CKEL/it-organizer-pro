@@ -49,6 +49,7 @@ jobs:
           SUFFIX=""
           if [ "$RUNNER_OS" = "Windows" ]; then SUFFIX=".exe"; fi
           cp "native/migration/target/debug/itop-key-export$SUFFIX" "native/backend/bin/Debug/net10.0/itop-key-export$SUFFIX"
+          cp "native/migration/target/debug/itop-team-crypto$SUFFIX" "native/backend/bin/Debug/net10.0/itop-team-crypto$SUFFIX"
           python native/tests/remote_test.py
           python native/tests/network_test.py
           python native/tests/catalog_mcp_test.py

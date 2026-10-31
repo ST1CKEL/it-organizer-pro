@@ -257,6 +257,7 @@ try
     }
     await TransportChecks(Check);
     Console.WriteLine($"Team integration: {passed} checks passed; real HTTP/TLS and age helper.");
+    await NativeTeamTests.Run(helper);
 
     async Task Raw(HttpMethod method, string path, string? token, object? body, string? etag, int expected, string code)
     {

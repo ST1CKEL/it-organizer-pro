@@ -140,6 +140,17 @@ public sealed class TeamStore : IDisposable
     }
     public TeamState Get(Guid id, string token)
     { lock (gate) { var d = Load(id); Authenticate(d, token); return View(d); } }
+    public TeamHead Head(Guid id, string token)
+    {
+        lock (gate)
+        {
+            var d = Load(id); Authenticate(d, token);
+            return new(d.Id, d.Name, d.Revision,
+                d.Members.Where(m => m.Active).Select(m => new PublicMember(m.Id, m.Name, m.Role, m.Recipient)).ToArray(),
+                d.Invitations.Where(i => i.MemberId == Guid.Empty && i.ExpiresAt > Now && !i.Cancelled)
+                    .Select(i => new PublicInvitation(i.Id, i.Name, i.Role, i.Recipient, i.ExpiresAt)).ToArray(), Now);
+        }
+    }
     public CommitReceipt Write(Guid id, string token, long revision, WriteTeam request) =>
         Change(id, token, revision, request.OperationId, "write", request, TeamRole.Editor, (d, _) => { Blob(request.Ciphertext); d.Ciphertext = request.Ciphertext.ToArray(); });
     public CommitReceipt Invite(Guid id, string token, long revision, InviteMember request) =>

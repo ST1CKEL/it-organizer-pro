@@ -1,0 +1,298 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Organizer;
+using Organizer.Team;
+using DataJson = Organizer.Json;
+
+static class NativeTeamTests
+{
+    public static async Task Run(string helper)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "itop-native-teams-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var servicePath = Path.Combine(root, "service");
+        await using var service = TeamServer.Build(["--urls", "http://127.0.0.1:0", "--data-dir", servicePath, "--Logging:LogLevel:Default", "None"]);
+        TaskCompletionSource? block = null;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.Use(async (context, next) =>
+        {
+            if (context.Request.Method == "PUT" && block is { } wait)
+            {
+                entered.TrySetResult();
+                try { await wait.Task.WaitAsync(context.RequestAborted); }
+                catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { return; }
+            }
+            await next(context);
+        });
+        await service.StartAsync();
+        var address = service.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        const string master = "native-team-test-master-passphrase";
+        int passed = 0;
+        void Check(bool condition, string message) { if (!condition) throw new Exception("FAILED native team: " + message); passed++; Console.WriteLine("PASS native team " + message); }
+        async Task Reject(Func<Task> action, string code, string message)
+        {
+            try { await action(); throw new Exception("Unexpected acceptance: " + message); }
+            catch (TeamFailure exception) { Check(exception.Code == code, message); }
+        }
+        using var alice = new Fixture(Path.Combine(root, "alice"), helper, master);
+        using var bob = new Fixture(Path.Combine(root, "bob"), helper, master);
+        using var clara = new Fixture(Path.Combine(root, "clara"), helper, master);
+        try
+        {
+            var serverId = (await alice.Call("save-server", new { server = new Server { Name = "Shared fixture", Host = "192.0.2.45", User = "deploy" } })).GetString()!;
+            await alice.Call("generate-key", new { name = "Shared fixture key", serverId });
+            await alice.Call("save-credential", new { credential = new Credential { Name = "Shared login", ServerId = serverId, Secret = "shared-password-marker" } });
+            alice.Workspace.Change(d =>
+            {
+                d.Settings.BackupPassphrase = "personal-backup-passphrase-marker";
+                d.HostPins.Add(new("192.0.2.45", 22, "SHA256:" + Convert.ToBase64String(SHA256.HashData("fixture"u8)).TrimEnd('='), DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+                d.Audit.Add(new(1, serverId, "Personal client", "fixture", "personal-audit-marker", ""));
+                return true;
+            });
+            var beforeUpgrade = File.ReadAllBytes(alice.Workspace.FilePath);
+            var a = await alice.Call("team-prepare", new { }); var aId = a.GetProperty("id").GetString()!;
+            Check(File.ReadAllBytes(alice.Workspace.FilePath + ".pre-v3").SequenceEqual(beforeUpgrade), "first team save preserves exact encrypted pre-v3 checkpoint");
+            var rootStorage = Storage(alice.Workspace, master);
+            Check(rootStorage.Teams.Count == 1 && rootStorage.Teams[0].Identity.Contains("AGE-SECRET-KEY-1"), "identity and member token persist only inside encrypted local root");
+            var privateIdentity = rootStorage.Teams[0].Identity; var memberToken = rootStorage.Teams[0].Token;
+            Check(!File.ReadAllText(alice.Workspace.FilePath).Contains(privateIdentity) && !File.ReadAllText(alice.Workspace.FilePath).Contains(memberToken), "local root does not expose team credentials");
+            await alice.Call("team-create", new { profileId = aId, address, name = "Shared test workspace", memberName = "Alice", bootstrap = File.ReadAllText(Path.Combine(servicePath, "bootstrap.token")), shareLocal = true, confirmed = true });
+            await alice.Call("team-select", new { id = aId });
+            var aContext = alice.Snapshot().GetProperty("context");
+            Check(aContext.GetProperty("shared").GetBoolean() && aContext.GetProperty("role").GetString() == "admin", "explicit selection opens shared workspace as administration");
+            Check(alice.ContextChanges > 0, "context switch revokes prior session context");
+            var created = Storage(alice.Workspace, master).Teams.Single();
+            using var protocol = new TeamClient(address);
+            var remote = await protocol.Get(created.TeamId, created.Token);
+            var crypto = new AgeCrypto(helper);
+            var plain = await crypto.Decrypt(created.Identity, remote.Ciphertext);
+            var plainText = Encoding.UTF8.GetString(plain); CryptographicOperations.ZeroMemory(plain);
+            Check(plainText.Contains("shared-password-marker") && plainText.Contains("PRIVATE KEY"), "explicitly shared payload preserves passwords and private keys");
+            Check(!plainText.Contains("personal-backup-passphrase-marker") && !plainText.Contains("personal-audit-marker")
+                && !plainText.Contains("hostPins") && !plainText.Contains(privateIdentity) && !plainText.Contains(memberToken), "shared projection excludes settings, host confirmations, audit and team credentials");
+            var publicSnapshot = alice.Snapshot().GetRawText();
+            Check(!publicSnapshot.Contains("shared-password-marker") && !publicSnapshot.Contains(privateIdentity) && !publicSnapshot.Contains(memberToken), "normal native snapshot omits all stored secrets");
+            var b = await bob.Call("team-prepare", new { }); var bId = b.GetProperty("id").GetString()!;
+            var invitation = await Invite(alice, "Bob", b.GetProperty("recipient").GetString()!, "reader");
+            await bob.Call("team-join", new { profileId = bId, invitation });
+            await bob.Call("team-select", new { id = bId });
+            Check(bob.Workspace.Clone().Credentials.Single().Secret == "shared-password-marker"
+                && bob.Workspace.Clone().PrivateKeys.Count == 1 && bob.Workspace.Clone().HostPins.Count == 0
+                && bob.Workspace.Clone().Audit.Count == 0 && bob.Workspace.Clone().Settings.BackupPassphrase.Length == 0, "second native client joins with associations intact and its own personal state");
+            var changed = DataJson.Clone(bob.Workspace.Clone().Servers.Single()); changed.Purpose = "not allowed";
+            await Reject(async () => { await bob.Edit("save-server", new { server = changed }); }, "ROLE_REQUIRED", "reader denied before native mutation");
+            bob.Workspace.Change(d => { d.Settings.IdleMinutes = 20; d.Audit.Add(new(2, serverId, "Bob", "fixture", "bob-only-audit", "")); return true; });
+            await alice.Call("team-refresh", new { });
+            Check(alice.Workspace.Clone().Settings.IdleMinutes == 15 && alice.Workspace.Clone().Audit.All(e => e.Result != "bob-only-audit"), "reader may change personal settings/audit without sharing them");
+            var c = await clara.Call("team-prepare", new { }); var cId = c.GetProperty("id").GetString()!;
+            await clara.Call("team-join", new { profileId = cId, invitation = await Invite(alice, "Clara", c.GetProperty("recipient").GetString()!, "editor") });
+            await clara.Call("team-select", new { id = cId });
+            await alice.Call("team-refresh", new { });
+            var aliceDraft = DataJson.Clone(alice.Workspace.Clone().Servers.Single()); aliceDraft.Purpose = "Alice committed";
+            var claraDraft = DataJson.Clone(clara.Workspace.Clone().Servers.Single()); claraDraft.Owner = "Clara draft";
+            await alice.Edit("save-server", new { server = aliceDraft });
+            await Reject(async () => { await clara.Edit("save-server", new { server = claraDraft }); }, "REVISION_CONFLICT", "stale native client receives conflict instead of overwriting");
+            Check(clara.Snapshot().GetProperty("context").GetProperty("conflict").GetBoolean()
+                && Storage(clara.Workspace, master).Teams.Single().Pending?.Kind == "write", "conflicting draft remains in encrypted persistent outbox");
+            await clara.Call("team-refresh", new { });
+            Check(clara.Workspace.Clone().Servers.Single().Purpose == "Alice committed" && Storage(clara.Workspace, master).Teams.Single().Pending is not null,
+                "refresh shows latest shared data while retaining local draft");
+            var comparison = await clara.Call("team-compare", new { });
+            Check(comparison.GetProperty("conflicts").GetArrayLength() == 0 && comparison.GetProperty("entries").GetArrayLength() > 0
+                && !comparison.GetRawText().Contains("shared-password-marker"), "three-way comparison exposes metadata and recognizes independent field edits");
+            await clara.Call("team-resolve", new { pendingId = comparison.GetProperty("pendingId").GetGuid(), remoteRevision = comparison.GetProperty("currentRevision").GetInt64(), choices = new Dictionary<string, string>(), confirmed = true });
+            Check(clara.Workspace.Clone().Servers.Single().Purpose == "Alice committed" && clara.Workspace.Clone().Servers.Single().Owner == "Clara draft",
+                "three-way resolution preserves both independent field changes");
+            Check(Storage(clara.Workspace, master).Teams.Single().Pending is null, "confirmed merge clears durable outbox only after service confirmation");
+            var formContext = clara.Snapshot().GetProperty("context").Clone();
+            var editBase = await clara.Call("team-edit-begin", new { contextId = formContext.GetProperty("id").GetString(), baseRevision = formContext.GetProperty("revision").GetInt64(), requestId = 123L });
+            var leasedDraft = DataJson.Clone(clara.Workspace.Clone().Servers.Single()); leasedDraft.Os = "Clara typed while form open";
+            await alice.Call("team-refresh", new { });
+            var updatedWhileOpen = DataJson.Clone(alice.Workspace.Clone().Servers.Single()); updatedWhileOpen.Network = "Alice updated during open form";
+            await alice.Edit("save-server", new { server = updatedWhileOpen });
+            await clara.Call("team-refresh", new { });
+            await Reject(async () => { await clara.Call("save-server", new { server = leasedDraft, contextId = formContext.GetProperty("id").GetString(), baseRevision = formContext.GetProperty("revision").GetInt64(), editToken = editBase.GetProperty("editToken").GetString() }); },
+                "REVISION_CONFLICT", "leased form stages its original basis even after background refresh");
+            var leasedComparison = await clara.Call("team-compare", new { });
+            Check(leasedComparison.GetProperty("conflicts").GetArrayLength() == 0, "open form retains original server basis for three-way comparison");
+            await clara.Call("team-resolve", new { pendingId = leasedComparison.GetProperty("pendingId").GetGuid(), remoteRevision = leasedComparison.GetProperty("currentRevision").GetInt64(), choices = new Dictionary<string, string>(), confirmed = true });
+            Check(clara.Workspace.Clone().Servers.Single().Os == "Clara typed while form open" && clara.Workspace.Clone().Servers.Single().Network == "Alice updated during open form",
+                "leased form merge retains background changes without rebasing user input");
+            var edit = DataJson.Clone(clara.Workspace.Clone().Servers.Single()); edit.Owner = "Clara committed";
+            await clara.Edit("save-server", new { server = edit });
+            await alice.Call("team-refresh", new { });
+            Check(alice.Workspace.Clone().Servers.Single().Owner == "Clara committed", "editor changes reach another native client");
+            var cachedBefore = File.ReadAllBytes(alice.Workspace.FilePath);
+            var revisionBefore = alice.Snapshot().GetProperty("context").GetProperty("revision").GetInt64();
+            await alice.Call("team-refresh", new { });
+            Check(File.ReadAllBytes(alice.Workspace.FilePath).SequenceEqual(cachedBefore)
+                && alice.Snapshot().GetProperty("context").GetProperty("revision").GetInt64() == revisionBefore, "unchanged metadata poll does not rewrite the encrypted root");
+
+            var oldContext = clara.Snapshot().GetProperty("context").Clone();
+            var alicePassword = DataJson.Clone(alice.Workspace.Clone().Credentials.Single()); alicePassword.Secret = "alice-new-password-marker";
+            var claraPassword = DataJson.Clone(clara.Workspace.Clone().Credentials.Single()); claraPassword.Secret = "clara-new-password-marker";
+            await alice.Edit("save-credential", new { credential = alicePassword });
+            await Reject(async () => { await clara.Edit("save-credential", new { credential = claraPassword }); }, "REVISION_CONFLICT", "concurrent secret edits retain a conflict without exposing either value");
+            var secretComparison = await clara.Call("team-compare", new { });
+            var conflicts = secretComparison.GetProperty("conflicts").EnumerateArray().ToArray();
+            Check(conflicts.Length == 1 && conflicts[0].GetProperty("hidden").GetBoolean()
+                && !secretComparison.GetRawText().Contains("alice-new-password-marker") && !secretComparison.GetRawText().Contains("clara-new-password-marker"), "secret conflict comparison is redacted on all three sides");
+            var choices = conflicts.ToDictionary(e => e.GetProperty("key").GetString()!, _ => "mine");
+            if (!OperatingSystem.IsWindows())
+            {
+                var pendingBefore = Storage(clara.Workspace, master).Teams.Single().Pending!.OperationId;
+                var previousPath = clara.Workspace.FilePath + ".previous"; var previousBytes = File.ReadAllBytes(previousPath);
+                File.Delete(previousPath); var sentinel = Path.Combine(root, "untouched"); File.WriteAllText(sentinel, "untouched");
+                File.CreateSymbolicLink(previousPath, sentinel);
+                try
+                {
+                    await clara.Call("team-resolve", new { pendingId = secretComparison.GetProperty("pendingId").GetGuid(), remoteRevision = secretComparison.GetProperty("currentRevision").GetInt64(), choices, confirmed = true });
+                    throw new Exception("Failed outbox replacement accepted");
+                }
+                catch (IOException)
+                {
+                    Check(Storage(clara.Workspace, master).Teams.Single().Pending!.OperationId == pendingBefore && File.ReadAllText(sentinel) == "untouched",
+                        "failed replacement of pending merge preserves original outbox and file targets");
+                }
+                File.Delete(previousPath); File.WriteAllBytes(previousPath, previousBytes);
+                secretComparison = await clara.Call("team-compare", new { });
+                Check(secretComparison.GetProperty("conflicts").GetArrayLength() == 1, "original draft remains decryptable after failed outbox replacement");
+            }
+            await clara.Call("team-resolve", new { pendingId = secretComparison.GetProperty("pendingId").GetGuid(), remoteRevision = secretComparison.GetProperty("currentRevision").GetInt64(), choices, confirmed = true });
+            await alice.Call("team-refresh", new { });
+            Check(alice.Workspace.Clone().Credentials.Single().Secret == "clara-new-password-marker", "explicit secret-conflict choice is committed while preserving metadata");
+            await Reject(async () => { await clara.Call("save-server", new { server = clara.Workspace.Clone().Servers.Single(), contextId = oldContext.GetProperty("id").GetString(), baseRevision = oldContext.GetProperty("revision").GetInt64() }); },
+                "REVISION_CONFLICT", "a stale open form is rejected after background refresh");
+
+            block = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stalled = DataJson.Clone(clara.Workspace.Clone().Servers.Single()); stalled.Owner = "After cancelled response";
+            var writing = Task.Run(async () => await clara.Edit("save-server", new { server = stalled }));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var granting = Task.Run(async () => await clara.Call("grant-catalog", new { label = "Blocked shared grant fixture", minutes = 1 }));
+            var grantDeadline = Stopwatch.StartNew();
+            while ((!Directory.Exists(Path.Combine(clara.Workspace.DirectoryPath, "clients"))
+                || Directory.GetFiles(Path.Combine(clara.Workspace.DirectoryPath, "clients")).Length == 0) && grantDeadline.Elapsed < TimeSpan.FromSeconds(3)) await Task.Delay(20);
+            Check(Directory.GetFiles(Path.Combine(clara.Workspace.DirectoryPath, "clients")).Length == 1,
+                "concurrent MCP grant reaches audit serialization during blocked write");
+            _ = await Task.Run(clara.Snapshot).WaitAsync(TimeSpan.FromSeconds(2));
+            Check(true, "waiting MCP audit does not hold the local snapshot gate");
+            var watch = Stopwatch.StartNew(); clara.Workspace.Lock();
+            Check(watch.Elapsed < TimeSpan.FromSeconds(1), "locking does not wait for a blocked shared network write");
+            try { await writing; throw new Exception("Cancelled write succeeded"); }
+            catch (OperationCanceledException) { Check(!clara.Workspace.Unlocked, "cancelled network result cannot unlock or repopulate workspace"); }
+            try { await granting; throw new Exception("Stale grant completed after lock"); }
+            catch (OperationCanceledException) { Check(Directory.GetFiles(Path.Combine(clara.Workspace.DirectoryPath, "clients")).Length == 0, "locking also cancels the queued audit and removes MCP credential profile"); }
+            block.TrySetResult(); block = null;
+            clara.Workspace.Unlock(master, false);
+            await clara.Call("team-select", new { id = cId });
+            Check(Storage(clara.Workspace, master).Teams.Single().Pending?.Kind == "write", "unconfirmed write survives lock and unlock");
+            await clara.Call("team-retry", new { });
+            await alice.Call("team-refresh", new { });
+            Check(alice.Workspace.Clone().Servers.Single().Owner == "After cancelled response", "retry uses persisted operation rather than losing cancelled draft");
+
+            var backup = Path.Combine(root, "shared.itbackup");
+            await alice.Call("backup", new { path = backup, password = "shared-backup-test-passphrase" });
+            var envelope = CryptoStore.Read(backup); var backupKey = CryptoStore.Derive("shared-backup-test-passphrase", envelope.Salt);
+            var recovered = CryptoStore.Decrypt(envelope, backupKey); CryptographicOperations.ZeroMemory(backupKey);
+            Check(recovered.Servers.Single().Id == serverId && recovered.Credentials.Single().ServerId == serverId && recovered.PrivateKeys.Count == 1,
+                "shared backup preserves data and every tested association");
+            var exportedText = DataJson.Write(recovered);
+            Check(!exportedText.Contains(privateIdentity) && !exportedText.Contains(memberToken) && !exportedText.Contains("teams"), "backup excludes team identities and automatic login");
+            using (var restored = new Workspace(Path.Combine(root, "restored")))
+            {
+                restored.Replace(recovered, "restored-local-master-passphrase"); restored.Unlock("restored-local-master-passphrase", false);
+                var snapshot = JsonSerializer.SerializeToElement(restored.Snapshot(), DataJson.Options);
+                Check(!snapshot.GetProperty("context").GetProperty("shared").GetBoolean()
+                    && snapshot.GetProperty("context").GetProperty("profiles").GetArrayLength() == 0, "backup restoration is a local vault and does not rejoin a team");
+            }
+            var bobMember = Storage(bob.Workspace, master).Teams.Single().MemberId;
+            await alice.Edit("team-revoke-member", new { id = bobMember, confirmed = true });
+            await Reject(async () => { await bob.Call("team-refresh", new { }); }, "ACCESS_DENIED", "revoked member is rejected during native refresh");
+            Check(bob.Snapshot().GetProperty("context").GetProperty("connection").GetString() == "revoked" && bob.ContextChanges >= 2, "known revocation invalidates native session context");
+            try { await bob.Call("reveal-credential", new { id = bob.Workspace.Clone().Credentials.Single().Id }); throw new Exception("Revoked read accepted"); }
+            catch (InvalidOperationException exception) when (exception.Message.Contains("entzogen")) { Check(true, "known revocation blocks normal secret and connection access"); }
+
+            alice.Workspace.ChangePassword(master, "changed-team-master-passphrase");
+            foreach (var path in new[] { alice.Workspace.FilePath, alice.Workspace.FilePath + ".previous", alice.Workspace.FilePath + ".pre-v3" })
+            {
+                var e = CryptoStore.Read(path); var oldKey = CryptoStore.Derive(master, e.Salt);
+                try { CryptoStore.DecryptStore(e, oldKey); throw new Exception("Old master still accepted"); }
+                catch (System.IO.InvalidDataException) { }
+                finally { CryptographicOperations.ZeroMemory(oldKey); }
+            }
+            alice.Workspace.Lock(); alice.Workspace.Unlock("changed-team-master-passphrase", false);
+            await alice.Call("team-select", new { id = aId });
+            Check(alice.Workspace.Clone().Credentials.Single().Secret == "clara-new-password-marker", "master-passphrase change preserves team identity and rekeys recovery files");
+            await service.StopAsync();
+            await alice.Call("team-select", new { id = aId, offline = true });
+            Check(alice.Snapshot().GetProperty("context").GetProperty("connection").GetString() == "offline"
+                && alice.Snapshot().GetProperty("context").GetProperty("readOnly").GetBoolean(), "explicit offline copy is visible and read only");
+            var offlineEdit = DataJson.Clone(alice.Workspace.Clone().Servers.Single()); offlineEdit.Purpose = "must not commit offline";
+            try { await alice.Edit("save-server", new { server = offlineEdit }); throw new Exception("Offline write accepted"); }
+            catch (InvalidOperationException exception) when (exception.Message.Contains("Offline")) { Check(true, "offline writes cannot silently create a local replacement"); }
+            await alice.Call("team-select", new { id = "local" });
+            Check(alice.Workspace.Clone().Servers.Single().Purpose.Length == 0 && alice.Workspace.Clone().HostPins.Count == 1,
+                "local vault remains independent and available without service");
+            await Reject(async () => { await alice.Call("save-server", new { server = offlineEdit, contextId = aId, baseRevision = revisionBefore }); }, "REVISION_CONFLICT",
+                "a late shared form cannot write into the local vault");
+            await bob.Call("team-remove", new { id = bId, confirmed = true });
+            Check(!bob.Snapshot().GetProperty("context").GetProperty("shared").GetBoolean()
+                && bob.Snapshot().GetProperty("context").GetProperty("profiles").GetArrayLength() == 0, "remove local team access returns to independent local vault");
+            Console.WriteLine($"Native team integration: {passed} checks passed.");
+        }
+        finally
+        {
+            block?.TrySetResult();
+            await service.StopAsync();
+            // Fixtures dispose before the directory is removed, including exclusive vault locks.
+            alice.Dispose(); bob.Dispose(); clara.Dispose();
+            await service.DisposeAsync();
+            Directory.Delete(root, true);
+        }
+    }
+    static WorkspaceStore Storage(Workspace workspace, string password)
+    {
+        var envelope = CryptoStore.Read(workspace.FilePath); var key = CryptoStore.Derive(password, envelope.Salt);
+        try { return CryptoStore.DecryptStore(envelope, key); }
+        finally { CryptographicOperations.ZeroMemory(key); }
+    }
+    static async Task<string> Invite(Fixture owner, string name, string recipient, string role)
+    {
+        await owner.Edit("team-invite", new { name, recipient, role, hours = 24, confirmed = true });
+        var invitation = owner.Snapshot().GetProperty("context").GetProperty("invitations").EnumerateArray().Single(i => i.GetProperty("recipient").GetString() == recipient);
+        return (await owner.Call("team-invitation-code", new { id = invitation.GetProperty("id").GetGuid() })).GetString()!;
+    }
+    sealed class Fixture : IDisposable
+    {
+        public Workspace Workspace { get; }
+        readonly Broker broker;
+        readonly Api api;
+        bool disposed;
+        public int ContextChanges { get; private set; }
+        public Fixture(string directory, string helper, string master)
+        {
+            Workspace = new(directory); Workspace.ConfigureTeamCrypto(helper); Workspace.Unlock(master, true);
+            broker = new(Workspace); api = new(Workspace) { Broker = broker };
+            Workspace.Locked = () => { broker.RevokeAll(); api.ClearPreviews(); };
+            Workspace.ContextChanged = () => { ContextChanges++; broker.RevokeAll(); api.ClearPreviews(); };
+        }
+        public JsonElement Snapshot() => JsonSerializer.SerializeToElement(Workspace.Snapshot(), DataJson.Options);
+        public async Task<JsonElement> Call(string method, object args) => JsonSerializer.SerializeToElement(
+            await api.Call(method, JsonSerializer.SerializeToElement(args, DataJson.Options)), DataJson.Options);
+        public Task<JsonElement> Edit(string method, object args)
+        {
+            var payload = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(DataJson.Write(args), DataJson.Options)!;
+            var context = Snapshot().GetProperty("context");
+            payload["contextId"] = context.GetProperty("id").Clone(); payload["baseRevision"] = context.GetProperty("revision").Clone();
+            return Call(method, payload);
+        }
+        public void Dispose() { if (disposed) return; disposed = true; broker.Dispose(); Workspace.Dispose(); }
+    }
+}

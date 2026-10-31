@@ -1,6 +1,6 @@
-# Gemeinsame Bestände: Entwurf für die nächste Ausbaustufe
+# Gemeinsame Bestände: Architektur und Abnahmestand
 
-Status: Koordinationsdienst, HTTP-Client und age-Helfer sind als Entwicklungsgrundlage implementiert und auf Linux geprüft. Die Anbindung an den nativen Tresor und die Oberfläche ist noch offen; die veröffentlichte Fluent-Vorschau enthält keine Teamfunktion. Protokoll, Rechte, Grenzen und reproduzierbare Tests: [Team-Grundlage](team/README.md).
+Status: Koordinationsdienst, HTTP-Client, age-Helfer und native Backend-Anbindung sind implementiert und auf Linux geprüft. Die Bedienoberfläche ist noch offen; die veröffentlichte Fluent-Vorschau enthält keine Teamfunktion. Protokoll, Rechte, Grenzen und reproduzierbare Tests: [Team-Grundlage](team/README.md).
 
 ## Verbindliche Eigenschaften
 
@@ -23,9 +23,9 @@ Die vorhandene age-Bibliothek verschlüsselt im neuen Pipe-Helfer an mehrere öf
 
 ## Nächster Integrationsschritt
 
-Der gemeinsame Dateninhalt braucht eine explizite Projektion der vorhandenen Server, Schlüssel, Zugänge, Vorlagen und Anhänge. Persönliche Einstellungen, Sicherungspassphrasen/-pfade, SSH-Hostbestätigungen und lokale Auditdaten dürfen nicht mit übertragen werden. Teamtoken und private age-Identität gehören ausschließlich in den verschlüsselten lokalen Cache, nicht in normale Ansichten, MCP-Daten oder exportierte Komplettsicherungen. Eine wiederhergestellte Sicherung ist zunächst ein lokaler Bestand und meldet sich nicht automatisch wieder beim Dienst an.
+Die explizite gemeinsame Datenprojektion, private lokale Profile, getrennte verschlüsselte Caches/Entwürfe und Sicherung als lokaler Bestand sind im Backend implementiert. Persönliche Einstellungen, Sicherungspassphrasen/-pfade, SSH-Hostbestätigungen und lokale Auditdaten werden nicht mit übertragen. Teamtoken und private age-Identität fehlen in normalen Ansichten, MCP-Daten und exportierten Komplettsicherungen.
 
-Gemeinsame Änderungen müssen vor dem lokalen Commit per Dienstrevision bestätigt werden. Bei unklarer Netzwerkantwort bleiben Vorgangskennung und Entwurf erhalten; bei 412 erhält die Oberfläche einen Vergleich statt einer stillen Überschreibung. Jede Formularbearbeitung ist an ihren Ausgangsstand zu binden. Hintergrundaktualisierungen dürfen offene Formulare nicht unbemerkt umbasieren. Sperren muss laufende Netzwerk-/Verschlüsselungsarbeit abbrechen können, bevor es auf die lokale Arbeitsbereichssperre wartet. Die bisherige exklusive Dateisperre darf nicht entfernt werden.
+Die native UI muss jetzt Arbeitsbereiche sichtbar auswählbar machen, den Bearbeitungskontext per `team-edit-begin` vor der ersten Eingabe sichern und bei Konflikt den Backendvergleich anzeigen. Die ursprüngliche Formularbasis bleibt dabei unabhängig von Hintergrundaktualisierungen erhalten. Geheimnisse dürfen auch im Vergleich nicht in normale Ansichten gelangen. Die Rolle Lesen und die Freigabe des vollständigen Tresors müssen vor einer Einladung verständlich erklärt werden. Clipboard-Fristen, Fokus/Tastatur, kleine Fenster, Sperren und Arbeitsbereichswechsel sind anschließend mit zwei tatsächlichen Frontends zu prüfen. Der Backendpfad mit Abbruch vor der lokalen Sperre, dauerhaftem Entwurf und erneutem Bestätigen verspäteter Commits ist bereits separat nachgewiesen.
 
 ## Erforderliche Abnahme
 

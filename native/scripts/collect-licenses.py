@@ -25,6 +25,7 @@ nuget=pathlib.Path(os.environ.get('NUGET_PACKAGES',pathlib.Path.home()/'.nuget/p
 lock=json.loads((root/'native/backend/packages.lock.json').read_text())
 for group in lock['dependencies'].values():
     for name,meta in group.items():
+        if meta.get('type')=='Project':continue # Repository-owned assemblies are not NuGet packages.
         directory=nuget/name.lower()/meta['resolved']
         sections.append(f'\n=== {name} {meta["resolved"]} ===\n')
         for spec in directory.glob('*.nuspec'):

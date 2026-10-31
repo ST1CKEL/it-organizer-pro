@@ -94,6 +94,12 @@ public static class TeamServer
             ETag(context, state.Revision);
             return Results.Json(state, TeamJson.Options);
         });
+        app.MapGet("/v1/teams/{id:guid}/head", (Guid id, HttpContext context, TeamStore store) =>
+        {
+            var head = store.Head(id, Bearer(context));
+            ETag(context, head.Revision);
+            return Results.Json(head, TeamJson.Options);
+        });
         app.MapPut("/v1/teams/{id:guid}", (Guid id, WriteTeam request, HttpContext context, TeamStore store) =>
             Receipt(context, store.Write(id, Bearer(context), Match(context), request)));
         app.MapPost("/v1/teams/{id:guid}/invitations", (Guid id, InviteMember request, HttpContext context, TeamStore store) =>

@@ -1,6 +1,6 @@
 # Gemeinsame Arbeitsbereiche: Entwicklungsgrundlage
 
-Stand: 31. Oktober 2026. Koordinationsdienst, HTTP-Client und age-Helfer sind implementiert und auf Linux geprüft. Sie sind **noch nicht an den nativen Tresor und die Oberfläche angeschlossen** und gehören nicht zum veröffentlichten Fluent-Vorschauarchiv. Der Dienst wird von der App noch nicht gestartet oder kontaktiert. Es wird kein öffentlicher Teamdienst bereitgestellt.
+Stand: 31. Oktober 2026. Koordinationsdienst, HTTP-Client, age-Helfer und die Anbindung an das native Backend sind implementiert und auf Linux geprüft. Die **native Bedienoberfläche fehlt noch**; diese Funktionen gehören nicht zum veröffentlichten Fluent-Vorschauarchiv. Lokale Tresore kontaktieren keinen Teamdienst. Es wird kein öffentlicher Teamdienst bereitgestellt.
 
 ## Lokal ausführen
 
@@ -23,6 +23,7 @@ HTTP bindet ausschließlich an eine wörtliche Loopback-IP, einschließlich IPv6
 | --- | --- |
 | `POST /v1/teams` | Initialisierungsschlüssel; erster Benutzer wird Administration |
 | `GET /v1/teams/{id}` | aktives Mitglied |
+| `GET /v1/teams/{id}/head` | aktives Mitglied; Revision und Mitglieder ohne vollständigen Datenbestand |
 | `PUT /v1/teams/{id}` | Bearbeitung oder Administration; `If-Match` |
 | `POST /v1/teams/{id}/invitations` | Administration; `If-Match` |
 | `POST /v1/teams/{id}/invitations/{invitation}/accept` | Einladungstoken und zugehöriger öffentlicher Empfänger |
@@ -45,7 +46,21 @@ GET liefert ein starkes ETag wie `"5"`. Schreiben verlangt genau diese kanonisch
 - Vier gleichzeitig bearbeitete Anfragen, keine Warteschlange; Überlast ergibt 429. Keine automatischen Schreibwiederholungen im HTTP-Client. Abbruch und ein 20-Sekunden-Zeitlimit umfassen auch das Lesen der Antwort; Abbruch beendet den Verschlüsselungshelfer.
 - Exklusive Betriebssystem-Dateisperre pro Dienstverzeichnis; private Dateien/Verzeichnis auf Unix; keine symbolischen Dateiverweise. Atomare Speicherung mit vorheriger verschlüsselter Revision. Beschädigte Hauptdateien werden als Dienstfehler abgewiesen und niemals still aus einer älteren Revision ersetzt.
 - Geheimnisse reisen zum Rust-Helfer nur über anonyme Pipes. Fehler geben keine übermittelten Werte aus. Temporäre Bytepuffer werden soweit möglich geleert; dies ist keine Garantie vollständiger Speicherbereinigung verwalteter Zeichenketten.
-- Vor produktivem Betrieb fehlen insbesondere native Arbeitsbereichsauswahl, lokaler verschlüsselter Cache, Trennung persönlicher Einstellungen/Hostbestätigungen, Formular-Konfliktvergleich, Sicherungs-/Wiederherstellungsintegration und vollständige Bedien-/Plattformabnahme. Der bestehende MCP-Berechtigungsumfang wird bisher nicht verändert.
+- Vor produktivem Betrieb fehlen die native Bedienoberfläche einschließlich Arbeitsbereichsauswahl, Formularkonflikten und Mitgliederverwaltung sowie die vollständige Bedien-/Plattformabnahme. Der bestehende MCP-Berechtigungsumfang wird nicht erweitert.
+
+## Native Backend-Anbindung
+
+Der neue interne AES-Tresor kann neben dem lokalen Bestand bis zu 16 private Teamprofile enthalten. Vor seiner ersten Speicherung als Format 3 entsteht eine verschlüsselte `.pre-v3`-Rückfallkopie. Bestehende Datenformate 1/2 bleiben lesbar; gewöhnliche Sicherungen enthalten weiter Bestandsdaten im Format 2. Eine Änderung der Masterpassphrase verschlüsselt auch die Rückfall- und Wiederherstellungskopien neu.
+
+Jedes Profil speichert Mitgliedertoken und private age-Identität ausschließlich im lokalen verschlüsselten Tresor. Cache und unbestätigte Entwürfe liegen in getrennten age-Dateien. Ein neuer Entwurf schreibt zuerst unveränderliche Dateien mit eigener Vorgangskennung und aktiviert diese anschließend atomar im Tresor. Eine fehlgeschlagene Ersetzung beschädigt dadurch keinen vorherigen Entwurf. Der gemeinsame Dateninhalt enthält Server, Schlüssel, Zugänge, Vorlagen und Anhänge; persönliche Einstellungen, SSH-Hostbestätigungen, Auditdaten und Team-Zugangsdaten sind ausgeschlossen.
+
+Die interne native JSON-RPC-Schnittstelle bietet Vorbereitung, Einrichtung/Beitritt, ausdrückliche Auswahl eines lokalen/gemeinsamen Bestands, Aktualisieren, Einladen/Entziehen/Abbrechen, erneute Prüfung unbestätigter Vorgänge, Vergleich/Zusammenführung sowie das Entfernen eines lokalen Zugangs. Nach Entsperren ist zunächst der lokale Bestand aktiv. Eine Offline-Kopie wird ausdrücklich gewählt und ist als schreibgeschützt gekennzeichnet. Gemeinsame Änderungen verlangen einen bestätigten Ausgangsstand; das Backend und der Dienst prüfen die Rolle. Neue SSH-/VNC-Verbindungen und MCP-Ausführungen prüfen den Teamzugang erneut. Auswahlwechsel, Sperren und ein bekannter Entzug beenden die Sitzungen und bisherigen MCP-Freigaben.
+
+Gemeinsame Formulare erhalten mit `team-edit-begin` einen begrenzten Bearbeitungskontext. Der ursprüngliche verschlüsselte Stand bleibt während Hintergrundaktualisierungen erhalten. Änderungen an unterschiedlichen Feldern werden bei ausdrücklicher Übernahme gemeinsam erhalten; widersprüchliche Felder verlangen jeweils die Wahl des eigenen oder gemeinsamen Werts. Private Schlüssel, Kennwörter und Anhangsinhalte erscheinen im Vergleich ausschließlich verborgen. Zusammengeführte Daten werden erneut vollständig auf Zuordnungen und Gültigkeit geprüft. Bei einer erneuten konkurrierenden Änderung bleibt der neue Entwurf erhalten.
+
+Vollständige Sicherungen des ausgewählten Bestands erhalten Daten und Zuordnungen, enthalten aber weder Team-Identitäten noch Zugriffstoken. Wiederherstellen erzeugt einen lokalen Bestand und meldet sich nicht automatisch beim Dienst an. Ein lokal entfernter Zugang ist kein Entzug der Mitgliedschaft beim Dienst.
+
+Die Anfragen an den Koordinator laufen außerhalb der lokalen Tresorsperre. Sperren und ausdrücklich gewählte Arbeitsbereichswechsel brechen sie vor dem Warten auf lokale Speicherung ab. Die native stdio-Schreibwarteschlange lässt Status und Sperren während einer Übertragung weiter zu. Eine verspätete erfolgreiche Antwort kann keinen gesperrten Tresor wiederherstellen; die nächste Anmeldung kann den zuvor gespeicherten Vorgang erneut bestätigen.
 
 ## Reproduzierbare Prüfung
 
@@ -54,3 +69,11 @@ ITOP_DOTNET=/pfad/zu/dotnet bash native/team/check-linux.sh
 ```
 
 Die Prüfung verwendet synthetische Identitäten und ein temporäres Datenverzeichnis, echte Kestrel-HTTP-/TLS-Sockets und den gebauten Rust-Helfer. Die TLS-Teilprozesse vertrauen einer eigenen Test-CA über die Linux-Zertifikatsspeicherkonfiguration; ein zweiter Prozess muss dasselbe Zertifikat ohne dieses Vertrauen ablehnen. Es wird kein Zertifikats-Callback zum Umgehen der Prüfung verwendet. Alle Testdienste, Prozesse und Daten werden anschließend entfernt. Windows/macOS sind durch diese Linux-Prüfung nicht abgenommen.
+
+Zusätzlich gegen ein getrennt gebautes, selbstständiges Linux-Paket:
+
+```sh
+python3 native/team/tests/native_rpc_test.py /absoluter/pfad/Organizer.Backend
+```
+
+Hierfür muss der Debug-Koordinator zuvor gebaut sein (`dotnet build native/team/service`). Zwei tatsächliche Paketprozesse kommunizieren über stdio mit dem Koordinator. Ein lokaler Testproxy verzögert einen Commit absichtlich bis nach dem Sperren; die erneute Bestätigung darf keine zweite Revision erzeugen. Der Test startet und beendet ausschließlich seine eigenen Prozesse und verwendet keine produktiven Bestände.
