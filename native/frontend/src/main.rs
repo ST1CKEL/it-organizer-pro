@@ -339,6 +339,9 @@ impl App {
             {
                 continue;
             }
+            if reply.method == "ssh-resize" && !self.ssh_connected {
+                continue;
+            }
             match reply.value {
                 Err(e) => {
                     if reply.method == "reveal-credential" {

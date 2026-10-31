@@ -202,7 +202,15 @@ with tempfile.TemporaryDirectory(prefix='itop-remote-') as directory:
         vnc=Vnc(oversized=True);assert not rpc.request('vnc-open',dict(id=sid,port=vnc.port))['ok'];assert vnc.closed.wait(3);print('PASS oversized framebuffer rejected')
         rpc.call('ssh-open',dict(id=sid));until(lambda:'console-ready' in rpc.call('ssh-io')['output'])
         rpc.call('ssh-io',dict(input='exit\n'));until(lambda:rpc.call('ssh-io')['connected'] is False)
-        print('PASS remote shell exit closes the session cleanly')
+        for _ in range(12):
+            opened=rpc.call('ssh-open',dict(id=sid));until(lambda:'console-ready' in rpc.call('ssh-io')['output'])
+            with concurrent.futures.ThreadPoolExecutor() as pool:
+                exited=pool.submit(rpc.request,'ssh-io',dict(input='exit\n'))
+                resized=pool.submit(rpc.request,'ssh-resize',dict(sessionId=opened['sessionId'],columns=91,rows=27))
+                replies=[exited.result(),resized.result()]
+            assert all('disposed' not in reply.get('error','').lower() for reply in replies),replies
+            until(lambda:rpc.call('ssh-io')['connected'] is False)
+        print('PASS remote shell exit and concurrent resize close the session cleanly')
         stall_pty=True
         with concurrent.futures.ThreadPoolExecutor() as pool:
             task=pool.submit(rpc.request,'ssh-open',dict(id=sid))

@@ -19,8 +19,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {platform: macos-arm64, runner: macos-15}
-          - {platform: macos-x64, runner: macos-15-intel}
+          - {platform: macos-arm64, runner: macos-15, rid: osx-arm64}
+          - {platform: macos-x64, runner: macos-15-intel, rid: osx-x64}
     defaults:
       run:
         shell: bash
@@ -48,15 +48,20 @@ jobs:
           PYTHON
       - name: Build explicit UI test harness
         run: cargo build --locked --features ui-test --manifest-path native/frontend/Cargo.toml
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: '10.0.402'
+      - name: Build matching self-contained backend
+        run: dotnet publish native/backend/Organizer.Backend.csproj -c Release -r '${{ matrix.rid }}' --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o native/output/gui-backend
       - name: Native desktop and clipboard acceptance
         run: |
-          python3 native/tests/gui_vm_test.py --frontend native/frontend/target/debug/it-organizer-native --backend 'native/output/vm-package/unpacked/${{ matrix.platform }}/IT-Organizer Pro.app/Contents/MacOS/Organizer.Backend' --output 'native/output/gui-${{ matrix.platform }}'
+          python3 native/tests/gui_vm_test.py --frontend native/frontend/target/debug/it-organizer-native --backend native/output/gui-backend/Organizer.Backend --packaged-frontend 'native/output/vm-package/unpacked/${{ matrix.platform }}/IT-Organizer Pro.app/Contents/MacOS/IT-Organizer-Pro' --output 'native/output/gui-${{ matrix.platform }}'
       - name: Real terminal applications and VNC desktop acceptance
         run: |
           brew list htop >/dev/null 2>&1 || brew install htop
           python3 -m venv native/output/gui-venv
           native/output/gui-venv/bin/python -m pip install -r native/tests/requirements.txt
-          native/output/gui-venv/bin/python native/tests/gui_live_test.py --frontend native/frontend/target/debug/it-organizer-native --backend 'native/output/vm-package/unpacked/${{ matrix.platform }}/IT-Organizer Pro.app/Contents/MacOS/Organizer.Backend' --output 'native/output/gui-${{ matrix.platform }}/live'
+          native/output/gui-venv/bin/python native/tests/gui_live_test.py --frontend native/frontend/target/debug/it-organizer-native --backend native/output/gui-backend/Organizer.Backend --output 'native/output/gui-${{ matrix.platform }}/live'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

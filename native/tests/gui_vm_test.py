@@ -1,8 +1,20 @@
 """Native rendering and actual OS clipboard checks on disposable desktop VMs only."""
-import argparse,json,os,pathlib,subprocess,tempfile
-parser=argparse.ArgumentParser();parser.add_argument('--frontend',required=True);parser.add_argument('--backend',required=True);parser.add_argument('--output',required=True)
+import argparse,json,os,pathlib,subprocess,tempfile,time
+parser=argparse.ArgumentParser();parser.add_argument('--frontend',required=True);parser.add_argument('--backend',required=True);parser.add_argument('--packaged-frontend');parser.add_argument('--output',required=True)
 args=parser.parse_args();output=pathlib.Path(args.output).resolve();output.mkdir(parents=True,exist_ok=True)
 frontend=str(pathlib.Path(args.frontend).resolve());backend=str(pathlib.Path(args.backend).resolve())
+if args.packaged_frontend:
+ with tempfile.TemporaryDirectory(prefix='itop-ui-package-') as directory:
+  env=dict(os.environ,ITOP_DATA_DIR=directory)
+  process=subprocess.Popen([str(pathlib.Path(args.packaged_frontend).resolve())],env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+  try:
+   time.sleep(5)
+   assert process.poll() is None,process.communicate()
+   if os.uname().sysname=='Darwin':subprocess.run(['screencapture','-x',str(output/'packaged-start.png')],check=True)
+   print('PASS unpacked native frontend remains running on the VM desktop',flush=True)
+  finally:
+   if process.poll() is None:process.terminate()
+   process.communicate(timeout=15)
 for view,theme,size in [('server','dark',''),('server','light','small'),('credentials','light',''),('keys','dark',''),('vnc-form','dark','small'),('credential-form','light','small'),('ssh','dark','')]:
  with tempfile.TemporaryDirectory(prefix='itop-ui-') as directory:
   shot=output/f'{view}-{theme}{"-small" if size else ""}.png'

@@ -170,8 +170,18 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
                 int columns = a.GetProperty("columns").GetInt32(),
                     rows = a.GetProperty("rows").GetInt32();
                 Size(columns, rows);
-                shell!.ChangeWindowSize((uint)columns, (uint)rows, 0, 0);
-                return true;
+                if (shell?.CanWrite != true)
+                    return false;
+                try
+                {
+                    shell.ChangeWindowSize((uint)columns, (uint)rows, 0, 0);
+                    return true;
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The peer can close the channel between CanWrite and the resize.
+                    return false;
+                }
             }
         });
 
@@ -190,52 +200,49 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
             lock (gate)
             {
                 Session(a, sshSession);
-                if (
-                    shell is null
-                    || ssh?.IsConnected != true
-                    || !shell.CanWrite && !shell.DataAvailable
-                )
-                {
-                    var closed = new
-                    {
-                        connected = false,
-                        output = "",
-                        outputBase64 = "",
-                        serverId = sshTarget?.Id ?? "",
-                        sessionId = sshSession,
-                    };
-                    Close("ssh");
-                    return closed;
-                }
-                RequireSsh(d);
+                if (shell is not null)
+                    RequireSsh(d);
                 var input = a.TryGetProperty("inputBase64", out var encoded)
                     ? Convert.FromBase64String(encoded.GetString() ?? "")
                     : Encoding.UTF8.GetBytes(Api.S(a, "input"));
                 if (input.Length > 65536)
                     throw new InvalidDataException("Eingabe zu lang.");
-                if (input.Length > 0 && shell.CanWrite)
-                {
-                    shell.Write(input, 0, input.Length);
-                    shell.Flush();
-                }
                 var buffer = new byte[65536];
                 int used = 0;
-                while (shell.DataAvailable && used < buffer.Length)
+                bool connected = false;
+                try
                 {
-                    var count = shell.Read(buffer, used, buffer.Length - used);
-                    if (count == 0)
-                        break;
-                    used += count;
+                    if (shell is not null && ssh?.IsConnected == true)
+                    {
+                        if (input.Length > 0 && shell.CanWrite)
+                        {
+                            shell.Write(input, 0, input.Length);
+                            shell.Flush();
+                        }
+                        while (shell.DataAvailable && used < buffer.Length)
+                        {
+                            var count = shell.Read(buffer, used, buffer.Length - used);
+                            if (count == 0)
+                                break;
+                            used += count;
+                        }
+                        connected = shell.CanWrite || shell.DataAvailable;
+                    }
+                }
+                catch (ObjectDisposedException)
+                {
+                    // SSH.NET closes streams asynchronously on remote EOF. Keep bytes
+                    // already read and report a normal end, including concurrent input.
                 }
                 var result = new
                 {
-                    connected = shell.CanWrite || shell.DataAvailable,
+                    connected,
                     output = Encoding.UTF8.GetString(buffer, 0, used),
                     outputBase64 = Convert.ToBase64String(buffer, 0, used),
-                    serverId = sshTarget!.Id,
+                    serverId = sshTarget?.Id ?? "",
                     sessionId = sshSession,
                 };
-                if (!result.connected)
+                if (!connected)
                     Close("ssh");
                 return result;
             }
