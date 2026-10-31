@@ -3,8 +3,9 @@ import concurrent.futures, hashlib, json, os, pathlib, queue, socket, subprocess
 import paramiko
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DOTNET = pathlib.Path.home()/'.local/share/it-organizer-dev/dotnet'
-BACKEND = ROOT/'native/backend/bin/Debug/net10.0/Organizer.Backend'
-env = dict(os.environ, DOTNET_ROOT=str(DOTNET))
+BACKEND = pathlib.Path(os.environ.get('ITOP_TEST_BACKEND',ROOT/('native/backend/bin/Debug/net10.0/Organizer.Backend'+('.exe' if os.name=='nt' else ''))))
+env = dict(os.environ)
+if DOTNET.is_dir():env.setdefault('DOTNET_ROOT',str(DOTNET))
 count = 0
 def check(value, name):
     global count

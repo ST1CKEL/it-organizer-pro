@@ -1,4 +1,4 @@
-# IT-Organizer Pro – native Desktop-Ausgabe
+# IT-Organizer Pro – native Desktop-Ausgabe 1.1.0
 
 C#/.NET 10 enthält die Daten- und Sicherheitslogik. Rust/egui stellt die native Oberfläche dar. Die Anwendung benötigt keinen Browser, keinen Webserver und kein Benutzerkonto. Es werden keine Beispieldaten angelegt.
 
@@ -33,6 +33,24 @@ Neue Sicherungen und Pakete verwenden ein eigenes versioniertes Format und könn
 - Vollständige verschlüsselte Sicherungen, automatische Sicherungen im entsperrten Zustand, Wiederherstellungskopie und unverschlüsseltes Notfallinventar ohne Geheimnisse.
 - Heller und dunkler Modus, je Gerät gespeichert.
 
+## Serverarbeitsfläche, Terminal und VNC
+
+Links steht eine größenverstellbare Serverliste mit Suche, Sammlung, Umgebung, Favoriten und Archiv. Trefferzahlen und natürliche Sortierung erleichtern die Auswahl; Pfeiltasten navigieren aus der Suche und der Liste, Strg/Cmd+K fokussiert die Suche außerhalb aktiver Remote-Eingaben. Bei kleinen Fenstern startet die Liste eingeklappt und lässt sich über **Serverliste** öffnen. Globale Ansichten für Passwortmanager, SSH-Schlüssel und Einstellungen bleiben direkt erreichbar.
+
+Der Serverkopf zeigt Adresse und direkte Aktionen für SSH, VNC und Bearbeitung. **Übersicht**, **Verbindungen**, **Zugänge**, **Schlüssel** und **Dokumentation** bilden die Arbeitsfläche. Weitere Bereiche enthalten Git, Wartung, KI-Freigaben und Verlauf. Die Übersicht nennt Schlüsselbestand, Hostschlüsselbestätigung, zugeordnete Zugänge, Dokumentation und offene Termine. Fehlende Angaben lassen sich über die zugehörigen Aktionen ergänzen.
+
+**SSH verbinden** öffnet ein natives Terminal mit Farben, Cursorsteuerung, Unicode, Auswahl, Größenänderung und bis zu 10.000 Zeilen Verlauf. Shell, vim und htop sind unterstützt. Ins Terminal klicken, um zu schreiben. Strg+C unterbricht den entfernten Prozess; Strg+Umschalt+C kopiert eine Auswahl, Strg+Umschalt+V oder das Kontextmenü fügt ein. Auf macOS gelten zusätzlich Cmd+C/V. Das Terminal verwendet den privaten SSH-Schlüssel des Servers und dessen bestätigten Host-Fingerprint. Je eine SSH- und VNC-Verbindung können gleichzeitig bestehen. Ein Serverwechsel in der Liste beendet keine Verbindung; eine neue Verbindung ersetzt die jeweilige bisherige Sitzung. Trennen, App-Sperre und Beenden schließen sie.
+
+**VNC öffnen → Verbindung einrichten** speichert ein verschlüsseltes Profil: direkte Verbindung oder SSH-Tunnel, Zieladresse, VNC-Port (Standard 5900), SSH-Gateway und optional ein gespeichertes Passwort dieses Zielservers. Beim Tunnel zum selben Server ist das VNC-Ziel normalerweise `127.0.0.1`. Für einen anderen Gateway dessen verwalteten SSH-Server und die von dort erreichbare interne VNC-Adresse wählen. Der Gateway benötigt einen privaten Schlüssel und einen unabhängig bestätigten Host-Fingerprint. Der lokale Tunnel bindet ausschließlich an `127.0.0.1` mit automatisch gewähltem Port. VNC und Tunnel werden gemeinsam beendet; eine unabhängige SSH-Konsole bleibt beim VNC-Trennen erhalten.
+
+Der Viewer unterstützt RFB 3.7/3.8 mit Raw-Encoding, klassische Passwortanmeldung oder Server ohne Anmeldung, Maus, Tastatur und Mausrad. Das Bild wird an die verfügbare Fläche angepasst. Klassische VNC-Passwörter verwenden höchstens acht Latin-1-Zeichen; überlange oder nicht darstellbare Werte werden abgewiesen. Ohne gespeicherten Zugang kann das Passwort für den Verbindungsaufbau eingegeben werden. Direkte VNC-Bildübertragung ist unverschlüsselt; dafür ein vertrauenswürdiges Netz oder VPN verwenden. TLS/VeNCrypt, VNC-Zwischenablage und dynamische Auflösungswechsel sind nicht Teil dieser Ausgabe. Maximal vier Millionen Bildpunkte.
+
+**Passwortmanager** sucht nach Bezeichnung, Konto, Server und Repository und filtert nach Art und Server einschließlich fehlender Zuordnungen. Konto und Geheimnis lassen sich getrennt kopieren; Geheimnisse werden nach 15 Sekunden ausgeblendet, eigene Zwischenablageinhalte nach 30 Sekunden gelöscht, sofern unverändert. Im Zugangsformular erzeugt **Passwort erzeugen** standardmäßig 24 Zeichen mit wählbarer Länge und Zeichengruppen. Der VNC-Modus erzeugt acht ASCII-Zeichen. Erst **Speichern** übernimmt den Wert; ein entferntes Passwort wird dadurch nicht geändert.
+
+**SSH-Schlüssel** zeigt sämtliche Server- und Git-Verwendungen mit direkten Links. **Server / Git zuordnen** ergänzt eine Zuordnung; **Zuordnung lösen** entfernt nur die gewählte Verwendung. Privates Schlüsselmaterial bleibt im Backend.
+
+**Privaten Schlüssel exportieren** beim Schlüssel erzeugt eine mit eigener Passphrase geschützte OpenSSH-Datei (`.key`). Das Schlüsselmaterial wird direkt zwischen Backend und gebündeltem Exportmodul über Pipes verarbeitet; es entstehen keine temporären unverschlüsselten Schlüsseldateien. Der Fingerprint wird vor dem Schreiben mit dem Original verglichen. Dieser Standardexport verarbeitet OpenSSH-Schlüssel. Für ältere importierte PEM-Formate ist weiterhin das verschlüsselte `.itkey`-Schlüsselpaket mit aktivierter Option für private Schlüssel verfügbar. Rein öffentliche Schlüssel oder Metadaten haben keinen privaten Export.
+
 ## SSH und KI-Freigaben
 
 Vor einer SSH-Anmeldung muss der Host-Fingerprint über einen unabhängigen Zugang verglichen und bestätigt werden. Die App zeigt keinen erfundenen Online-Status.
@@ -40,6 +58,30 @@ Vor einer SSH-Anmeldung muss der Host-Fingerprint über einen unabhängigen Zuga
 Eine KI-Freigabe gilt für genau einen Server, einen gewählten Umfang und 1–60 Minuten. Der lokale MCP-Broker unterstützt `server_context`, feste Diagnosebefehle, Git-Status/-Historie dokumentierter Checkouts und `request_change`. Änderungen und Deployments benötigen die Einzelbestätigung des vollständigen Befehls in der App. Die App muss geöffnet und entsperrt bleiben. Sperren, Widerrufen oder Ablauf entzieht den Zugriff und bricht laufende SSH-Verbindungen ab. Ein bereits gestarteter entfernter Prozess lässt sich dadurch nicht zuverlässig rückgängig machen oder beenden.
 
 Die App zeigt den MCP-Startbefehl zur Übernahme in Codex oder Claude Code. Der Client erhält keine privaten Schlüssel und keine allgemeinen Tresorabfragen. Die Verbindung nutzt eine lokale Named Pipe mit Beschränkung auf denselben Betriebssystembenutzer. Das Clientprofil ist ein kurzlebiger Berechtigungsnachweis und gehört nicht in Git, Chats oder geteilte Ordner. Dokumentation wird im freigegebenen Serverkontext sichtbar: dort keine unabsichtlich freizugebenden Geheimnisse notieren.
+
+## Bestandsverwaltung per MCP
+
+Unter **Einstellungen → Bestandsverwaltung per MCP freigeben** oder in den globalen **KI-Freigaben** einen Clientnamen und 1–60 Minuten wählen. Die App zeigt die lokale MCP-Konfiguration. Diese Freigabe funktioniert auch bei einem leeren Bestand und benötigt weder SSH-Schlüsselmaterial noch eine Serververbindung. Sie erlaubt Zugriff auf die Metadaten und Dokumentation des gesamten Bestands; deshalb keine Geheimnisse in Notizen hinterlegen. Sie erlaubt keine SSH-Befehle und keinen Zugriff auf Zugangstresor, private Schlüssel, Anhänge oder Hostschlüsselbestätigungen.
+
+Der Client erhält vier Werkzeuge:
+
+- `catalog_list`: Server- und öffentliche Schlüsselmetadaten, je Liste bis zu 100 Einträge ab `offset`.
+- `catalog_get_server`: Metadaten und Notizen eines Servers anhand seiner `serverId`.
+- `catalog_preview_import`: Vorschau eines `batch` mit optionalen Listen `servers` und `keys`. Noch keine Speicherung.
+- `catalog_apply_import`: Übernahme anhand der `previewId`. Wartet bis zu zwei Minuten auf die Einzelbestätigung der vollständigen Vorher-/Nachher-Vorschau in der App.
+
+Server benötigen stabile `id`, `name` und `host`. Optional sind `port`, `user`, `protocol`, `project`, `environment`, `os`, `role`, `purpose`, `owner`, `network`, `keyId`, `services` und `notes`. Fehlende optionale Felder bleiben bei vorhandenen Servern erhalten. Neue Server nutzen die normalen App-Standardwerte und bleiben zunächst als vorgeschlagen markiert; technische Nachweise können in Notizen dokumentiert werden. Dienste werden ergänzt, nicht gelöscht. Notizen benötigen stabile `id`, `title` und `text`; `source` ist optional. Gleiche Notiz-ID aktualisiert die Notiz und erhält vorhandene Anhänge, andere Notizen bleiben erhalten. Ein öffentlicher Schlüssel benötigt `id`, `name` und `publicKey`; Fingerprints werden aus dem Schlüssel abgeleitet. `keyId` ordnet den Server einem importierten oder bereits vorhandenen Schlüssel zu. Private Schlüssel bei Bedarf separat direkt in der App importieren.
+
+Server werden anhand ID, Name oder Zugangsziel zugeordnet, Schlüssel anhand Fingerprint. Mehrdeutige Zuordnungen, doppelte Eingabe-IDs und archivierte Ziele werden abgewiesen. Gleiche Daten erzeugen keine Duplikate. Pro Import sind höchstens 100 Server, 100 Schlüssel und 60 KB Eingabedaten erlaubt. Große Dokumentationen auf mehrere Pakete aufteilen. Eine Vorschau gilt fünf Minuten und nur für die ursprüngliche Freigabe. Sie wird beim Übernahmeversuch verbraucht. Zwischenzeitliche Änderungen an Servern oder Schlüsselmetadaten erfordern eine neue Vorschau. Sperren, Ablauf oder Widerruf verhindern die Übernahme. Änderungen werden mit einem Audit-Eintrag atomar im verschlüsselten Bestand gespeichert; betroffene SSH-Freigaben werden widerrufen. Die Oberfläche aktualisiert sich nach MCP-Änderungen automatisch.
+
+Aus einer lokalen Bestandsaufnahme lassen sich Importargumente vorbereiten:
+
+```bash
+python3 scripts/prepare-inventory-import.py /pfad/server-bestand.json \
+  --public-key /pfad/schluessel.pub --output /pfad/importpakete
+```
+
+Das Hilfsprogramm liest ausschließlich den angegebenen öffentlichen Schlüssel und Bestandsprotokolle innerhalb des Quellordners. Es verändert keinen Organizer-Bestand. Die erzeugten JSON-Dateien enthalten Betriebsdokumentation im Klartext und werden als Argumente an `catalog_preview_import` übergeben; es sind keine verschlüsselten `.itserver`-Pakete. Jedes Paket erst nach vorheriger Übernahme des letzten Pakets vorschauen, damit seine Bestandsrevision aktuell ist.
 
 ## Speicherung und Schutzgrenzen
 
@@ -51,6 +93,12 @@ Die Inaktivitätssperre ist einstellbar. Unter Linux werden Bildschirm-Sperr- un
 
 Eine Änderung der Master-Passphrase verschlüsselt auch die lokale Wiederherstellungskopie neu. Bereits exportierte Sicherungen behalten ihre eigene bisherige Passphrase. Archivieren oder Entfernen lokaler Schlüssel widerruft keinen Eintrag in `authorized_keys` auf dem Server.
 
+## Formatwechsel und Wiederherstellung
+
+1.1.0 verwendet innerhalb der bisherigen AES-GCM-Hülle die Datenversion 2. Vorhandene native Datenversion 1 wird beim Lesen im Speicher übernommen. Vor der ersten geänderten Speicherung bleibt die ursprüngliche verschlüsselte Datei als `workspace.itvault.pre-v2` erhalten, zusätzlich zur laufenden `.previous`-Kopie. Ein Passphrasenwechsel schützt auch diese aktive Rückfallkopie mit der neuen Passphrase. Beim vollständigen Ersetzen wird eine vorhandene Upgrade-Kopie unter `.pre-v2.restore-<Kennung>` archiviert; dafür bleibt die damalige Master-Passphrase erforderlich. Ältere native Programme können Datenversion 2 nicht lesen.
+
+Komplettsicherungen erhalten VNC-Profile und alle enthaltenen Server-/Zugangszuordnungen. Serverpakete erhalten enthaltene Passwortzuordnungen nur mit aktivierter Option für private Daten. Beim Import werden enthaltene Kennungen neu zugeordnet. Ein externer Gateway oder nicht enthaltener Zugang wird nicht automatisch anhand ähnlicher Daten zugeordnet: im importierten VNC-Profil ausdrücklich erneut auswählen. Vorlagen enthalten keine VNC-Identitäten.
+
 ## Updates
 
 Die native Ausgabe prüft ausschließlich `https://stickelbroeck.com/updates/it-organizer-pro/native.json` und die zugehörige Minisign-Signatur. Der bestehende Stickelbroeck-Veröffentlichungsschlüssel ist eingebettet. Downloads sind auf HTTPS und den Downloadpfad dieser Domain beschränkt; Weiterleitungen werden abgewiesen. Größe und SHA-256 werden gegen das signierte Manifest geprüft. Der neue Feed wird erst für eine veröffentlichte native Ausgabe angelegt. Bis dahin meldet die App, dass kein natives Update veröffentlicht wurde.
@@ -60,8 +108,12 @@ Das geprüfte Paket wird an einen gewählten Ort heruntergeladen. Die Installati
 ## Entwicklung und Prüfungen
 
 - `dotnet run --project native/tests/Organizer.Tests.csproj` – Tresor, CRUD, Backups, Wiederherstellung, Migration, Pfadschutz und unabhängiger Minisign-Testvektor.
-- `cargo test --locked --manifest-path native/frontend/Cargo.toml` – Formular-Datenerhalt und Exportoptionen.
+- `python3 native/tests/remote_test.py` – lokale SSH-Shell, VNC-Handschlag/Bild/Eingaben, VNC-Passwortprüfung, Sperr-Abbruch und verschlüsselter OpenSSH-Export mit unabhängiger Paramiko-Prüfung. Benötigt Paramiko/cryptography sowie den Debug-Backend-Build und `itop-key-export` im selben Verzeichnis.
+- `python3 native/tests/catalog_mcp_test.py` – echte stdio-/Named-Pipe-MCP-Prüfung von Katalogfreigabe, Vorschau, Einzelbestätigung, Duplikaten, Datenerhalt, Widerruf und Sperre; benötigt einen Debug-Backend-Build und `ssh-keygen`, keine echten Serverzugänge.
+- `cargo test --locked --manifest-path native/frontend/Cargo.toml` – Formular-Datenerhalt, natürliche Sortierung, Terminalsequenzen, UTF-8, Eingaben und Verlauf.
 - `python native/tests/network_test.py` – echter lokaler SSH- und MCP-Test; benötigt Paramiko und einen Debug-Backend-Build. Ausschließlich künstliche Schlüssel und temporäre Verzeichnisse.
+- `python3 native/tests/tui_test.py` – Linux-PTY mit echten Bash-, vim- und htop-Prozessen; alternativ `ITOP_TUI_CONTAINER` mit dem über `native/tests/Containerfile.tui` gebauten Podman-Testimage.
+- Die Python-Netzwerktests verwenden `native/tests/requirements.txt` und unterstützen `ITOP_TEST_BACKEND` für Paketprüfungen.
 - `native/scripts/build-linux.sh` – eigenständiges Linux-x64-Paket; benötigt .NET SDK 10 und Rust 1.98.1 oder neuer.
 - `ui-test` ist ein ausdrücklich aktiviertes Rust-Testfeature für Bildschirmaufnahmen. Veröffentlichte Builds enthalten es nicht. Testdaten werden nie in einen Produktiv-Arbeitsbereich eingefügt.
 

@@ -1,6 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod bridge;
 mod forms;
+mod navigation;
+mod terminal;
+mod vault_ui;
+mod workspace_ui;
+use base64::Engine;
+use navigation::{SearchState, Section};
 #[cfg(feature = "ui-test")]
 mod ui_test;
 use bridge::Bridge;
@@ -15,6 +21,19 @@ use std::{
 };
 use zeroize::Zeroize;
 struct App {
+    ssh_connected: bool,
+    ssh_server: String,
+    ssh_pending: Vec<u8>,
+    remote_poll: Instant,
+    vnc_connected: bool,
+    vnc_server: String,
+    vnc_password: String,
+    vnc_texture: Option<egui::TextureHandle>,
+    vnc_size: [usize; 2],
+    vnc_pending: Option<egui::ColorImage>,
+    vnc_input: Value,
+    vnc_keys: Vec<Value>,
+    vnc_modifiers: u8,
     clipboard: Option<arboard::Clipboard>,
     clipboard_owner: Option<([u8; 32], Instant)>,
     #[cfg(feature = "ui-test")]
@@ -28,10 +47,17 @@ struct App {
     snapshot: Value,
     status: Value,
     selected: String,
-    section: String,
-    query: String,
-    detail_query: String,
-    search_section: String,
+    section: Section,
+    search: SearchState,
+    sidebar_open: bool,
+    sidebar_initialized: bool,
+    environment: String,
+    credential_kind: String,
+    credential_server: String,
+    copy_requested: bool,
+    ssh_session: String,
+    vnc_session: String,
+    terminal: terminal::Terminal,
     collection: String,
     favorites: bool,
     archived: bool,
@@ -47,7 +73,6 @@ struct App {
     unlocked: bool,
     dark: bool,
     theme_path: PathBuf,
-    logo: Option<egui::TextureHandle>,
     secret: String,
     secret_until: Instant,
     output: Option<(String, String)>,
@@ -91,6 +116,19 @@ impl App {
             .insert(0, "Source Code Pro".into());
         cc.egui_ctx.set_fonts(fonts);
         let mut app = Self {
+            ssh_connected: false,
+            ssh_server: String::new(),
+            ssh_pending: Vec::new(),
+            remote_poll: Instant::now(),
+            vnc_connected: false,
+            vnc_server: String::new(),
+            vnc_password: String::new(),
+            vnc_texture: None,
+            vnc_size: [0, 0],
+            vnc_pending: None,
+            vnc_input: json!({}),
+            vnc_keys: Vec::new(),
+            vnc_modifiers: 0,
             clipboard: arboard::Clipboard::new().ok(),
             clipboard_owner: None,
             #[cfg(feature = "ui-test")]
@@ -105,9 +143,16 @@ impl App {
             status: json!({}),
             selected: String::new(),
             section: "Übersicht".into(),
-            query: String::new(),
-            detail_query: String::new(),
-            search_section: String::new(),
+            search: SearchState::default(),
+            sidebar_open: true,
+            sidebar_initialized: false,
+            environment: String::new(),
+            credential_kind: String::new(),
+            credential_server: String::new(),
+            copy_requested: false,
+            ssh_session: String::new(),
+            vnc_session: String::new(),
+            terminal: terminal::Terminal::default(),
             collection: String::new(),
             favorites: false,
             archived: false,
@@ -123,7 +168,6 @@ impl App {
             unlocked: false,
             dark,
             theme_path,
-            logo: None,
             secret: String::new(),
             secret_until: Instant::now(),
             output: None,
@@ -131,19 +175,6 @@ impl App {
             scan: None,
             show_archived_notes: false,
         };
-        if let Ok(image) =
-            image::load_from_memory(include_bytes!("../../../assets/stickelbroeck-mark.png"))
-        {
-            let rgba = image.to_rgba8();
-            app.logo = Some(cc.egui_ctx.load_texture(
-                "Stickelbroeck Labs",
-                egui::ColorImage::from_rgba_unmultiplied(
-                    [rgba.width() as usize, rgba.height() as usize],
-                    &rgba,
-                ),
-                Default::default(),
-            ));
-        }
         app.style(&cc.egui_ctx);
         match Bridge::start(cc.egui_ctx.clone()) {
             Ok(b) => app.bridge = Some(b),
@@ -164,20 +195,20 @@ impl App {
         style.spacing.interact_size.y = 34.0;
         style
             .text_styles
-            .insert(egui::TextStyle::Body, egui::FontId::proportional(15.0));
+            .insert(egui::TextStyle::Body, egui::FontId::proportional(16.0));
         style
             .text_styles
-            .insert(egui::TextStyle::Button, egui::FontId::proportional(14.0));
+            .insert(egui::TextStyle::Button, egui::FontId::proportional(16.0));
         style
             .text_styles
-            .insert(egui::TextStyle::Small, egui::FontId::proportional(12.0));
+            .insert(egui::TextStyle::Small, egui::FontId::proportional(14.0));
         style
             .text_styles
             .insert(egui::TextStyle::Heading, egui::FontId::proportional(25.0));
         style.visuals.selection.bg_fill = if self.dark {
-            Color32::from_rgb(18, 76, 84)
+            Color32::from_rgb(31, 73, 93)
         } else {
-            Color32::from_rgb(199, 230, 233)
+            Color32::from_rgb(215, 234, 242)
         };
         style.visuals.selection.stroke.color = if self.dark {
             Color32::from_rgb(72, 218, 222)
@@ -199,10 +230,38 @@ impl App {
         } else {
             Color32::from_rgb(27, 42, 54)
         };
+        for widget in [
+            &mut style.visuals.widgets.inactive,
+            &mut style.visuals.widgets.hovered,
+            &mut style.visuals.widgets.active,
+            &mut style.visuals.widgets.open,
+        ] {
+            widget.fg_stroke.color = if self.dark {
+                Color32::from_rgb(235, 241, 246)
+            } else {
+                Color32::from_rgb(24, 39, 52)
+            };
+        }
+        style.visuals.text_edit_bg_color = Some(if self.dark {
+            Color32::from_rgb(13, 22, 32)
+        } else {
+            Color32::from_rgb(233, 238, 245)
+        });
+        style.visuals.widgets.inactive.bg_stroke = egui::Stroke::new(
+            1.0,
+            if self.dark {
+                Color32::from_rgb(72, 91, 110)
+            } else {
+                Color32::from_rgb(150, 167, 184)
+            },
+        );
         style.visuals.hyperlink_color = style.visuals.selection.stroke.color;
         if self.dark {
-            style.visuals.panel_fill = Color32::from_rgb(14, 21, 28);
-            style.visuals.window_fill = Color32::from_rgb(20, 29, 38);
+            style.visuals.panel_fill = Color32::from_rgb(24, 32, 43);
+            style.visuals.window_fill = Color32::from_rgb(30, 40, 53);
+        } else {
+            style.visuals.panel_fill = Color32::from_rgb(247, 249, 252);
+            style.visuals.window_fill = Color32::WHITE;
         }
         ctx.set_global_style(style);
     }
@@ -228,6 +287,21 @@ impl App {
     }
     fn clear(&mut self) {
         self.clear_clipboard();
+        self.ssh_connected = false;
+        self.vnc_connected = false;
+        self.ssh_session.clear();
+        self.vnc_session.clear();
+        self.terminal = terminal::Terminal::default();
+        self.copy_requested = false;
+        self.ssh_pending.zeroize();
+        self.vnc_password.zeroize();
+        self.vnc_texture = None;
+        self.vnc_pending = None;
+        self.vnc_input = json!({});
+        self.vnc_keys.clear();
+        self.vnc_modifiers = 0;
+        self.ssh_server.clear();
+        self.vnc_server.clear();
         self.epoch += 1;
         self.busy.clear();
         self.snapshot = json!({});
@@ -252,10 +326,25 @@ impl App {
                 continue;
             }
             self.busy.remove(&reply.method);
+            if !reply.session.is_empty()
+                && ((reply.method.starts_with("ssh-") && reply.session != self.ssh_session)
+                    || (reply.method.starts_with("vnc-") && reply.session != self.vnc_session))
+            {
+                continue;
+            }
             match reply.value {
                 Err(e) => {
+                    if reply.method == "reveal-credential" {
+                        self.copy_requested = false;
+                    }
                     if e.contains("APP_LOCKED") || reply.method == "fatal" {
                         self.clear();
+                    }
+                    if reply.method == "ssh-io" {
+                        self.ssh_connected = false;
+                    }
+                    if reply.method == "vnc-io" {
+                        self.vnc_connected = false;
                     }
                     self.error = e.clone();
                     if let Some(f) = &mut self.form {
@@ -272,7 +361,13 @@ impl App {
                         if !open && self.unlocked {
                             self.clear();
                         }
+                        let changed = open
+                            && self.status["workspace"]["catalogRevision"]
+                                != v["workspace"]["catalogRevision"];
                         self.status = v;
+                        if changed {
+                            self.call("snapshot", json!({}));
+                        }
                     }
                     "unlock" | "snapshot" => {
                         self.unlocked = true;
@@ -298,7 +393,72 @@ impl App {
                         self.clear();
                         self.call("status", json!({}));
                     }
-                    "activity" => {}
+                    "ssh-open" => {
+                        self.ssh_connected = true;
+                        self.ssh_server = s(&v, "serverId");
+                        self.ssh_session = s(&v, "sessionId");
+                        self.terminal = terminal::Terminal::default();
+                        self.ssh_pending.zeroize();
+                    }
+                    "ssh-resize" => {}
+                    "ssh-io" => {
+                        if self.ssh_session == s(&v, "sessionId") {
+                            self.ssh_connected = v["connected"] == true;
+                            if let Ok(bytes) = base64::engine::general_purpose::STANDARD
+                                .decode(s(&v, "outputBase64"))
+                            {
+                                self.ssh_pending.extend(self.terminal.feed(&bytes));
+                            }
+                        }
+                    }
+                    "vnc-open" => {
+                        self.vnc_connected = true;
+                        self.vnc_server = s(&v, "serverId");
+                        self.vnc_session = s(&v, "sessionId");
+                        self.vnc_texture = None;
+                        self.vnc_pending = None;
+                        self.vnc_keys.clear();
+                        self.vnc_modifiers = 0;
+                        self.vnc_input = json!({});
+                    }
+                    "vnc-io" => {
+                        if self.vnc_session != s(&v, "sessionId") {
+                            continue;
+                        }
+                        self.vnc_connected = v["connected"] == true;
+                        if !s(&v, "error").is_empty() {
+                            self.error = s(&v, "error");
+                        }
+                        if let Some(frame) = v["frame"].as_str() {
+                            let width = v["width"].as_u64().unwrap_or(0) as usize;
+                            let height = v["height"].as_u64().unwrap_or(0) as usize;
+                            if width > 0
+                                && height > 0
+                                && width.saturating_mul(height) <= 4_000_000
+                                && frame.len() == width * height * 8
+                            {
+                                let bytes: Option<Vec<u8>> = frame
+                                    .as_bytes()
+                                    .chunks_exact(2)
+                                    .map(|b| Some((hex_digit(b[0])? << 4) | hex_digit(b[1])?))
+                                    .collect();
+                                if let Some(bytes) = bytes {
+                                    let image = egui::ColorImage::from_rgba_unmultiplied(
+                                        [width, height],
+                                        &bytes,
+                                    );
+                                    if let Some(texture) = &mut self.vnc_texture {
+                                        texture.set(image.clone(), egui::TextureOptions::LINEAR);
+                                    }
+                                    self.vnc_size = [width, height];
+                                    if self.vnc_texture.is_none() {
+                                        self.vnc_pending = Some(image);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    "remote-close" | "activity" => {}
                     "save-server" => {
                         self.selected = v.as_str().unwrap_or_default().into();
                         self.section = "Übersicht".into();
@@ -317,9 +477,26 @@ impl App {
                     "host-scan" => {
                         self.scan = Some(v);
                     }
+                    "generate-password" => {
+                        if let Some(form) = &mut self.form {
+                            if v["requestId"].as_u64() == Some(form.id) {
+                                if let Some(field) =
+                                    form.fields.iter_mut().find(|field| field.name == "secret")
+                                {
+                                    field.value.zeroize();
+                                    field.value = s(&v, "password");
+                                }
+                            }
+                        }
+                    }
                     "reveal-credential" => {
-                        self.secret = v.as_str().unwrap_or("").into();
-                        self.secret_until = Instant::now() + Duration::from_secs(15);
+                        let value = v.as_str().unwrap_or("").to_owned();
+                        if std::mem::take(&mut self.copy_requested) {
+                            self.copy_text(value, true);
+                        } else {
+                            self.secret = value;
+                            self.secret_until = Instant::now() + Duration::from_secs(15);
+                        }
                     }
                     "check-update" => {
                         self.update = Some(v);
@@ -339,7 +516,7 @@ impl App {
                             serde_json::to_string_pretty(&v).unwrap_or_default(),
                         ))
                     }
-                    "grant" => {
+                    "grant" | "grant-catalog" => {
                         self.form = None;
                         self.output = Some((
                             "KI-Client verbinden".into(),
@@ -415,21 +592,9 @@ impl App {
         });
     }
     fn brand(&self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            if let Some(image) = &self.logo {
-                egui::Frame::new()
-                    .fill(Color32::from_rgb(14, 21, 28))
-                    .corner_radius(4.0)
-                    .inner_margin(5.0)
-                    .show(ui, |ui| {
-                        ui.image((image.id(), egui::vec2(27.0, 32.0)));
-                    });
-            }
-            ui.vertical(|ui| {
-                ui.label(RichText::new("Stickelbroeck Labs").strong().size(17.0));
-                ui.small("IT-Organizer Pro");
-            });
-        });
+        ui.add_space(4.0);
+        ui.label(RichText::new("IT-Organizer").strong().size(24.0));
+        ui.label("Server, Zugänge & Dokumentation");
     }
     fn server(&self) -> Value {
         list(&self.snapshot, "servers")
@@ -481,209 +646,6 @@ impl App {
             form.args["path"] = json!(path.to_string_lossy());
             self.form = Some(form);
         }
-    }
-    fn sidebar(&mut self, ui: &mut egui::Ui) {
-        self.brand(ui);
-        ui.add_space(16.0);
-        ui.horizontal(|ui| {
-            ui.strong("Server");
-            if ui.button("+ Hinzufügen").clicked() {
-                self.add_server();
-            }
-        });
-        ui.add(
-            egui::TextEdit::singleline(&mut self.query)
-                .hint_text("Server suchen …")
-                .desired_width(f32::INFINITY),
-        );
-        let servers = list(&self.snapshot, "servers");
-        if !servers.is_empty() {
-            let mut groups = servers.iter().map(|v| s(v, "project")).collect::<Vec<_>>();
-            groups.sort();
-            groups.dedup();
-            egui::ComboBox::from_id_salt("collection")
-                .selected_text(if self.collection.is_empty() {
-                    "Alle Sammlungen"
-                } else {
-                    &self.collection
-                })
-                .width(240.0)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.collection, String::new(), "Alle Sammlungen");
-                    for group in groups {
-                        ui.selectable_value(&mut self.collection, group.clone(), group);
-                    }
-                });
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut self.favorites, "Favoriten");
-                ui.checkbox(&mut self.archived, "Archiv");
-            });
-        }
-        let available = (ui.available_height() - 200.0).max(80.0);
-        egui::ScrollArea::vertical()
-            .max_height(available)
-            .id_salt("server-tree")
-            .show(ui, |ui| {
-                if servers.is_empty() {
-                    ui.add_space(20.0);
-                    ui.weak("Deine Server erscheinen hier.");
-                }
-                let mut sorted = servers.clone();
-                sorted.sort_by_key(|v| {
-                    (
-                        !v["favorite"].as_bool().unwrap_or(false),
-                        s(v, "project"),
-                        s(v, "name").to_lowercase(),
-                    )
-                });
-                let mut group = String::new();
-                for server in sorted {
-                    if (server["archived"] == true) != self.archived
-                        || self.favorites && server["favorite"] != true
-                        || !self.collection.is_empty() && s(&server, "project") != self.collection
-                        || !server
-                            .to_string()
-                            .to_lowercase()
-                            .contains(&self.query.to_lowercase())
-                    {
-                        continue;
-                    }
-                    if group != s(&server, "project") {
-                        group = s(&server, "project");
-                        ui.add_space(12.0);
-                        ui.small(&group);
-                    }
-                    let id = s(&server, "id");
-                    let selected = self.selected == id
-                        && !self.section.starts_with("Alle ")
-                        && self.section != "Einstellungen";
-                    if ui
-                        .selectable_label(
-                            selected,
-                            format!(
-                                "{}{}",
-                                if server["favorite"] == true {
-                                    "•  "
-                                } else {
-                                    ""
-                                },
-                                s(&server, "name")
-                            ),
-                        )
-                        .clicked()
-                    {
-                        self.selected = id.clone();
-                        self.section = "Übersicht".into();
-                    }
-                    if selected {
-                        ui.indent(&id, |ui| {
-                            for section in
-                                ["Übersicht", "Schlüssel", "Zugänge", "Dokumentation", "Git"]
-                            {
-                                if ui
-                                    .selectable_label(self.section == section, section)
-                                    .clicked()
-                                {
-                                    self.section = section.into();
-                                }
-                            }
-                            egui::CollapsingHeader::new("Weitere Bereiche")
-                                .id_salt(&id)
-                                .show(ui, |ui| {
-                                    for section in ["KI-Freigaben", "Wartung", "Verlauf"] {
-                                        if ui
-                                            .selectable_label(self.section == section, section)
-                                            .clicked()
-                                        {
-                                            self.section = section.into();
-                                        }
-                                    }
-                                });
-                        });
-                    }
-                }
-            });
-        ui.separator();
-        if ui
-            .selectable_label(self.section == "Alle Zugänge", "Alle Zugänge")
-            .clicked()
-        {
-            self.section = "Alle Zugänge".into();
-        }
-        egui::CollapsingHeader::new("Weitere Werkzeuge").show(ui, |ui| {
-            for section in [
-                "Alle Schlüssel",
-                "Alle Termine",
-                "Alle KI-Freigaben",
-                "Vorlagen",
-            ] {
-                if ui
-                    .selectable_label(self.section == section, section)
-                    .clicked()
-                {
-                    self.section = section.into();
-                }
-            }
-        });
-        if ui
-            .selectable_label(self.section == "Einstellungen", "Einstellungen")
-            .clicked()
-        {
-            self.section = "Einstellungen".into();
-        }
-        if ui.button("App sperren").clicked() {
-            self.clear();
-            self.call("lock", json!({}));
-        }
-    }
-    fn header(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.weak(if self.selected.is_empty() {
-                "Arbeitsbereich".into()
-            } else {
-                format!("{} / {}", s(&self.server(), "name"), self.section)
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("Importieren", |ui| {
-                    if ui.button("Server- oder Schlüsselpaket").clicked() {
-                        self.file_form(
-                            "Paket importieren",
-                            "preview-import",
-                            false,
-                            "itserver",
-                            json!({}),
-                        );
-                        ui.close();
-                    }
-                    if ui.button("SSH-Schlüssel").clicked() {
-                        self.import_key();
-                        ui.close();
-                    }
-                    if ui.button("SSH-Konfiguration").clicked() {
-                        let mut f = Form::new("SSH-Konfiguration importieren", "import-ssh").field(
-                            "text",
-                            "Inhalt aus ~/.ssh/config",
-                            "",
-                            Kind::Long,
-                        );
-                        f.confirmation = None;
-                        self.form = Some(f);
-                        ui.close();
-                    }
-                    if ui.button("Komplettsicherung wiederherstellen").clicked() {
-                        self.file_form(
-                            "Sicherung öffnen",
-                            "preview-backup",
-                            false,
-                            "itbackup",
-                            json!({}),
-                        );
-                        ui.close();
-                    }
-                });
-                self.theme(ui);
-            });
-        });
     }
     fn lock_screen(&mut self, ui: &mut egui::Ui) {
         let exists = self.status["workspace"]["exists"]
@@ -753,249 +715,6 @@ impl App {
             }
         });
     }
-    fn main_view(&mut self, ui: &mut egui::Ui) {
-        if self.search_section != self.section {
-            self.detail_query.clear();
-            self.search_section = self.section.clone();
-        }
-        ui.add_space(12.0);
-        if self.section == "Einstellungen" {
-            self.settings(ui);
-            return;
-        }
-        if self.section == "Alle Zugänge" {
-            self.credentials(ui, "");
-            return;
-        }
-        if self.section == "Alle Schlüssel" {
-            self.keys(ui, Value::Null);
-            return;
-        }
-        if self.section == "Alle Termine" {
-            self.reminders(ui, Value::Null);
-            return;
-        }
-        if self.section == "Alle KI-Freigaben" {
-            self.ai(ui, Value::Null);
-            return;
-        }
-        if self.section == "Vorlagen" {
-            self.templates(ui);
-            return;
-        }
-        let server = self.server();
-        if server.is_null() {
-            ui.add_space(70.0);
-            ui.heading(if list(&self.snapshot, "servers").is_empty() {
-                "Dein erster Server"
-            } else {
-                "Server auswählen"
-            });
-            ui.label("Füge einen Server hinzu. Schlüssel, Zugänge und Dokumentation ordnest du ihm anschließend zu.");
-            ui.add_space(12.0);
-            if ui.button("+ Server hinzufügen").clicked() {
-                self.add_server();
-            }
-            return;
-        }
-        ui.horizontal_wrapped(|ui|{
-            ui.heading(s(&server,"name"));
-            if ui.button(if server["favorite"]==true{
-                "Favorisiert"
-            }else{
-                "Favorit"
-            }).clicked(){
-                self.call("favorite",json!({
-                    "id":self.selected
-                }));
-
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
-                ui.menu_button("Mehr",|ui|{
-                    if ui.button("Server verschlüsselt exportieren").clicked(){
-                        self.export_server(&server);
-                        ui.close();
-
-                    }
-                    if ui.button(if server["archived"]==true{
-                        "Wiederherstellen"
-                    }else{
-                        "Archivieren"
-                    }).clicked(){
-                        let mut f=Form::new("Serverarchiv ändern","archive-server").confirm("Dokumentation und Zugänge bleiben erhalten. KI-Freigaben werden widerrufen.");
-                        f.args=json!({
-                            "id":self.selected
-                        });
-                        self.form=Some(f);
-                        ui.close();
-
-                    }
-                    if ui.button("Als Vorlage speichern").clicked(){
-                        let mut f=Form::new("Vorlage speichern","save-template").field("name","Name",s(&server,"name"),Kind::Text);
-                        f.args=json!({
-                            "id":self.selected
-                        });
-                        self.form=Some(f);
-                        ui.close();
-
-                    }
-                });
-                if ui.button("Bearbeiten").clicked(){
-                    self.form=Some(forms::server(server.clone(),&self.snapshot));
-
-                }
-            });
-
-        });
-
-        if !s(&server, "purpose").is_empty() {
-            ui.label(s(&server, "purpose"));
-        }
-        ui.add_space(18.0);
-        match self.section.as_str() {
-            "Übersicht" => self.overview(ui, &server),
-            "Schlüssel" => self.keys(ui, server),
-            "Zugänge" => {
-                self.connection(ui, &server);
-                ui.separator();
-                self.credentials(ui, &s(&server, "id"));
-            }
-            "Dokumentation" => self.notes(ui, &server),
-            "Git" => self.git(ui, &server),
-            "KI-Freigaben" => self.ai(ui, server),
-            "Wartung" => self.reminders(ui, server),
-            "Verlauf" => {
-                for h in list(&server, "history").iter().rev() {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.weak(s(h, "date"));
-                        ui.label(s(h, "text"));
-                    });
-                }
-            }
-            _ => {}
-        }
-    }
-    fn overview(&mut self, ui: &mut egui::Ui, server: &Value) {
-        self.connection(ui, server);
-        ui.add_space(16.0);
-        egui::CollapsingHeader::new("Serverdaten").show(ui, |ui| {
-            egui::Grid::new("facts")
-                .num_columns(2)
-                .spacing(egui::vec2(24.0, 12.0))
-                .show(ui, |ui| {
-                    for (key, label) in [
-                        ("host", "Adresse"),
-                        ("user", "Benutzer"),
-                        ("os", "Betriebssystem"),
-                        ("role", "Rolle"),
-                        ("environment", "Umgebung"),
-                        ("project", "Sammlung"),
-                        ("owner", "Verantwortlich"),
-                    ] {
-                        ui.weak(label);
-                        ui.label(if s(server, key).is_empty() {
-                            "Nicht angegeben".into()
-                        } else {
-                            s(server, key)
-                        });
-                        ui.end_row();
-                    }
-                });
-        });
-        ui.add_space(20.0);
-        let notes = list(server, "notes");
-        if let Some(note) = notes.iter().rev().find(|n| n["archived"] != true) {
-            ui.horizontal(|ui| {
-                ui.strong("Letzte Notiz");
-                if ui.link("Dokumentation öffnen").clicked() {
-                    self.section = "Dokumentation".into();
-                }
-            });
-            ui.label(RichText::new(s(note, "title")).strong());
-            ui.label(s(note, "text").chars().take(600).collect::<String>());
-            ui.weak(s(note, "date"));
-        } else {
-            ui.weak("Noch keine Dokumentation zu diesem Server.");
-            if ui.button("Erste Notiz hinzufügen").clicked() {
-                self.note_form(Value::Null);
-            }
-        }
-        let pending = list(server, "reminders")
-            .into_iter()
-            .filter(|v| v["done"] != true)
-            .collect::<Vec<_>>();
-        if !pending.is_empty() {
-            ui.add_space(20.0);
-            ui.strong("Offene Termine");
-            for r in pending.iter().take(3) {
-                ui.label(format!("{}  —  {}", s(r, "due"), s(r, "title")));
-            }
-            if ui.link("Wartung öffnen").clicked() {
-                self.section = "Wartung".into();
-            }
-        }
-    }
-    fn connection(&mut self, ui: &mut egui::Ui, server: &Value) {
-        egui::Frame::group(ui.style()).inner_margin(18.0).show(ui,|ui|{
-            ui.strong("Zugang");
-            ui.horizontal_wrapped(|ui|{
-                ui.label(RichText::new(format!("{}{}:{}",if s(server,"user").is_empty(){
-                    String::new()
-                }else{
-                    format!("{}@",s(server,"user"))
-                },s(server,"host"),server["port"])).monospace().size(19.0));
-                ui.weak(s(server,"protocol"));
-
-            });
-            let key=list(&self.snapshot,"keys").into_iter().find(|k|s(k,"id")==s(server,"keyId"));
-            if let Some(key)=key{
-                ui.label(format!("Schlüssel: {}{}",s(&key,"name"),if key["archived"]==true{
-                    " (archiviert)"
-                }else{
-                    ""
-                }));
-                ui.weak(s(&key,"fingerprint"));
-
-            }else{
-                ui.weak("Noch kein SSH-Schlüssel zugeordnet.");
-
-            }
-            if !s(server,"network").is_empty(){
-                ui.label(s(server,"network"));
-
-            }let pin=list(&self.snapshot,"hostPins").into_iter().find(|p|s(p,"host")==s(server,"host")&&p["port"]==server["port"]);
-            if let Some(pin)=pin{
-                ui.label("Hostschlüssel bestätigt");
-                ui.weak(s(&pin,"fingerprint"));
-
-            }else{
-                ui.weak("Hostschlüssel noch nicht bestätigt.");
-
-            }
-            ui.small("Dokumentierter Zugang. Eine erfolgreiche Prüfung bestätigt die Verbindung nur zum Prüfzeitpunkt.");
-            if s(server,"protocol")=="SSH"{
-                ui.horizontal_wrapped(|ui|{
-                    if ui.button("Hostschlüssel prüfen").clicked(){
-                        self.call("host-scan",json!({
-                            "id":self.selected
-                        }));
-
-                    }
-                    if ui.button("SSH-Anmeldung testen").clicked(){
-                        self.call("ssh-test",json!({
-                            "id":self.selected
-                        }));
-
-                    }
-                    if ui.button("Schlüssel zuordnen").clicked(){
-                        self.form=Some(forms::server(server.clone(),&self.snapshot));
-
-                    }
-                });
-
-            }
-        });
-    }
     fn import_key(&mut self) {
         if let Some(path) = rfd::FileDialog::new()
             .set_title("SSH-Schlüssel wählen")
@@ -1017,197 +736,6 @@ impl App {
             self.form=Some(f.args(json!({"path":path.to_string_lossy(),"serverId":if self.section=="Alle Schlüssel"{""}else{&self.selected}})));
         }
     }
-    fn keys(&mut self, ui: &mut egui::Ui, server: Value) {
-        ui.horizontal_wrapped(|ui| {
-            ui.heading("SSH-Schlüssel");
-            if ui.button("Importieren").clicked() {
-                self.import_key();
-            }
-            if ui.button("Ed25519 erzeugen").clicked() {
-                let mut f = Form::new("SSH-Schlüssel erzeugen", "generate-key").field(
-                    "name",
-                    "Name",
-                    "",
-                    Kind::Text,
-                );
-                f.args =
-                    json!({"serverId":if server.is_null(){String::new()}else{s(&server,"id")}});
-                self.form = Some(f);
-            }
-        });
-        ui.add(
-            egui::TextEdit::singleline(&mut self.detail_query)
-                .hint_text("Schlüsselname oder Fingerprint suchen"),
-        );
-        let keyids = list(&self.snapshot, "privateKeyIds");
-        let keys = list(&self.snapshot, "keys");
-        for key in keys {
-            if !key
-                .to_string()
-                .to_lowercase()
-                .contains(&self.detail_query.to_lowercase())
-            {
-                continue;
-            }
-            if !server.is_null()
-                && s(&server, "keyId") != s(&key, "id")
-                && !list(&server, "repositories")
-                    .iter()
-                    .any(|r| s(r, "keyId") == s(&key, "id"))
-            {
-                continue;
-            }
-            ui.push_id(s(&key,"id"),|ui|{
-                ui.add_space(12.0);
-                ui.separator();
-                ui.strong(format!("{}{}",s(&key,"name"),if key["archived"]==true{
-                    " · Archiv"
-                }else{
-                    ""
-                }));
-                ui.monospace(s(&key,"fingerprint"));
-                ui.weak(if keyids.contains(&key["id"]){
-                    "Privater Schlüssel im verschlüsselten Tresor"
-                }else if s(&key,"publicKey").is_empty(){
-                    "Nur übernommene Metadaten – Schlüsseldatei noch importieren"
-                }else{
-                    "Öffentlicher Schlüssel"
-                });
-                ui.horizontal_wrapped(|ui|{
-                    if ui.button("Bearbeiten").clicked(){
-                        let f=Form::new("Schlüssel bearbeiten","save-key").field("name","Name",s(&key,"name"),Kind::Text).field("purpose","Zweck",s(&key,"purpose"),Kind::Text);
-                        self.form=Some(f.args(json!({
-                            "id":key["id"]
-                        })));
-
-                    }
-                    if ui.button("Öffentlich exportieren").clicked(){
-                        if let Some(path)=rfd::FileDialog::new().set_file_name(format!("{}.pub",s(&key,"name"))).save_file(){
-                            self.call("export-public",json!({
-                                "id":key["id"],"path":path.to_string_lossy()
-                            }));
-
-                        }
-                    }
-                    if ui.button("Verschlüsselt exportieren").clicked(){
-                        self.file_form("Schlüsselpaket exportieren","export-key",true,"itkey",json!({
-                            "id":key["id"],"private":true
-                        }));
-
-                    }
-                    ui.menu_button("Mehr",|ui|{
-                        if ui.button("Archivstatus ändern").clicked(){
-                            self.call("archive-key",json!({
-                                "id":key["id"]
-                            }));
-                            ui.close();
-
-                        }
-                        if ui.button("Rotieren").clicked(){
-                            let mut f=Form::new("Schlüssel rotieren","rotate-key").field("name","Neuer Schlüsselname",format!("{}-neu",s(&key,"name")),Kind::Text).confirm("Alle lokalen Zuordnungen auf den neuen Schlüssel ändern. Den öffentlichen Schlüssel muss ich selbst auf den Zielsystemen hinterlegen.");
-                            f.args=json!({
-                                "id":key["id"]
-                            });
-                            self.form=Some(f);
-                            ui.close();
-
-                        }
-                        if ui.button("Lokal entfernen").clicked(){
-                            let mut f=Form::new("Schlüssel entfernen","delete-key").confirm("Schlüsselmaterial und lokale Zuordnungen entfernen. Das widerruft keinen Zugang auf dem Zielserver.");
-                            f.args=json!({
-                                "id":key["id"]
-                            });
-                            self.form=Some(f);
-                            ui.close();
-
-                        }
-                    });
-
-                });
-
-            });
-        }
-    }
-    fn credentials(&mut self, ui: &mut egui::Ui, server_id: &str) {
-        ui.horizontal_wrapped(|ui| {
-            ui.heading("Passwörter und Tokens");
-            if ui.button("Zugang hinzufügen").clicked() {
-                self.credential_form(json!({"serverId":server_id,"kind":"password"}));
-            }
-        });
-        ui.add(
-            egui::TextEdit::singleline(&mut self.detail_query)
-                .hint_text("Zugang oder Konto suchen"),
-        );
-        let entries = list(&self.snapshot, "credentials");
-        for c in entries {
-            if !c
-                .to_string()
-                .to_lowercase()
-                .contains(&self.detail_query.to_lowercase())
-            {
-                continue;
-            }
-            if !server_id.is_empty() && s(&c, "serverId") != server_id {
-                continue;
-            }
-            ui.push_id(s(&c, "id"), |ui| {
-                ui.separator();
-                ui.strong(s(&c, "name"));
-                ui.weak(format!("{} · {}", s(&c, "kind"), s(&c, "username")));
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("Anzeigen").clicked() {
-                        self.call("reveal-credential", json!({"id":c["id"]}));
-                    }
-                    if ui.button("Bearbeiten").clicked() {
-                        self.credential_form(c.clone());
-                    }
-                    if ui.button("Löschen").clicked() {
-                        let mut f = Form::new("Zugang löschen", "delete-credential")
-                            .confirm("Diesen Zugang aus dem lokalen Tresor löschen.");
-                        f.args = json!({"id":c["id"]});
-                        self.form = Some(f);
-                    }
-                });
-            });
-        }
-    }
-    fn credential_form(&mut self, c: Value) {
-        let f = Form::from_entity("Zugang speichern", "save-credential", "credential", c)
-            .input("name", "Bezeichnung", Kind::Text)
-            .input(
-                "kind",
-                "Art",
-                Kind::Choice(
-                    [
-                        ("password", "Passwort"),
-                        ("token", "Token"),
-                        ("api-key", "API-Schlüssel"),
-                    ]
-                    .map(|(a, b)| (a.into(), b.into()))
-                    .into(),
-                ),
-            )
-            .input(
-                "serverId",
-                "Server",
-                forms::options(&self.snapshot, "servers"),
-            )
-            .input(
-                "repositoryId",
-                "Git-Repository (optional)",
-                forms::repository_options(&self.snapshot),
-            )
-            .input("username", "Konto", Kind::Text)
-            .input("url", "Dienst-URL ohne Token", Kind::Text)
-            .field(
-                "secret",
-                "Passwort / Token (beim Bearbeiten leer lassen zum Beibehalten)",
-                "",
-                Kind::Password,
-            );
-        self.form = Some(f);
-    }
     fn note_form(&mut self, n: Value) {
         let f = Form::from_entity(
             "Notiz speichern",
@@ -1228,14 +756,14 @@ impl App {
             ui.checkbox(&mut self.show_archived_notes, "Archiv anzeigen");
         });
         ui.add(
-            egui::TextEdit::singleline(&mut self.detail_query)
+            egui::TextEdit::singleline(&mut self.search.notes)
                 .hint_text("Dokumentation durchsuchen"),
         );
         for n in list(server, "notes") {
             if !n
                 .to_string()
                 .to_lowercase()
-                .contains(&self.detail_query.to_lowercase())
+                .contains(&self.search.notes.to_lowercase())
             {
                 continue;
             }
@@ -1446,9 +974,22 @@ impl App {
         }
         ui.weak("Vorlagen enthalten nur Grundeinstellungen. Adressen, Schlüssel, Zugänge und Dokumentation werden nicht kopiert.");
     }
+    fn grant_catalog(&mut self) {
+        self.form = Some(
+            Form::new("Bestandsverwaltung per MCP freigeben", "grant-catalog")
+                .field("label", "KI-Client", "Codex", Kind::Text)
+                .field("minutes", "Gültigkeit in Minuten (1–60)", 15, Kind::Number),
+        );
+    }
     fn ai(&mut self, ui: &mut egui::Ui, server: Value) {
         ui.heading("KI-Freigaben");
         ui.label("Codex und Claude Code greifen über den lokalen MCP-Broker zu. Private Schlüssel werden nicht an den KI-Client übergeben. Jede Änderung erfordert eine Einzelbestätigung.");
+        if server.is_null() {
+            ui.label("Bestandsverwaltung erlaubt Lesen und Importieren aller Servermetadaten und Notizen. Jeder Import benötigt eine Vorschau und deine Bestätigung. Private Schlüssel und Zugangstresor bleiben ausgeschlossen.");
+            if ui.button("Bestandsverwaltung per MCP freigeben").clicked() {
+                self.grant_catalog();
+            }
+        }
         if !server.is_null() && ui.button("Für KI freigeben").clicked() {
             let mut f = Form::new("KI-Zugriff freigeben", "grant")
                 .field(
@@ -1528,6 +1069,12 @@ impl App {
     }
     fn settings(&mut self, ui: &mut egui::Ui) {
         ui.heading("Einstellungen");
+        ui.add_space(14.0);
+        ui.strong("Bestandsverwaltung per MCP");
+        ui.label("Server, öffentliche Schlüsselzuordnungen und Notizen aus einer KI-Sitzung übernehmen. Gilt für den gesamten Bestand, auch ohne eingerichteten SSH-Zugang. Jeder Import wird mit Vorschau einzeln bestätigt.");
+        if ui.button("Bestandsverwaltung per MCP freigeben").clicked() {
+            self.grant_catalog();
+        }
         ui.add_space(14.0);
         ui.strong("Sicherungen und Systemwechsel");
         ui.label("Die vollständige Sicherung enthält Server, Schlüssel, Zugänge, Dokumentation, Anhänge und Protokolle. KI-Freigaben werden nicht übertragen.");
@@ -1723,6 +1270,9 @@ impl App {
                 }
             });
             if !cancel {
+                if let Some(request) = form.generate_request.take() {
+                    self.call("generate-password", request);
+                }
                 if submit && !self.busy.contains(&form.method) {
                     match form.payload() {
                         Ok(mut args) => {
@@ -1890,9 +1440,10 @@ impl App {
         if let Some(p) = list(&self.status["broker"], "pending").first().cloned() {
             egui::Modal::new(egui::Id::unique("approval")).show(ctx,|ui|{
                 ui.set_max_width(700.0);
-                ui.heading("KI möchte einen Befehl ausführen");
+                let catalog = s(&p,"kind") == "catalog";
+                ui.heading(if catalog { "KI möchte den Bestand aktualisieren" } else { "KI möchte einen Befehl ausführen" });
                 ui.label(format!("{} · {}",s(&p,"label"),list(&self.snapshot,"servers").iter().find(|server|server["id"]==p["serverId"]).map(|server|s(server,"name")).unwrap_or_else(||s(&p,"serverId"))));
-                ui.label("Prüfe den vollständigen Befehl und mögliche Auswirkungen. Die Freigabe gilt genau einmal.");
+                ui.label(if catalog { "Prüfe alle Ergänzungen und Änderungen (vorher / nachher). Es werden nur die angezeigten Katalogdaten lokal gespeichert. Die Bestätigung gilt genau einmal." } else { "Prüfe den vollständigen Befehl und mögliche Auswirkungen. Die Freigabe gilt genau einmal." });
                 egui::ScrollArea::both().max_height(350.0).show(ui, |ui| {
  ui.monospace(s(&p,"command"));
 
@@ -1904,7 +1455,7 @@ impl App {
                         }));
 
                     }
-                    if ui.button("Diesen Befehl einmal erlauben").clicked(){
+                    if ui.button(if catalog { "Diese Änderungen einmal übernehmen" } else { "Diesen Befehl einmal erlauben" }).clicked(){
                         self.call("approve",json!({
                             "id":p["id"],"allow":true
                         }));
@@ -1929,6 +1480,13 @@ impl eframe::App for App {
         #[cfg(feature = "ui-test")]
         ui_test::drive(self, ui.ctx());
         let ctx = ui.ctx().clone();
+        if self.unlocked
+            && !matches!(self.section, Section::Ssh | Section::Vnc)
+            && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::K))
+        {
+            self.sidebar_open = true;
+            ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique("server-search")));
+        }
         if self.last_poll.elapsed() > Duration::from_secs(2) {
             self.call("status", json!({}));
             self.last_poll = Instant::now();
@@ -1940,14 +1498,23 @@ impl eframe::App for App {
             self.call("activity", json!({}));
             self.last_activity = Instant::now();
         }
-        ctx.request_repaint_after(Duration::from_millis(250));
+        ctx.request_repaint_after(Duration::from_millis(100));
         if self.unlocked {
+            if !self.sidebar_initialized {
+                self.sidebar_open = ctx.content_rect().width() >= 1000.0;
+                self.sidebar_initialized = true;
+            }
             egui::Panel::bottom("statusbar")
                 .resizable(false)
                 .show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.small(
-                            if self.busy.iter().any(|m| m != "status" && m != "activity") {
+                            if self.busy.iter().any(|m| {
+                                !matches!(
+                                    m.as_str(),
+                                    "status" | "activity" | "ssh-io" | "vnc-io" | "ssh-resize"
+                                )
+                            }) {
                                 "Vorgang läuft …"
                             } else {
                                 "Lokaler verschlüsselter Arbeitsbereich"
@@ -1958,7 +1525,12 @@ impl eframe::App for App {
                             list(&self.snapshot, "servers").len(),
                             list(&self.snapshot, "keys").len()
                         ));
-                        if !self.busy.is_empty() {
+                        if self.busy.iter().any(|m| {
+                            !matches!(
+                                m.as_str(),
+                                "status" | "activity" | "ssh-io" | "vnc-io" | "ssh-resize"
+                            )
+                        }) {
                             ui.spinner();
                         }
                         if !self.error.is_empty() {
@@ -1968,12 +1540,17 @@ impl eframe::App for App {
                         }
                     });
                 });
-            egui::Panel::left("sidebar")
-                .default_size(280.0)
-                .size_range(240.0..=400.0)
-                .show(ui, |ui| {
-                    self.sidebar(ui);
-                });
+            if self.sidebar_open {
+                egui::Panel::left("sidebar")
+                    .resizable(true)
+                    .default_size(280.0)
+                    .size_range(220.0..=420.0)
+                    .show(ui, |ui| {
+                        egui::ScrollArea::vertical()
+                            .id_salt("sidebar-all")
+                            .show(ui, |ui| self.sidebar(ui));
+                    });
+            }
             egui::Panel::top("toolbar")
                 .resizable(false)
                 .show(ui, |ui| self.header(ui));
@@ -1985,14 +1562,65 @@ impl eframe::App for App {
         } else {
             egui::CentralPanel::default().show(ui, |ui| self.lock_screen(ui));
         }
+        if self.vnc_connected && self.section != "VNC Viewer" && self.vnc_modifiers != 0 {
+            for (bit, code) in [(1, 0xffe1u32), (2, 0xffe3), (4, 0xffe9), (8, 0xffeb)] {
+                if self.vnc_modifiers & bit != 0 {
+                    self.vnc_keys.push(json!({"code":code,"down":false}));
+                }
+            }
+            self.vnc_modifiers = 0;
+        }
+        if self.unlocked && self.remote_poll.elapsed() > Duration::from_millis(100) {
+            if self.ssh_connected && !self.busy.contains("ssh-io") {
+                let mut input = std::mem::take(&mut self.ssh_pending);
+                let mut chunk = input.drain(..input.len().min(65536)).collect::<Vec<_>>();
+                self.ssh_pending = input;
+                self.call("ssh-io", json!({"sessionId":self.ssh_session,"inputBase64":base64::engine::general_purpose::STANDARD.encode(&chunk)}));
+                chunk.zeroize();
+            }
+            if self.vnc_connected && !self.busy.contains("vnc-io") {
+                let mut args = std::mem::replace(&mut self.vnc_input, json!({}));
+                if !self.vnc_keys.is_empty() {
+                    args["keys"] = json!(std::mem::take(&mut self.vnc_keys));
+                }
+                args["sessionId"] = json!(self.vnc_session);
+                self.call("vnc-io", args);
+            }
+            self.remote_poll = Instant::now();
+        }
         self.dialogs(&ctx);
         #[cfg(feature = "ui-test")]
         ui_test::capture(self, &ctx);
     }
 }
+fn hex_digit(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+fn vnc_key(key: egui::Key) -> Option<u32> {
+    Some(match key {
+        egui::Key::Enter => 0xff0d,
+        egui::Key::Backspace => 0xff08,
+        egui::Key::Tab => 0xff09,
+        egui::Key::Escape => 0xff1b,
+        egui::Key::ArrowLeft => 0xff51,
+        egui::Key::ArrowUp => 0xff52,
+        egui::Key::ArrowRight => 0xff53,
+        egui::Key::ArrowDown => 0xff54,
+        egui::Key::Delete => 0xffff,
+        egui::Key::Home => 0xff50,
+        egui::Key::End => 0xff57,
+        egui::Key::PageUp => 0xff55,
+        egui::Key::PageDown => 0xff56,
+        _ => return None,
+    })
+}
 fn main() -> eframe::Result {
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("IT-Organizer Pro · Stickelbroeck Labs")
+        .with_title("IT-Organizer Pro")
         .with_inner_size([1280.0, 860.0])
         .with_min_inner_size([820.0, 620.0]);
     if let Ok(image) =

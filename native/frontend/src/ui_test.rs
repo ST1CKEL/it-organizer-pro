@@ -20,8 +20,67 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
     }
     if app.unlocked {
         match std::env::var("ITOP_UI_VIEW").unwrap_or_default().as_str() {
+            "server" | "ssh" | "vnc" | "credentials" | "keys" | "credential-form" | "vnc-form" => {
+                if list(&app.snapshot, "servers").is_empty() {
+                    app.snapshot["servers"] = json!([
+                        {"id":"visual-1", "name":"Produktionsserver Berlin", "host":"192.0.2.10", "port":22, "user":"deploy", "protocol":"SSH", "project":"Produktion", "purpose":"Webanwendungen und zentrale Dienste", "notes":[], "repositories":[], "reminders":[]},
+                        {"id":"visual-2", "name":"Backup und Archiv", "host":"192.0.2.20", "project":"Infrastruktur"},
+                        {"id":"visual-3", "name":"Entwicklung – sehr langer Servername zum Prüfen", "host":"192.0.2.30", "project":"Entwicklung"}
+                    ]);
+                    app.snapshot["servers"][0]["keyId"] = json!("visual-key");
+                    app.snapshot["servers"][0]["repositories"] =
+                        json!([{"id":"visual-repo","name":"Webportal","keyId":"visual-key"}]);
+                    app.snapshot["keys"] = json!([{"id":"visual-key","name":"Administration Produktion","fingerprint":"SHA256:BeispielNurFuerDarstellungspruefung","publicKey":"visual-only","archived":false}]);
+                    app.snapshot["privateKeyIds"] = json!(["visual-key"]);
+                    app.snapshot["credentials"] = json!([
+                        {"id":"visual-credential","name":"VNC-Konsole","kind":"password","serverId":"visual-1","repositoryId":"","username":"administrator","url":""},
+                        {"id":"visual-token","name":"Deployment API","kind":"token","serverId":"visual-1","repositoryId":"visual-repo","username":"deploy-bot","url":"https://example.invalid/api"}
+                    ]);
+                    app.snapshot["servers"][0]["notes"] = json!([{"id":"visual-note","title":"Betrieb und Wartung","text":"Webportal und zentrale Dienste. Wartungsfenster am Samstag abstimmen.","date":"2026-10-31"}]);
+                    if let Ok(path) = std::env::var("ITOP_UI_TERMINAL_INPUT") {
+                        if let Ok(bytes) = std::fs::read(path) {
+                            app.terminal.feed(&bytes);
+                        }
+                    } else {
+                        app.terminal.feed(b"\x1b[32mTerminal-Darstellungspruefung\x1b[0m\r\nCursor, Farben und Unicode werden nativ dargestellt.\r\n");
+                    }
+                }
+                app.selected = "visual-1".into();
+                app.section = match std::env::var("ITOP_UI_VIEW").unwrap_or_default().as_str() {
+                    "ssh" => "SSH-Konsole",
+                    "vnc" => "VNC Viewer",
+                    "credentials" => "Alle Zugänge",
+                    "keys" => "Alle Schlüssel",
+                    _ => "Übersicht",
+                }
+                .into();
+                if app.form.is_none() {
+                    match std::env::var("ITOP_UI_VIEW").unwrap_or_default().as_str() {
+                        "credential-form" => {
+                            app.credential_form(json!({"serverId":"visual-1","kind":"password"}))
+                        }
+                        "vnc-form" => {
+                            let server = app.server();
+                            app.vnc_form(&server);
+                        }
+                        _ => {}
+                    }
+                }
+            }
             "form" if app.form.is_none() => app.add_server(),
             "settings" => app.section = "Einstellungen".into(),
+            "catalog-grant" if app.form.is_none() => app.grant_catalog(),
+            "catalog-approval" => {
+                app.status["broker"]["pending"] = json!([{
+                    "id":"visual-only", "serverId":"", "label":"Codex", "kind":"catalog",
+                    "command":serde_json::to_string_pretty(&json!({
+                        "keys":[], "servers":[{"action":"add", "before":null,
+                        "after":{"name":"Beispielserver", "host":"192.0.2.10", "port":22,
+                        "user":"root", "os":"Debian 13", "services":["Docker", "Nginx"],
+                        "notes":[{"title":"Grundinventar", "text":"Per SSH geprüft; keine Geheimnisse erfasst."}]}}]
+                    })).unwrap()
+                }]);
+            }
             _ => {}
         }
     }

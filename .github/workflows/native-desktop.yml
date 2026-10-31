@@ -2,7 +2,7 @@ name: Native CSharp and Rust desktop
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/native-csharp-rust']
+    branches: ['codex/**']
     paths: ['native/**', 'assets/**', '.github/workflows/native-desktop.yml']
 permissions:
   contents: read
@@ -42,6 +42,22 @@ jobs:
         run: |
           cargo test --locked --manifest-path native/frontend/Cargo.toml
           cargo test --locked --manifest-path native/migration/Cargo.toml
+          cargo build --locked --manifest-path native/migration/Cargo.toml
+      - name: SSH, VNC and MCP loopback checks
+        run: |
+          python -m pip install -r native/tests/requirements.txt
+          SUFFIX=""
+          if [ "$RUNNER_OS" = "Windows" ]; then SUFFIX=".exe"; fi
+          cp "native/migration/target/debug/itop-key-export$SUFFIX" "native/backend/bin/Debug/net10.0/itop-key-export$SUFFIX"
+          python native/tests/remote_test.py
+          python native/tests/network_test.py
+          python native/tests/catalog_mcp_test.py
+      - name: Real terminal application checks
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y htop vim
+          python native/tests/tui_test.py
       - name: Build self-contained binaries
         run: |
           dotnet publish native/backend/Organizer.Backend.csproj -c Release -r '${{ matrix.rid }}' --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o native/output/publish
@@ -49,6 +65,8 @@ jobs:
           cargo build --locked --release --manifest-path native/migration/Cargo.toml
       - name: Package native application
         run: python native/scripts/package-ci.py '${{ matrix.platform }}'
+      - name: Packaged runtime smoke test
+        run: python native/tests/release_smoke.py --platform '${{ matrix.platform }}'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: it-organizer-native-${{ matrix.platform }}

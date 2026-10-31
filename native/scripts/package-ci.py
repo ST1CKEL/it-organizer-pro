@@ -13,6 +13,7 @@ for path in (root/'native/output/publish').iterdir():
     if path.is_file() and path.suffix != '.pdb': shutil.copy2(path,binaries/path.name)
 shutil.copy2(root/f'native/frontend/target/release/it-organizer-native{suffix}',binaries/f'IT-Organizer-Pro{suffix}')
 shutil.copy2(root/f'native/migration/target/release/itop-legacy-import{suffix}',binaries/f'itop-legacy-import{suffix}')
+shutil.copy2(root/f'native/migration/target/release/itop-key-export{suffix}',binaries/f'itop-key-export{suffix}')
 shutil.copy2(root/'native/README.md',out/'LIESMICH.md')
 licenses=out/'licenses';licenses.mkdir(exist_ok=True)
 for name in ['LICENSE','SourceCodePro-LICENSE.md']:shutil.copy2(root/'assets/fonts'/name,licenses/name)
@@ -20,13 +21,13 @@ if mac:
     resources=app/'Contents/Resources';resources.mkdir(exist_ok=True)
     shutil.copy2(root/'src-tauri/icons/icon.icns',resources/'icon.icns')
     with (app/'Contents/Info.plist').open('wb') as stream:
-        plistlib.dump(dict(CFBundleExecutable='IT-Organizer-Pro',CFBundleIdentifier='de.stickelbroeck.itorganizer.native',CFBundleName='IT-Organizer Pro',CFBundleVersion='1.0.0',CFBundleShortVersionString='1.0.0',CFBundlePackageType='APPL',CFBundleIconFile='icon.icns',NSHighResolutionCapable=True,LSMinimumSystemVersion='13.0'),stream)
+        plistlib.dump(dict(CFBundleExecutable='IT-Organizer-Pro',CFBundleIdentifier='de.stickelbroeck.itorganizer.native',CFBundleName='IT-Organizer Pro',CFBundleVersion='1.1.0',CFBundleShortVersionString='1.1.0',CFBundlePackageType='APPL',CFBundleIconFile='icon.icns',NSHighResolutionCapable=True,LSMinimumSystemVersion='13.0'),stream)
     for file in binaries.iterdir():
-        if file.suffix=='.dylib' or file.name in ['IT-Organizer-Pro','Organizer.Backend','itop-legacy-import']:
+        if file.suffix=='.dylib' or file.name in ['IT-Organizer-Pro','Organizer.Backend','itop-legacy-import','itop-key-export']:
             subprocess.run(['codesign','--force','--sign','-',str(file)],check=True)
     subprocess.run(['codesign','--force','--deep','--sign','-',str(app)],check=True)
     subprocess.run(['codesign','--verify','--deep','--strict',str(app)],check=True)
-(out/'build-status.json').write_text(json.dumps(dict(version='1.0.0',platform=platform,manualPlatformTest=False,publisherSignature='ad-hoc; not notarized' if mac else 'unsigned',architecture='C#/.NET 10 backend; Rust/egui frontend'),indent=2))
+(out/'build-status.json').write_text(json.dumps(dict(version='1.1.0',platform=platform,manualPlatformTest=False,publisherSignature='ad-hoc; not notarized' if mac else 'unsigned',architecture='C#/.NET 10 backend; Rust/egui frontend'),indent=2))
 subprocess.run([sys.executable,str(root/'native/scripts/collect-licenses.py'),str(licenses/'THIRD-PARTY-NOTICES.txt')],check=True)
 with zipfile.ZipFile(out.with_suffix('.zip'),'w',zipfile.ZIP_DEFLATED) as archive:
     for path in out.rglob('*'):

@@ -116,7 +116,9 @@ try
         // Network and read-only preview operations run concurrently. Mutations retain request order.
         if (
             Api.S(root, "method")
-            is "host-scan"
+            is "ssh-open"
+                or "vnc-open"
+                or "host-scan"
                 or "ssh-test"
                 or "check-update"
                 or "download-update"

@@ -90,6 +90,60 @@ public static class Keys
         return Public(type + " " + Convert.ToBase64String(blob), name);
     }
 
+    public static async Task<byte[]> ExportOpenSsh(KeyMaterial material, string password)
+    {
+        Validation.Password(password);
+        var exe = Path.Combine(
+            AppContext.BaseDirectory,
+            OperatingSystem.IsWindows() ? "itop-key-export.exe" : "itop-key-export"
+        );
+        using var process =
+            System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo(exe)
+                {
+                    RedirectStandardInput = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                }
+            ) ?? throw new IOException("Schlüsselexport-Modul fehlt.");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try
+        {
+            var output = Protocol.ReadBounded(process.StandardOutput, 65536, timeout.Token);
+            var errors = Protocol.ReadBounded(process.StandardError, 4096, timeout.Token);
+            await process.StandardInput.WriteAsync(
+                Json.Write(
+                    new
+                    {
+                        pem = material.Pem,
+                        oldPassword = material.Passphrase,
+                        password,
+                    }
+                )
+            );
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(timeout.Token);
+            if (process.ExitCode != 0)
+                throw new InvalidDataException(await errors);
+            var pem = await output;
+            if (
+                Parse(pem, password, "").Fingerprint
+                != Parse(material.Pem, material.Passphrase, "").Fingerprint
+            )
+                throw new InvalidDataException(
+                    "Exportierter Schlüssel stimmt nicht mit dem Original überein."
+                );
+            return Encoding.UTF8.GetBytes(pem);
+        }
+        finally
+        {
+            if (!process.HasExited)
+                process.Kill(true);
+        }
+    }
+
     static void U32(Stream s, uint n)
     {
         Span<byte> b = stackalloc byte[4];

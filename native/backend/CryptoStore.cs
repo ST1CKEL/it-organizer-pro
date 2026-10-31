@@ -78,6 +78,11 @@ public static class CryptoStore
             using var aes = new AesGcm(key, 16);
             aes.Decrypt(e.Nonce, e.Ciphertext, e.Tag, plain, Context);
             var d = Json.Read<WorkspaceData>(Encoding.UTF8.GetString(plain));
+            if (d.Version == 1)
+            {
+                d.Version = 2;
+                d.MigratedFromV1 = true;
+            }
             Validation.Check(d);
             return d;
         }

@@ -1,0 +1,4 @@
+FROM docker.io/library/debian:12
+RUN apt-get update && apt-get install -y --no-install-recommends vim-tiny htop ncurses-bin && ln -s /usr/bin/vim.tiny /usr/local/bin/vim && rm -rf /var/lib/apt/lists/*
+ENV TERM=xterm-256color
+CMD ["/bin/bash", "--noprofile", "--norc"]

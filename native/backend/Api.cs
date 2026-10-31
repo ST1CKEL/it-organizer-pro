@@ -9,7 +9,13 @@ public sealed class Api(Workspace workspace)
     public Workspace Workspace { get; } = workspace;
     readonly Updates updates = new(workspace);
 
-    public void ClearPreviews() => previews.Clear();
+    public RemoteSessions Remote { get; } = new(workspace);
+
+    public void ClearPreviews()
+    {
+        previews.Clear();
+        Remote.Dispose();
+    }
 
     public Broker Broker { get; set; } = null!;
     public SystemLock? Monitor { get; set; }
@@ -58,7 +64,7 @@ public sealed class Api(Workspace workspace)
         if (method == "lock")
         {
             Workspace.Lock();
-            previews.Clear();
+            ClearPreviews();
             return true;
         }
         if (method == "preview-previous")
@@ -88,6 +94,7 @@ public sealed class Api(Workspace workspace)
             method
             is "backup"
                 or "export-key"
+                or "export-private-key"
                 or "export-server"
                 or "export-public"
                 or "export-attachment"
@@ -236,6 +243,44 @@ public sealed class Api(Workspace workspace)
                     History(s, "Git-Zuordnung entfernt");
                     return true;
                 });
+            case "generate-password":
+                return new
+                {
+                    password = PasswordGenerator.Generate(a),
+                    requestId = a.TryGetProperty("requestId", out var requestId)
+                        ? requestId.GetUInt64()
+                        : 0UL,
+                };
+            case "save-vnc-profile":
+            {
+                var result = Workspace.Change(d =>
+                {
+                    var server = Find(d, S(a, "id"));
+                    var profile = D<VncProfile>(a, "profile");
+                    if (
+                        profile.CredentialId.Length > 0
+                        && !d.Credentials.Any(c =>
+                            c.Id == profile.CredentialId
+                            && c.ServerId == server.Id
+                            && c.Kind == "password"
+                        )
+                    )
+                        throw new InvalidDataException("Ein Passwort dieses Servers auswählen.");
+                    if (
+                        profile.Transport == "ssh"
+                        && !d.Servers.Any(s =>
+                            s.Id == (profile.GatewayId.Length == 0 ? server.Id : profile.GatewayId)
+                            && s.Protocol == "SSH"
+                            && !s.Archived
+                        )
+                    )
+                        throw new InvalidDataException("Aktiven SSH-Gateway auswählen.");
+                    server.Vnc = profile;
+                    return true;
+                });
+                Remote.Close("vnc");
+                return result;
+            }
             case "save-credential":
                 return Workspace.Change(d =>
                 {
@@ -264,6 +309,35 @@ public sealed class Api(Workspace workspace)
                 return Workspace.Read(d => d.Credentials.Single(c => c.Id == S(a, "id")).Secret);
             case "delete-credential":
                 return Workspace.Change(d => d.Credentials.RemoveAll(c => c.Id == S(a, "id")));
+            case "assign-key":
+                return Workspace.Change(d =>
+                {
+                    var key = d.Keys.Single(k => k.Id == S(a, "keyId"));
+                    var server = Find(d, S(a, "serverId"));
+                    var remove = B(a, "remove");
+                    if (!remove && (key.Archived || server.Archived))
+                        throw new InvalidDataException("Aktiven Server und Schlüssel auswählen.");
+                    var repositoryId = S(a, "repositoryId");
+                    if (repositoryId.Length == 0)
+                    {
+                        if (!remove || server.KeyId == key.Id)
+                            server.KeyId = remove ? "" : key.Id;
+                    }
+                    else
+                    {
+                        var repository = server.Repositories.Single(r => r.Id == repositoryId);
+                        if (!remove || repository.KeyId == key.Id)
+                            repository.KeyId = remove ? "" : key.Id;
+                    }
+                    Broker.RevokeServer(server.Id);
+                    History(
+                        server,
+                        remove
+                            ? "Schlüsselzuordnung gelöst"
+                            : "SSH-Schlüssel zugeordnet: " + key.Name
+                    );
+                    return true;
+                });
             case "generate-key":
             {
                 var (key, material) = Keys.Generate(S(a, "name"));
@@ -346,6 +420,30 @@ public sealed class Api(Workspace workspace)
                     )
                 );
                 return true;
+            case "export-private-key":
+            {
+                var material = Workspace.Read(d =>
+                    d.PrivateKeys.TryGetValue(S(a, "id"), out var key)
+                        ? key
+                        : throw new InvalidOperationException("Kein privater Schlüssel vorhanden.")
+                );
+                var expected = Workspace.Generation;
+                var bytes = await Keys.ExportOpenSsh(material, S(a, "password"));
+                try
+                {
+                    return Workspace.Read(d =>
+                    {
+                        if (Workspace.Generation != expected)
+                            throw new InvalidOperationException("APP_LOCKED");
+                        CryptoStore.WriteAtomic(S(a, "path"), bytes);
+                        return true;
+                    });
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(bytes);
+                }
+            }
             case "export-key":
             {
                 var d = Workspace.Clone();
@@ -434,6 +532,7 @@ public sealed class Api(Workspace workspace)
                     s.Id = Guid.NewGuid().ToString("N");
                     s.Name = S(a, "name");
                     s.Host = "";
+                    s.Vnc = null;
                     s.KeyId = "";
                     s.Notes = [];
                     s.Repositories = [];
@@ -483,12 +582,34 @@ public sealed class Api(Workspace workspace)
                 return await Broker.Scan(S(a, "id"));
             case "host-confirm":
                 return Broker.Confirm(S(a, "scanId"), S(a, "fingerprint"), B(a, "confirmed"));
+            case "ssh-open":
+                return await Remote.OpenSsh(
+                    S(a, "id"),
+                    a.TryGetProperty("columns", out var columns) ? columns.GetInt32() : 120,
+                    a.TryGetProperty("rows", out var rows) ? rows.GetInt32() : 36
+                );
+            case "ssh-resize":
+                return Remote.Resize(a);
+            case "ssh-io":
+                return Remote.SshIo(a);
+            case "vnc-open":
+                return await Remote.OpenVnc(a);
+            case "vnc-io":
+                return Remote.VncIo(a);
+            case "remote-close":
+                Remote.Close(
+                    S(a, "kind"),
+                    a.TryGetProperty("sessionId", out _) ? S(a, "sessionId") : null
+                );
+                return true;
             case "ssh-test":
                 return await Broker.Test(S(a, "id"));
             case "mcp-test":
                 return await Broker.CheckClient(S(a, "id"));
             case "grant":
                 return Broker.Grant(a);
+            case "grant-catalog":
+                return Broker.GrantCatalog(a);
             case "revoke":
                 Broker.Revoke(S(a, "id"));
                 return true;
@@ -673,6 +794,9 @@ public sealed class Api(Workspace workspace)
                 fileMap[file.Key] = id;
                 d.Attachments[id] = file.Value;
             }
+            var serverMap = new Dictionary<string, string>();
+            var credentialMap = new Dictionary<string, string>();
+            var importedServers = new List<Server>();
             int added = 0;
             foreach (var s in incoming.Servers)
             {
@@ -708,12 +832,31 @@ public sealed class Api(Workspace workspace)
                 d.Servers.Add(s);
                 foreach (var c in incoming.Credentials.Where(c => c.ServerId == source))
                 {
+                    var oldCredential = c.Id;
                     c.Id = Guid.NewGuid().ToString("N");
+                    credentialMap[oldCredential] = c.Id;
                     c.ServerId = s.Id;
                     d.Credentials.Add(c);
                 }
+                serverMap[source] = s.Id;
+                importedServers.Add(s);
                 History(s, "Serverpaket importiert");
                 added++;
+            }
+            foreach (var server in importedServers)
+            {
+                if (server.Vnc is not { } profile)
+                    continue;
+                if (profile.GatewayId.Length > 0)
+                    profile.GatewayId = serverMap.GetValueOrDefault(
+                        profile.GatewayId,
+                        "unresolved"
+                    );
+                if (profile.CredentialId.Length > 0)
+                    profile.CredentialId = credentialMap.GetValueOrDefault(
+                        profile.CredentialId,
+                        "unresolved"
+                    );
             }
             Broker.RevokeAll();
             return new { added };
@@ -777,6 +920,9 @@ public sealed class Api(Workspace workspace)
             };
         return Workspace.Change(d =>
         {
+            var serverMap = new Dictionary<string, string>();
+            var credentialMap = new Dictionary<string, string>();
+            var importedServers = new List<Server>();
             int added = 0;
             foreach (var s in list)
             {

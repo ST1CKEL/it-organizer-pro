@@ -11,6 +11,8 @@ public sealed class Workspace : IDisposable
     WorkspaceData? data;
     long lastActivity = Environment.TickCount64;
     int generation;
+    bool needsUpgrade;
+    long catalogRevision;
     public string DirectoryPath { get; }
     public string FilePath => Path.Combine(DirectoryPath, "workspace.itvault");
     public Action? Locked;
@@ -58,6 +60,7 @@ public sealed class Workspace : IDisposable
             {
                 exists = File.Exists(FilePath),
                 unlocked = data is not null,
+                catalogRevision,
                 idleMinutes = data?.Settings.IdleMinutes ?? 15,
                 remainingSeconds = data is null
                     ? 0
@@ -66,7 +69,7 @@ public sealed class Workspace : IDisposable
                         data.Settings.IdleMinutes * 60
                             - (Environment.TickCount64 - lastActivity) / 1000
                     ),
-                version = "1.0.0",
+                version = "1.1.0",
                 architecture = "C# / Rust",
                 directory = DirectoryPath,
             };
@@ -95,6 +98,8 @@ public sealed class Workspace : IDisposable
                 key = k;
                 salt = s;
                 data = d;
+                needsUpgrade = d.MigratedFromV1;
+                catalogRevision++;
                 generation++;
                 lastActivity = Environment.TickCount64;
             }
@@ -163,11 +168,19 @@ public sealed class Workspace : IDisposable
         lock (gate)
         {
             Require();
+            // Keep the original encrypted v1 file beyond the rolling .previous copy.
+            if (needsUpgrade)
+            {
+                // JSON format upgrade is additive; preserve a ciphertext checkpoint once.
+                CryptoStore.WriteAtomic(FilePath + ".pre-v2", File.ReadAllBytes(FilePath));
+            }
             var draft = Json.Clone(data!);
             var result = action(draft);
             Validation.Check(draft);
             CryptoStore.WriteAtomic(FilePath, CryptoStore.Encrypt(draft, key!, salt!), true);
             data = draft;
+            needsUpgrade = false;
+            catalogRevision++;
             return result;
         }
     }
@@ -182,6 +195,11 @@ public sealed class Workspace : IDisposable
             var k = CryptoStore.Derive(password, s);
             try
             {
+                if (File.Exists(FilePath + ".pre-v2"))
+                    File.Move(
+                        FilePath + ".pre-v2",
+                        FilePath + ".pre-v2.restore-" + Guid.NewGuid().ToString("N")
+                    );
                 CryptoStore.WriteAtomic(FilePath, CryptoStore.Encrypt(next, k, s), true);
                 Lock();
             }
@@ -212,7 +230,20 @@ public sealed class Workspace : IDisposable
             var k = CryptoStore.Derive(next, s);
             try
             {
+                if (needsUpgrade)
+                    CryptoStore.WriteAtomic(FilePath + ".pre-v2", File.ReadAllBytes(FilePath));
                 var encrypted = CryptoStore.Encrypt(data!, k, s);
+                if (File.Exists(FilePath + ".pre-v2"))
+                {
+                    var checkpoint = CryptoStore.Decrypt(
+                        CryptoStore.Read(FilePath + ".pre-v2"),
+                        key!
+                    );
+                    CryptoStore.WriteAtomic(
+                        FilePath + ".pre-v2",
+                        CryptoStore.Encrypt(checkpoint, k, s)
+                    );
+                }
                 // The local recovery copy must not keep accepting the former master passphrase.
                 CryptoStore.WriteAtomic(FilePath + ".previous", encrypted);
                 CryptoStore.WriteAtomic(FilePath, encrypted);
@@ -225,6 +256,7 @@ public sealed class Workspace : IDisposable
             CryptographicOperations.ZeroMemory(key!);
             key = k;
             salt = s;
+            needsUpgrade = false;
         }
     }
 

@@ -13,6 +13,7 @@ use std::{
 use zeroize::Zeroize;
 pub struct Reply {
     pub method: String,
+    pub session: String,
     pub epoch: u64,
     pub value: Result<Value, String>,
 }
@@ -55,7 +56,7 @@ impl Bridge {
         let output = child.stdout.take().unwrap();
         let (tx, requests) = mpsc::channel::<(String, Value, u64)>();
         let (replies, rx) = mpsc::channel();
-        let map = Arc::new(Mutex::new(HashMap::<u64, (String, u64)>::new()));
+        let map = Arc::new(Mutex::new(HashMap::<u64, (String, u64, String)>::new()));
         let pending = map.clone();
         let errors = replies.clone();
         let notify = ctx.clone();
@@ -63,13 +64,24 @@ impl Bridge {
             let mut id = 0u64;
             for (method, args, epoch) in requests {
                 id += 1;
-                pending.lock().unwrap().insert(id, (method.clone(), epoch));
+                pending.lock().unwrap().insert(
+                    id,
+                    (
+                        method.clone(),
+                        epoch,
+                        args.get("sessionId")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_owned(),
+                    ),
+                );
                 let mut line = json!({"id":id,"method":method,"args":args}).to_string();
                 let result = writeln!(input, "{line}").and_then(|_| input.flush());
                 line.zeroize();
                 if result.is_err() {
                     let _ = errors.send(Reply {
                         method,
+                        session: String::new(),
                         epoch,
                         value: Err("Backend-Verbindung wurde beendet.".into()),
                     });
@@ -84,7 +96,7 @@ impl Bridge {
                 let mut line = String::new();
                 match reader.read_line(&mut line) {
                     Ok(0) | Err(_) => {
-                        let _=replies.send(Reply{method:"fatal".into(),epoch:0,value:Err("Backend wurde beendet. Bitte App neu starten; gespeicherte Daten bleiben erhalten.".into())});
+                        let _=replies.send(Reply{method:"fatal".into(),session:String::new(),epoch:0,value:Err("Backend wurde beendet. Bitte App neu starten; gespeicherte Daten bleiben erhalten.".into())});
                         ctx.request_repaint();
                         break;
                     }
@@ -97,6 +109,7 @@ impl Bridge {
                     if v["notification"] == "locked" {
                         let _ = replies.send(Reply {
                             method: "locked".into(),
+                            session: String::new(),
                             epoch: 0,
                             value: Ok(Value::Null),
                         });
@@ -105,7 +118,7 @@ impl Bridge {
                         continue;
                     }
                     let id = v["id"].as_u64().unwrap_or(0);
-                    if let Some((method, epoch)) = map.lock().unwrap().remove(&id) {
+                    if let Some((method, epoch, session)) = map.lock().unwrap().remove(&id) {
                         let value = if v["ok"] == true {
                             Ok(v["result"].clone())
                         } else {
@@ -116,6 +129,7 @@ impl Bridge {
                         };
                         let _ = replies.send(Reply {
                             method,
+                            session,
                             epoch,
                             value,
                         });

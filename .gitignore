@@ -25,3 +25,7 @@ native/output/
 native/evidence/
 __pycache__/
 *.pyc
+
+# Rust source binaries are source files, unlike .NET build directories.
+!native/migration/src/bin/
+!native/migration/src/bin/*.rs

@@ -8,12 +8,19 @@ fi
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 OUT="$ROOT/native/output/linux/IT-Organizer-Pro"
 mkdir -p "$OUT"
-"$DOTNET_BIN" publish "$ROOT/native/backend/Organizer.Backend.csproj" -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o "$OUT"
-if [[ -f "$OUT/Organizer.Backend.pdb" ]]; then rm -- "$OUT/Organizer.Backend.pdb"; fi
+STAGING="$(mktemp -d)"
+trap 'rm -rf -- "$STAGING"' EXIT
+install_binary() {
+  install -m 755 "$1" "$OUT/.$2.next"
+  mv -f -- "$OUT/.$2.next" "$OUT/$2"
+}
+"$DOTNET_BIN" publish "$ROOT/native/backend/Organizer.Backend.csproj" -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o "$STAGING"
+install_binary "$STAGING/Organizer.Backend" Organizer.Backend
 cargo build --locked --release --manifest-path "$ROOT/native/frontend/Cargo.toml"
 cargo build --locked --release --manifest-path "$ROOT/native/migration/Cargo.toml"
-install -m 755 "$ROOT/native/frontend/target/release/it-organizer-native" "$OUT/IT-Organizer-Pro"
-install -m 755 "$ROOT/native/migration/target/release/itop-legacy-import" "$OUT/itop-legacy-import"
+install_binary "$ROOT/native/frontend/target/release/it-organizer-native" IT-Organizer-Pro
+install_binary "$ROOT/native/migration/target/release/itop-legacy-import" itop-legacy-import
+install_binary "$ROOT/native/migration/target/release/itop-key-export" itop-key-export
 install -m 644 "$ROOT/assets/stickelbroeck-mark.png" "$OUT/icon.png"
 install -m 644 "$ROOT/native/README.md" "$OUT/LIESMICH.md"
 mkdir -p "$OUT/licenses"
@@ -36,5 +43,5 @@ PY
 LAUNCHER
 chmod 755 "$OUT/install-launcher.sh"
 python3 "$ROOT/native/scripts/collect-licenses.py" "$OUT/licenses/THIRD-PARTY-NOTICES.txt"
-tar -C "$(dirname "$OUT")" -czf "$ROOT/native/output/IT-Organizer-Pro-1.0.0-linux-x64.tar.gz" IT-Organizer-Pro
-sha256sum "$ROOT/native/output/IT-Organizer-Pro-1.0.0-linux-x64.tar.gz" > "$ROOT/native/output/IT-Organizer-Pro-1.0.0-linux-x64.tar.gz.sha256"
+tar -C "$(dirname "$OUT")" -czf "$ROOT/native/output/IT-Organizer-Pro-1.1.0-linux-x64.tar.gz" IT-Organizer-Pro
+sha256sum "$ROOT/native/output/IT-Organizer-Pro-1.1.0-linux-x64.tar.gz" > "$ROOT/native/output/IT-Organizer-Pro-1.1.0-linux-x64.tar.gz.sha256"

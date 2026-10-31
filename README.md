@@ -6,6 +6,8 @@ Unter Linux: `native/output/linux/IT-Organizer-Pro/IT-Organizer-Pro` starten ode
 
 Das [Build-Ergebnis für Linux, Windows und beide Mac-Architekturen](docs/NATIVE-1.0.0-BUILD.md) dokumentiert Pakete, durchgeführte Prüfungen und noch offene Plattformtests.
 
+Der Ausbau **1.1.0** ergänzt die serverzentrierte Arbeitsfläche, ein natives SSH-Terminal, VNC über SSH-Gateways und einen komfortableren Tresor. Bedienung und Formatwechsel: [native Anleitung](native/README.md). Tatsächlich ausgeführte Prüfungen und offene Plattformabnahmen: [Prüfstand](native/VALIDATION.md).
+
 ## Dokumentation der bisherigen Tauri-Ausgabe 0.6.0
 
 Die folgenden Abschnitte beziehen sich auf die bisherige Architektur und ihre Dateiformate. Diese Installation sowie ihr Datenverzeichnis bleiben bei der nativen Neuentwicklung erhalten.

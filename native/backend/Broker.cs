@@ -24,12 +24,14 @@ public sealed record Approval(
     string Label,
     string Command,
     long Expires,
-    TaskCompletionSource<bool> Decision
+    TaskCompletionSource<bool> Decision,
+    string Kind = "command"
 );
 
 public sealed class Broker(Workspace workspace) : IDisposable
 {
     readonly ConcurrentDictionary<string, GrantRecord> grants = new();
+    readonly CatalogImport catalog = new(workspace);
     readonly ConcurrentDictionary<string, Approval> pending = new();
     readonly ConcurrentDictionary<
         string,
@@ -62,6 +64,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
                 p.Label,
                 p.Command,
                 p.Expires,
+                p.Kind,
             }),
         };
     }
@@ -83,12 +86,14 @@ public sealed class Broker(Workspace workspace) : IDisposable
     {
         if (grants.TryRemove(id, out var g))
         {
+            catalog.Revoke(id);
             try
             {
                 File.Delete(g.Profile);
             }
             catch (Exception cleanupError)
-                when (cleanupError is IOException or UnauthorizedAccessException) { }
+                when (cleanupError is IOException or UnauthorizedAccessException)
+            { }
             foreach (var p in pending.Values.Where(p => p.ServerId == g.ServerId))
             {
                 p.Decision.TrySetResult(false);
@@ -117,6 +122,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
             p.Decision.TrySetResult(false);
         pending.Clear();
         scans.Clear();
+        catalog.Clear();
         foreach (var job in jobs.Values)
             try
             {
@@ -152,6 +158,20 @@ public sealed class Broker(Workspace workspace) : IDisposable
             || scopes.Any(x => x is not "diagnostics" and not "git" and not "write")
         )
             throw new InvalidDataException("Ungültiger Freigabeumfang.");
+        return CreateGrant(a, id, scopes);
+    }
+
+    public object GrantCatalog(JsonElement a)
+    {
+        if (!workspace.Unlocked) throw new InvalidOperationException("APP_LOCKED");
+        return CreateGrant(a, "", ["catalog"]);
+    }
+
+    object CreateGrant(JsonElement a, string id, string[] scopes) => workspace.Read<object>(_ =>
+    {
+        if (grants.Count >= 20) throw new InvalidOperationException("Höchstens 20 gleichzeitige Freigaben.");
+        Validation.Text(Api.S(a, "label"), 200, "Clientname", true);
+        int generation = workspace.Generation;
         int minutes = a.TryGetProperty("minutes", out var m) ? m.GetInt32() : 15;
         if (minutes is < 1 or > 60)
             throw new InvalidDataException("Freigabe: 1 bis 60 Minuten.");
@@ -168,7 +188,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
             scopes,
             DateTimeOffset.UtcNow.ToUnixTimeSeconds() + minutes * 60,
             token,
-            workspace.Generation,
+            generation,
             profile
         );
         workspace.Audit(id, g.Label, "grant", "created");
@@ -185,6 +205,11 @@ public sealed class Broker(Workspace workspace) : IDisposable
                 )
             )
         );
+        if (!workspace.Unlocked || workspace.Generation != generation)
+        {
+            File.Delete(profile);
+            throw new InvalidOperationException("APP_LOCKED");
+        }
         grants[g.Id] = g;
         var exe = Environment.ProcessPath!;
         return new
@@ -194,7 +219,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
             configuration = new { command = exe, args = new[] { "--mcp", profile } },
             expires = g.Expires,
         };
-    }
+    });
 
     public void Decide(string id, bool allow)
     {
@@ -520,7 +545,8 @@ public sealed class Broker(Workspace workspace) : IDisposable
                     await writer.WriteLineAsync(Json.Write(new { ok = false, error = e.Message }));
                 }
                 catch (Exception cleanupError)
-                    when (cleanupError is IOException or UnauthorizedAccessException) { }
+                    when (cleanupError is IOException or UnauthorizedAccessException)
+                { }
             }
         }
     }
@@ -545,7 +571,10 @@ public sealed class Broker(Workspace workspace) : IDisposable
             };
         if (method == "tools/list")
         {
-            var list = new List<object>
+            var list = new List<object>();
+            if (g.Scopes.Contains("catalog"))
+                list.AddRange(CatalogTools());
+            else list.AddRange(new object[]
             {
                 new
                 {
@@ -558,7 +587,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
                         additionalProperties = false,
                     },
                 },
-            };
+            });
             if (g.Scopes.Contains("diagnostics"))
                 list.Add(
                     new
@@ -629,7 +658,19 @@ public sealed class Broker(Workspace workspace) : IDisposable
             : JsonDocument.Parse("{}").RootElement;
         object result;
         string command = "";
-        if (name == "server_context")
+        if (g.Scopes.Contains("catalog"))
+        {
+            if (!Active(g)) throw new InvalidOperationException("Freigabe wurde widerrufen.");
+            result = name switch
+            {
+                "catalog_list" => catalog.List(args.TryGetProperty("offset", out var offset) ? offset.GetInt32() : 0),
+                "catalog_get_server" => catalog.Get(Api.S(args, "serverId")),
+                "catalog_preview_import" => catalog.Preview(g, args),
+                "catalog_apply_import" => await ApplyCatalog(g, args),
+                _ => throw new InvalidOperationException("Werkzeug ist nicht freigegeben."),
+            };
+        }
+        else if (name == "server_context")
         {
             result = workspace.Read(d =>
             {
@@ -732,6 +773,55 @@ public sealed class Broker(Workspace workspace) : IDisposable
                 isError = false,
             },
         };
+    }
+
+    async Task<object> ApplyCatalog(GrantRecord g, JsonElement args)
+    {
+        var plan = catalog.Take(g, Api.S(args, "previewId"));
+        if (pending.Count >= 10) throw new InvalidOperationException("Zu viele offene Bestätigungen.");
+        var requestId = Guid.NewGuid().ToString("N");
+        var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        pending[requestId] = new(requestId, "", g.Label, plan.Display,
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 120, decision, "catalog");
+        try
+        {
+            if (!Active(g)) throw new InvalidOperationException("Freigabe wurde widerrufen.");
+            if (!await decision.Task.WaitAsync(TimeSpan.FromSeconds(120), lifetime.Token))
+                throw new InvalidOperationException("Bestandsimport abgelehnt.");
+            if (plan.Expires <= Environment.TickCount64) throw new InvalidOperationException("Importvorschau abgelaufen.");
+            var result = catalog.Apply(plan, () => Active(g));
+            // Imported endpoint/key changes invalidate existing remote-server grants.
+            var saved = JsonSerializer.SerializeToElement(result, Json.Options);
+            foreach (var change in saved.GetProperty("changes").GetProperty("servers").EnumerateArray())
+                RevokeServer(Api.S(change.GetProperty("after"), "id"));
+            return result;
+        }
+        finally { pending.TryRemove(requestId, out _); }
+    }
+
+    static IEnumerable<object> CatalogTools()
+    {
+        object String() => new { type = "string" };
+        object Obj(Dictionary<string, object> properties, string[] required) =>
+            new { type = "object", properties, required, additionalProperties = false };
+        object Array(object items) => new { type = "array", items, maxItems = 100 };
+        object Tool(string name, string description, object schema) => new { name, description, inputSchema = schema };
+        var note = Obj(new() { ["id"] = String(), ["title"] = String(), ["text"] = String(), ["source"] = String() }, ["id", "title", "text"]);
+        var server = new Dictionary<string, object>();
+        foreach (var field in new[] { "id", "name", "host", "user", "protocol", "project", "environment", "os", "role", "purpose", "owner", "network", "keyId" })
+            server[field] = String();
+        server["port"] = new { type = "integer", minimum = 1, maximum = 65535 };
+        server["services"] = Array(String()); server["notes"] = Array(note);
+        var key = Obj(new() { ["id"] = String(), ["name"] = String(), ["publicKey"] = String() }, ["id", "name", "publicKey"]);
+        var batch = Obj(new() { ["servers"] = Array(Obj(server, ["id", "name", "host"])), ["keys"] = Array(key) }, []);
+        yield return Tool("catalog_list", "Server und öffentliche Schlüsselmetadaten auflisten; seitenweise 100 Einträge, keine Geheimnisse.",
+            Obj(new() { ["offset"] = new { type = "integer", minimum = 0 } }, []));
+        yield return Tool("catalog_get_server", "Servermetadaten und Dokumentation lesen; keine Zugangsdaten oder privaten Schlüssel.",
+            Obj(new() { ["serverId"] = String() }, ["serverId"]));
+        yield return Tool("catalog_preview_import", "Importvorschau ohne Speicherung: Server, öffentliche Schlüssel und Notizen. Stabile IDs verwenden. Fehlende Felder bleiben erhalten, Dienste werden ergänzt. Mehrdeutige Zuordnungen werden abgelehnt. Keine Geheimnisse in Notizen eintragen.",
+            Obj(new() { ["batch"] = batch }, ["batch"]));
+        yield return Tool("catalog_apply_import", "Vorschau einmalig übernehmen; wartet auf ausdrückliche Bestätigung der Änderungen in der App. Geänderter Bestand erfordert eine neue Vorschau.",
+            Obj(new() { ["previewId"] = String() }, ["previewId"]));
     }
 
     public void Dispose()

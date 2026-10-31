@@ -1,7 +1,15 @@
 """Exercise the self-contained Linux package without DOTNET_ROOT or an installed runtime."""
-import json, os, pathlib, subprocess, sys, tempfile
+import argparse, json, os, pathlib, subprocess, sys, tempfile
 root=pathlib.Path(__file__).resolve().parents[2]
-backend=root/'native/output/linux/IT-Organizer-Pro/Organizer.Backend'
+parser=argparse.ArgumentParser()
+parser.add_argument('legacy_fixture',nargs='?')
+parser.add_argument('--platform',default='linux')
+args=parser.parse_args()
+if args.platform.startswith('macos'):
+    backend=root/'native/output'/args.platform/'IT-Organizer Pro.app/Contents/MacOS/Organizer.Backend'
+elif args.platform.startswith('windows'):
+    backend=root/'native/output'/args.platform/'IT-Organizer-Pro/Organizer.Backend.exe'
+else:backend=root/'native/output'/args.platform/'IT-Organizer-Pro/Organizer.Backend'
 env=dict(os.environ);env.pop('DOTNET_ROOT',None);env['DOTNET_MULTILEVEL_LOOKUP']='0'
 with tempfile.TemporaryDirectory(prefix='itop-package-test-') as temp:
     p=subprocess.Popen([str(backend),'--data-dir',temp+'/workspace'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,env=env)
@@ -23,8 +31,8 @@ with tempfile.TemporaryDirectory(prefix='itop-package-test-') as temp:
         backup=temp+'/portable.itbackup';call('backup',dict(path=backup,password='portable-backup-password'))
         assert call('preview-backup',dict(path=backup,password='portable-backup-password'))['privateKeys']==1
         assert 'PRIVATE KEY' not in pathlib.Path(backup).read_text()
-        if len(sys.argv)>1:
-            preview=call('preview-backup',dict(path=str(pathlib.Path(sys.argv[1]).resolve()),password='fixture-backup-passphrase'))
+        if args.legacy_fixture:
+            preview=call('preview-backup',dict(path=str(pathlib.Path(args.legacy_fixture).resolve()),password='fixture-backup-passphrase'))
             assert preview['servers']==[] and preview['keys']==0
         call('lock');call('unlock',dict(password='packaged-test-passphrase'))
         assert len(call('snapshot')['servers'])==1

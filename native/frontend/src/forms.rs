@@ -18,6 +18,9 @@ pub struct Field {
     pub advanced: bool,
 }
 pub struct Form {
+    pub id: u64,
+    pub generator: Option<Generator>,
+    pub generate_request: Option<Value>,
     pub title: String,
     pub method: String,
     pub entity: String,
@@ -30,6 +33,26 @@ pub struct Form {
     pub error: String,
     pub notice: Option<String>,
 }
+pub struct Generator {
+    pub length: usize,
+    pub lower: bool,
+    pub upper: bool,
+    pub digits: bool,
+    pub symbols: bool,
+    pub vnc: bool,
+}
+impl Default for Generator {
+    fn default() -> Self {
+        Self {
+            length: 24,
+            lower: true,
+            upper: true,
+            digits: true,
+            symbols: true,
+            vnc: false,
+        }
+    }
+}
 pub fn s(v: &Value, k: &str) -> String {
     v[k].as_str().unwrap_or("").into()
 }
@@ -38,7 +61,11 @@ pub fn list(v: &Value, k: &str) -> Vec<Value> {
 }
 impl Form {
     pub fn new(title: &str, method: &str) -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         Self {
+            id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            generator: None,
+            generate_request: None,
             title: title.into(),
             method: method.into(),
             entity: String::new(),
@@ -96,7 +123,7 @@ impl Form {
         self
     }
     pub fn ui(&mut self, ui: &mut egui::Ui) -> bool {
-        ui.set_min_width(440.0);
+        ui.set_min_width((ui.ctx().content_rect().width() - 64.0).clamp(200.0, 440.0));
         ui.set_max_width(620.0);
         ui.heading(&self.title);
         ui.add_space(12.0);
@@ -140,7 +167,7 @@ impl Form {
                                 .map(|(_, n)| n.as_str())
                                 .unwrap_or("Bitte wählen");
                             egui::ComboBox::from_id_salt(&field.name)
-                                .width(400.0)
+                                .width(ui.available_width().min(400.0))
                                 .selected_text(label)
                                 .show_ui(ui, |ui| {
                                     for (id, name) in options {
@@ -156,6 +183,24 @@ impl Form {
                         }
                     }
                     ui.add_space(10.0);
+                });
+            }
+            if let Some(generator) = &mut self.generator {
+                egui::CollapsingHeader::new("Passwort erzeugen").default_open(true).show(ui, |ui| {
+                    ui.checkbox(&mut generator.vnc, "Klassisches VNC: 8 ASCII-Zeichen");
+                    ui.add_enabled_ui(!generator.vnc, |ui| {
+                        ui.horizontal(|ui| { ui.label("Länge"); ui.add(egui::DragValue::new(&mut generator.length).range(8..=256)); });
+                        ui.horizontal_wrapped(|ui| {
+                            ui.checkbox(&mut generator.lower, "a–z"); ui.checkbox(&mut generator.upper, "A–Z");
+                            ui.checkbox(&mut generator.digits, "0–9"); ui.checkbox(&mut generator.symbols, "Sonderzeichen");
+                        });
+                    });
+                    if ui.button("Neues Passwort ins Formular einsetzen").clicked() {
+                        self.generate_request = Some(json!({"requestId":self.id,"length":generator.length,
+                            "lower":generator.lower,"upper":generator.upper,"digits":generator.digits,
+                            "symbols":generator.symbols,"vnc":generator.vnc}));
+                    }
+                    ui.small("Wird erst mit Zugang speichern übernommen. Ändert kein Passwort auf dem Server.");
                 });
             }
             if self.fields.iter().any(|f| f.advanced) {

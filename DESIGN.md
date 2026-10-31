@@ -24,3 +24,15 @@ Die zentrale Ansicht für KI-Freigaben ergänzt die serverbezogene Ansicht. Sie 
 Notizen haben Bearbeitung, Suche und ein ausblendbares Archiv. Anhänge erscheinen direkt an der jeweiligen Notiz. Schlüsselaktionen zeigen betroffene Server- und Git-Zuordnungen; lokale Archivierung oder Entfernung wird sprachlich von einem Widerruf auf dem Zielserver unterschieden. Öffentliche Fingerprints aus importierten oder erzeugten Schlüsseln sind schreibgeschützt.
 
 Neue Bedienungselemente verwenden bestehende Flächen, Abstände, Schriften und Symbole. Türkis kennzeichnet Aktionen und Auswahl, Bernstein Fehler oder ausstehende Bestätigungen. Es gibt keine dekorativen Erfolgsmetriken, vorgetäuschten Verbindungszustände oder zusätzlichen Werbetexte.
+
+## Native Desktop-Oberfläche ab Oktober 2026
+
+Die native Ausgabe löst sich von der exakten CI: Red Hat Text für Bedienelemente, Source Code Pro für technische Ausgaben, 16 px Standardschrift, 14 px ergänzende Angaben. Dunkle Flächen verwenden Schieferblau (#18202B/#1E2835), heller Text #DAE4ED; der helle Modus #F7F9FC mit #1B2A36. Blau-Türkis kennzeichnet die Auswahl. Die Produktbezeichnung steht vor der Unternehmensmarke.
+
+Die Serverliste bleibt eine flache, nach Sammlung gruppierte Liste. Serverbereiche liegen als Reiter im Hauptfenster; zusätzliche Bereiche werden über Weitere Bereiche geöffnet. Passwortmanager und Schlüssel sind zentral erreichbar. Lange Namen umbrechen, kleine Fenster erlauben Scrollen, die Werkzeugnavigation vermeidet verschachtelte Serverbäume. SSH und VNC sind Arbeitsbereiche innerhalb der Anwendung, keine externen Startknöpfe.
+
+## Serverarbeitsfläche 1.1.0
+
+Eine veränderbare, einklappbare Serverliste führt zur Arbeitsfläche des ausgewählten Servers. Adresse und Verbindungsaktionen stehen im Kopf; fünf Hauptreiter ordnen Übersicht, Verbindungen, Zugänge, Schlüssel und Dokumentation. Globale Tresoransichten sind eigenständige Arbeitsbereiche. Treffermengen und Filterzustände sind sichtbar; Daten und bestätigte Verbindungen werden sprachlich unterschieden.
+
+Die bestehende native Farb- und Schriftgestaltung bleibt erhalten. Das Terminal verwendet einen ruhigen dunklen Hintergrund, Source Code Pro, native Zellendarstellung und die vom entfernten Programm gelieferten ANSI-Farben. Kleine Fenster klappen die Serverliste zunächst ein; Terminal und VNC nutzen die verbleibende Arbeitsfläche. Generator und Zuordnungen bleiben direkt in den betreffenden Formularen und Detailansichten.

@@ -22,7 +22,10 @@ public static class Json
 
 public sealed class WorkspaceData
 {
-    public int Version { get; set; } = 1;
+    public int Version { get; set; } = 2;
+
+    [JsonIgnore]
+    public bool MigratedFromV1 { get; set; }
     public List<Server> Servers { get; set; } = [];
     public List<KeyRecord> Keys { get; set; } = [];
     public List<Credential> Credentials { get; set; } = [];
@@ -50,6 +53,7 @@ public sealed class Server
     public string Owner { get; set; } = "";
     public string Network { get; set; } = "";
     public List<string> Services { get; set; } = [];
+    public VncProfile? Vnc { get; set; }
     public string KeyId { get; set; } = "";
     public bool Favorite { get; set; }
     public bool Archived { get; set; }
@@ -111,6 +115,17 @@ public sealed class KeyRecord
     public string Created { get; set; } = DateTime.Today.ToString("yyyy-MM-dd");
     public string PublicKey { get; set; } = "";
     public bool Archived { get; set; }
+}
+
+public sealed class VncProfile
+{
+    public string Transport { get; set; } = "ssh";
+    public string Host { get; set; } = "127.0.0.1";
+    public int Port { get; set; } = 5900;
+
+    // Empty gateway means the target server itself. Unresolved imported IDs stay unresolved.
+    public string GatewayId { get; set; } = "";
+    public string CredentialId { get; set; } = "";
 }
 
 public sealed record KeyMaterial(string Pem, string Passphrase);
@@ -222,7 +237,7 @@ public static class Validation
         )
             throw new InvalidDataException("Unvollständiger Arbeitsbereich.");
         if (
-            d.Version != 1
+            d.Version != 2
             || d.Servers.Count > 10000
             || d.Keys.Count > 10000
             || d.Credentials.Count > 10000
@@ -275,6 +290,14 @@ public static class Validation
                 throw new InvalidDataException("Unbekanntes Protokoll.");
             if (s.KeyId.Length > 0 && !keys.Contains(s.KeyId))
                 throw new InvalidDataException("Server-Schlüssel fehlt.");
+            if (s.Vnc is { } vnc)
+            {
+                if (vnc.Transport is not "direct" and not "ssh")
+                    throw new InvalidDataException("Unbekannter VNC-Transport.");
+                Target(new Server { Host = vnc.Host, Port = vnc.Port });
+                Text(vnc.GatewayId, 100, "Gatewaykennung");
+                Text(vnc.CredentialId, 100, "VNC-Zugang");
+            }
             Unique(s.Notes.Select(n => n.Id));
             Unique(s.Repositories.Select(r => r.Id));
             Unique(s.Reminders.Select(r => r.Id));
