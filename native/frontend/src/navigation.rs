@@ -101,7 +101,7 @@ impl App {
     }
     fn sidebar_body(&mut self, ui: &mut egui::Ui) {
         self.brand(ui);
-        ui.add_space(16.0);
+        ui.add_space(12.0);
         ui.horizontal(|ui| {
             ui.strong("Server");
             if ui.button("+ Hinzufügen").clicked() {
@@ -278,9 +278,15 @@ impl App {
                             s(&server, "name"),
                             s(&server, "host")
                         );
-                        let response = ui.add_sized(
-                            [ui.available_width(), 52.0],
-                            egui::Button::selectable(selected, label).wrap(),
+                        let response = design::nav(
+                            ui,
+                            selected,
+                            &label,
+                            if self.preferences.density == preferences::Density::Compact {
+                                44.0
+                            } else {
+                                52.0
+                            },
                         );
                         if response.has_focus() {
                             self.search.row_focus = Some(response.id);
@@ -321,13 +327,7 @@ impl App {
             (Section::AllCredentials, "Passwortmanager"),
             (Section::AllKeys, "SSH-Schlüssel"),
         ] {
-            if ui
-                .add_sized(
-                    [ui.available_width(), 34.0],
-                    egui::Button::selectable(self.section == section, label),
-                )
-                .clicked()
-            {
+            if design::nav(ui, self.section == section, label, 34.0).clicked() {
                 self.section = section;
             }
         }
@@ -420,14 +420,23 @@ impl App {
     }
     pub(super) fn header(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            if ui
-                .button(if self.sidebar_open {
-                    "Serverliste ausblenden"
-                } else {
-                    "Serverliste"
-                })
-                .clicked()
-            {
+            let toggle = ui.add_sized([34.0, 34.0], egui::Button::new(""));
+            let center = toggle.rect.center();
+            for y in [-5.0, 0.0, 5.0] {
+                ui.painter().line_segment(
+                    [center + egui::vec2(-7.0, y), center + egui::vec2(7.0, y)],
+                    egui::Stroke::new(1.5, ui.visuals().text_color()),
+                );
+            }
+            toggle.widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::Role::Button,
+                    ui.is_enabled(),
+                    "Serverliste ein- oder ausblenden",
+                )
+            });
+            let toggle = toggle.on_hover_text("Serverliste ein- oder ausblenden");
+            if toggle.clicked() {
                 self.sidebar_open = !self.sidebar_open;
             }
             let breadcrumb = if self.section.starts_with("Alle ")
@@ -440,7 +449,7 @@ impl App {
                 format!("{} / {}", s(&self.server(), "name"), self.section)
             };
             ui.allocate_ui_with_layout(
-                egui::vec2((ui.available_width() - 260.0).max(20.0), 34.0),
+                egui::vec2((ui.available_width() - 200.0).max(20.0), 34.0),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     ui.add(egui::Label::new(breadcrumb).truncate());
@@ -484,7 +493,13 @@ impl App {
                         ui.close();
                     }
                 });
-                self.theme(ui);
+                if ui
+                    .add(egui::Button::new("Befehle").frame_when_inactive(false))
+                    .on_hover_text("Server, Bereiche und Aktionen suchen (Strg/Cmd + Umschalt + P)")
+                    .clicked()
+                {
+                    self.open_commands(ui.ctx());
+                }
             });
         });
     }

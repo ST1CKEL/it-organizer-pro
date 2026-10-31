@@ -1,0 +1,75 @@
+"""Native Fluent visual/keyboard checks on an isolated desktop and temporary vaults.
+
+Run inside a separate graphical session; never uses the production workspace.
+The frontend must be built with the opt-in ui-test feature.
+"""
+import argparse
+import json
+import os
+import pathlib
+import subprocess
+import tempfile
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--frontend', type=pathlib.Path, required=True)
+parser.add_argument('--backend', type=pathlib.Path, required=True)
+parser.add_argument('--output', type=pathlib.Path, required=True)
+args = parser.parse_args()
+args.output.mkdir(parents=True, exist_ok=True)
+results = {}
+cases = [
+    ('server-light', 'server', 'light', '', True, ''),
+    ('server-dark', 'server', 'dark', '', True, ''),
+    ('server-small-light', 'server', 'light', 'small', True, ''),
+    ('server-small-dark', 'server', 'dark', 'small', True, ''),
+    ('credentials-light', 'credentials', 'light', '', True, ''),
+    ('credentials-dark', 'credentials', 'dark', '', True, ''),
+    ('keys-light', 'keys', 'light', '', True, ''),
+    ('keys-dark', 'keys', 'dark', '', True, ''),
+    ('credential-form-light', 'credential-form', 'light', '', True, ''),
+    ('vnc-form-dark', 'vnc-form', 'dark', '', True, ''),
+    ('settings-small-light', 'settings', 'light', 'small', False, ''),
+    ('settings-small-dark', 'settings', 'dark', 'small', False, ''),
+    ('commands-small-light', 'commands', 'light', 'small', False, ''),
+    ('commands-small-dark', 'commands', 'dark', 'small', False, ''),
+    ('commands-filtered-dark', 'commands', 'dark', '', False, 'berlin'),
+    ('server-compact-light', 'server', 'light', 'small', True, ''),
+    ('locked-light', 'locked', 'light', '', False, ''),
+    ('locked-dark', 'locked', 'dark', '', False, ''),
+]
+
+def run(name, view, theme, size='', sidebar=False, query='', keyboard=False):
+    with tempfile.TemporaryDirectory(prefix='itop-ui-') as directory:
+        env = {k: v for k, v in os.environ.items() if not k.startswith('ITOP_UI_')}
+        env.update(ITOP_DATA_DIR=directory, ITOP_BACKEND=str(args.backend.resolve()),
+                   ITOP_UI_SHOT=str((args.output / (name + '.png')).resolve()),
+                   ITOP_UI_REPORT=str((args.output / (name + '.json')).resolve()),
+                   ITOP_UI_VIEW=view, ITOP_UI_THEME=theme, ITOP_UI_SIZE=size,
+                   ITOP_UI_COMMAND_QUERY=query)
+        if sidebar:
+            env['ITOP_UI_SHOW_SIDEBAR'] = '1'
+        if 'compact' in name:
+            env['ITOP_UI_DENSITY'] = 'compact'
+        if keyboard:
+            env['ITOP_UI_COMMAND_TEST'] = '1'
+        result = subprocess.run([str(args.frontend.resolve())], env=env,
+                                capture_output=True, text=True, timeout=40)
+        (args.output / (name + '.log')).write_text(result.stdout + result.stderr)
+        assert result.returncode == 0, (name, result.stderr)
+        report = json.loads((args.output / (name + '.json')).read_text())
+        if keyboard:
+            assert all(report.values()), report
+        else:
+            assert report['unlocked'] == (view != 'locked'), (name, report)
+            assert (args.output / (name + '.png')).stat().st_size > 1000
+            if sidebar and view == 'server':
+                assert all(report[key] for key in ['sidebarToolsVisible', 'sidebarSearchVisible',
+                                                   'sidebarSelectionVisible']), (name, report)
+        results[name] = report
+        print('PASS native Fluent check', name, flush=True)
+
+for case in cases:
+    run(*case)
+run('command-keyboard', 'server', 'dark', keyboard=True)
+(args.output / 'result.json').write_text(json.dumps(dict(nativeViews=len(cases),
+    keyboardRouting=True, cases=results), indent=2) + '\n')

@@ -1,0 +1,39 @@
+# Ausbau 2026: Fluent 2 und vollständige Arbeitsabläufe
+
+Ziel: die native App gestalterisch und funktional auf den Stand 2026 bringen. Der Nutzer hat schnelle Bedienung, zusätzliche Verbindungs-/Verwaltungsfunktionen und Zusammenarbeit mit gemeinsamen Beständen ausdrücklich in den Umfang aufgenommen. Die vorhandenen Funktionen aus 1.1.0 bleiben Bestandteil der Abnahme. Die frühere Vereinbarung, mit lokal verfügbaren Prüfungen zu arbeiten, gilt weiter; öffentliche Veröffentlichung ist ein eigener Schritt.
+
+## Gestaltungsentscheidung
+
+An Fluent 2 orientierte native Oberfläche: neutrale, gestufte Arbeitsflächen, gezielte blaue Akzente, erkennbare Auswahl, klare Befehlsleiste und nachvollziehbare Zustände. Red Hat Text bleibt die lokal mitgelieferte Oberflächenschrift, Source Code Pro die Terminal-/Codeschrift. Es werden keine Microsoft-Schriften vorausgesetzt. Native Fensterdekoration und betriebssystemspezifische Dialoge bleiben erhalten.
+
+Farben: helle Arbeitsfläche `#FAFAFA`, Navigation `#F5F5F5`, erhöhte Fläche `#FFFFFF`, Text `#242424`, Akzent `#0F6CBD`; dunkel `#1F1F1F`, `#202020`, `#292929`, Text `#F5F5F5`, Akzenttext `#479EF5`. Statusfarben stehen ausschließlich für benannte Zustände. Abstände folgen einem 4-/8-Pixel-Raster, Steuerelemente haben 4 px Rundung, Dialoge 8 px. Hierarchie entsteht durch Fläche, Abstand und Schriftgewicht.
+
+```text
+App-Leiste: Navigation | aktueller Ort | Befehle | Import
+Serververzeichnis      Arbeitsfläche des gewählten Servers
+Suche und Filter       Name, Adresse, Zustand, Hauptaktion
+Gruppierte Server      Übersicht / Verbindungen / Zugänge / Schlüssel / Dokumentation
+Globale Werkzeuge      Zugehörige Inhalte und konkrete nächste Schritte
+Status und laufende Sitzungen
+```
+
+Prüfung gegen das Briefing: keine dekorativen Kennzahlen oder flächendeckenden Kacheln; zentrale Arbeitsfläche für echte Administration. Fluent dient als Gestaltungs- und Interaktionssystem, kein Web- oder Windows-Zwang. Ein primärer Befehl pro Kontext; seltenere Befehle in Überlaufmenüs. Suche ersetzt keine verständliche Navigation.
+
+Grundlagen: [Prinzipien](https://fluent2.microsoft.design/design-principles), [Farben](https://fluent2.microsoft.design/color), [Typografie](https://fluent2.microsoft.design/typography), [Navigation](https://fluent2.microsoft.design/components/web/react/core/nav/usage), [Schaltflächen](https://fluent2.microsoft.design/components/web/react/core/button/usage).
+
+## Vollständiger Arbeitsumfang und Nachweise
+
+Der Stand wird anhand der Implementierung und ausgeführter Prüfungen fortgeschrieben. Ein Teilstand erfüllt das Gesamtziel nicht.
+
+- [ ] Gemeinsame Fluent-Tokens und wiederverwendbare Komponenten; alle Server-, Tresor-, Formular-, Einstellungs-, Sperr- und Fehleransichten konsistent.
+- [ ] Personalisierung: System/Hell/Dunkel, Dichte und reduzierte Bewegung; dauerhafte, geheimnisfreie Einstellungen und Übernahme bisheriger Präferenzen.
+- [ ] Befehlsübersicht mit Suche, Tastaturbedienung, direkter Server-/Bereichsnavigation und sicheren kontextbezogenen Aktionen.
+- [ ] Vollständige Bedienwege für Server-/Sammlungsverwaltung, Suche/Filter, Dokumentation/Anhänge, Termine, Schlüssel und Zugänge einschließlich leerer, beschäftigter und fehlerhafter Zustände.
+- [ ] Erweiterte Verbindungs-/Verwaltungsabläufe: gut sichtbare Voraussetzungen und Sitzungszustände, Profilpflege, SSH/VNC/Gateway, Wiederverbindung und nachvollziehbarer Abbau; echte Shell/vim/htop-Prüfung bleibt erforderlich.
+- [ ] Zusammenarbeit und gemeinsame Bestände: explizite Arbeitsbereichsauswahl, Benutzer/Rollen/Rechte, Einladungen und Entzug, gemeinsamer Änderungsstand, Konflikterkennung und Prüfung gleichzeitiger Änderungen. Ein Dateiexport ersetzt keinen gemeinsamen Bestand. Lokale Einzeltresore müssen ohne Teamdienst weiter funktionieren. Zugangsdaten dürfen nicht in normale Ansichts- oder MCP-Daten gelangen.
+- [ ] Tastatur, Fokus, Kontrast, kleine Fenster, lange Inhalte sowie helle/dunkle Darstellung tatsächlich prüfen; bestehende native Tests und Migration dürfen nicht regressieren.
+- [ ] Nutzbare lokale Pakete, aktualisierte Bedien-/Prüfdokumentation und nachvollziehbare verbleibende Plattformgrenzen. Die vollständige aktuelle Mac-Abnahme bleibt bis zu verfügbaren Testmitteln offen und darf nicht aus alten Ergebnissen abgeleitet werden.
+
+## Ausgangsbasis
+
+Quellstand `76ad499`: native Serverarbeitsfläche, Schlüssel-/Passworttresor, vt100-Terminal, direkte/getunnelte VNC-Verbindungen und verschlüsselte Migration/Sicherungen vorhanden. 14 Frontendprüfungen und zusätzliche aktuelle Linux-/Windows-Ansichten belegt in `VALIDATION.md`. Der gemeinsame Bestand existiert noch nicht; `Workspace` schützt den Einzeltresor absichtlich mit exklusiver Dateisperre.

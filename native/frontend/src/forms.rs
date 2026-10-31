@@ -122,7 +122,7 @@ impl Form {
         self.confirmation = Some(text.into());
         self
     }
-    pub fn ui(&mut self, ui: &mut egui::Ui) -> bool {
+    pub fn ui(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.y = 6.0;
         ui.set_min_width((ui.ctx().content_rect().width() - 64.0).clamp(200.0, 440.0));
         ui.set_max_width(620.0);
@@ -214,25 +214,22 @@ impl Form {
             }
         });
         if !self.error.is_empty() {
-            ui.colored_label(egui::Color32::from_rgb(220, 95, 75), &self.error);
+            ui.colored_label(ui.visuals().error_fg_color, &self.error);
         }
         ui.add_space(12.0);
-        ui.add_enabled(
-            self.confirmation.is_none() || self.confirmed,
-            egui::Button::new(if self.method.starts_with("save-") {
-                "Speichern"
-            } else if self.method.starts_with("preview-") {
-                "Inhalt prüfen"
-            } else if self.method.starts_with("export-") || self.method == "backup" {
-                "Exportieren"
-            } else if self.method == "import-ssh" && self.confirmation.is_none() {
-                "Vorschau anzeigen"
-            } else {
-                "Bestätigen"
-            })
-            .min_size(egui::vec2(130.0, 36.0)),
-        )
-        .clicked()
+    }
+    pub fn submit_label(&self) -> &'static str {
+        if self.method.starts_with("save-") {
+            "Speichern"
+        } else if self.method.starts_with("preview-") {
+            "Inhalt prüfen"
+        } else if self.method.starts_with("export-") || self.method == "backup" {
+            "Exportieren"
+        } else if self.method == "import-ssh" && self.confirmation.is_none() {
+            "Vorschau anzeigen"
+        } else {
+            "Bestätigen"
+        }
     }
     pub fn payload(&mut self) -> Result<Value, String> {
         let mut data = self.data.clone();

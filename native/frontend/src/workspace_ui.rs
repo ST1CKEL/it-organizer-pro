@@ -2,7 +2,7 @@ use super::*;
 
 impl App {
     pub(super) fn main_view(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(12.0);
+        ui.add_space(4.0);
         if self.section == "Einstellungen" {
             self.settings(ui);
             return;
@@ -37,7 +37,7 @@ impl App {
             });
             ui.label("Füge einen Server hinzu. Schlüssel, Zugänge und Dokumentation ordnest du ihm anschließend zu.");
             ui.add_space(12.0);
-            if ui.button("+ Server hinzufügen").clicked() {
+            if design::primary(ui, "Server hinzufügen").clicked() {
                 self.add_server();
             }
             return;
@@ -56,10 +56,10 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             let active = server["archived"] != true;
             if ui
-                .add_enabled(
-                    active && s(&server, "protocol") == "SSH",
-                    egui::Button::new("SSH verbinden"),
-                )
+                .add_enabled_ui(active && s(&server, "protocol") == "SSH", |ui| {
+                    design::primary(ui, "SSH verbinden")
+                })
+                .inner
                 .clicked()
             {
                 self.start_ssh(&server);
@@ -141,14 +141,14 @@ impl App {
                 "Schlüssel",
                 "Dokumentation",
             ] {
-                if ui
-                    .selectable_label(
-                        self.section == section
-                            || section == "Verbindungen"
-                                && matches!(self.section, Section::Ssh | Section::Vnc),
-                        section,
-                    )
-                    .clicked()
+                if design::tab(
+                    ui,
+                    self.section == section
+                        || section == "Verbindungen"
+                            && matches!(self.section, Section::Ssh | Section::Vnc),
+                    section,
+                )
+                .clicked()
                 {
                     self.section = section.into();
                 }
@@ -610,7 +610,57 @@ impl App {
         }
     }
     pub(super) fn overview(&mut self, ui: &mut egui::Ui, server: &Value) {
-        ui.strong("Zugang und Zuordnungen");
+        if ui.available_width() >= 820.0 {
+            ui.columns(2, |columns| {
+                design::surface(&columns[0]).show(&mut columns[0], |ui| {
+                    ui.set_min_width(ui.available_width());
+                    self.overview_access(ui, server);
+                });
+                design::surface(&columns[1]).show(&mut columns[1], |ui| {
+                    ui.set_min_width(ui.available_width());
+                    self.overview_documentation(ui, server);
+                });
+            });
+        } else {
+            design::surface(ui).show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                self.overview_access(ui, server);
+            });
+            ui.add_space(16.0);
+            design::surface(ui).show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                self.overview_documentation(ui, server);
+            });
+        }
+        ui.add_space(20.0);
+        egui::CollapsingHeader::new("Serverdaten").show(ui, |ui| {
+            egui::Grid::new("facts")
+                .num_columns(2)
+                .spacing(egui::vec2(24.0, 12.0))
+                .show(ui, |ui| {
+                    for (key, label) in [
+                        ("host", "Adresse"),
+                        ("user", "Benutzer"),
+                        ("os", "Betriebssystem"),
+                        ("role", "Rolle"),
+                        ("environment", "Umgebung"),
+                        ("project", "Sammlung"),
+                        ("owner", "Verantwortlich"),
+                    ] {
+                        ui.weak(label);
+                        ui.label(if s(server, key).is_empty() {
+                            "Nicht angegeben".into()
+                        } else {
+                            s(server, key)
+                        });
+                        ui.end_row();
+                    }
+                });
+        });
+    }
+    fn overview_access(&mut self, ui: &mut egui::Ui, server: &Value) {
+        ui.label(RichText::new("Zugang und Zuordnungen").size(20.0).strong());
+        ui.add_space(8.0);
         let key = list(&self.snapshot, "keys")
             .into_iter()
             .find(|key| key["id"] == server["keyId"]);
@@ -670,32 +720,8 @@ impl App {
                 ));
             }
         });
-        ui.add_space(16.0);
-        egui::CollapsingHeader::new("Serverdaten").show(ui, |ui| {
-            egui::Grid::new("facts")
-                .num_columns(2)
-                .spacing(egui::vec2(24.0, 12.0))
-                .show(ui, |ui| {
-                    for (key, label) in [
-                        ("host", "Adresse"),
-                        ("user", "Benutzer"),
-                        ("os", "Betriebssystem"),
-                        ("role", "Rolle"),
-                        ("environment", "Umgebung"),
-                        ("project", "Sammlung"),
-                        ("owner", "Verantwortlich"),
-                    ] {
-                        ui.weak(label);
-                        ui.label(if s(server, key).is_empty() {
-                            "Nicht angegeben".into()
-                        } else {
-                            s(server, key)
-                        });
-                        ui.end_row();
-                    }
-                });
-        });
-        ui.add_space(20.0);
+    }
+    fn overview_documentation(&mut self, ui: &mut egui::Ui, server: &Value) {
         let notes = list(server, "notes");
         if let Some(note) = notes.iter().rev().find(|n| n["archived"] != true) {
             ui.horizontal(|ui| {

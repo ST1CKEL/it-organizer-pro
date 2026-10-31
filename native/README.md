@@ -2,6 +2,14 @@
 
 C#/.NET 10 enthält die Daten- und Sicherheitslogik. Rust/egui stellt die native Oberfläche dar. Die Anwendung benötigt keinen Browser, keinen Webserver und kein Benutzerkonto. Es werden keine Beispieldaten angelegt.
 
+## Entwicklungsstand 2026
+
+Die native Oberfläche wird an Fluent 2 ausgerichtet: neutrale helle/dunkle Flächen, blaue Hauptaktionen, erkennbare Navigation und einheitliche Dialoge. Red Hat Text und Source Code Pro werden weiterhin lokal mitgeliefert. Unter **Einstellungen → Darstellung und Bedienung** lassen sich System/Hell/Dunkel, komfortable oder kompakte Abstände und reduzierte Bewegung auswählen. Die Gerätepräferenzen werden in `preferences.json` gespeichert; eine bisherige `appearance`-Datei wird beim Lesen berücksichtigt. Dort stehen keine Tresordaten oder Geheimnisse.
+
+**Befehle** in der App-Leiste oder **Strg/Cmd+Umschalt+P** öffnet die Befehlsübersicht. Sie durchsucht sichtbare Servernamen, Adressen, Sammlungen und Aktionen. Pfeile und Eingabe öffnen einen Treffer, Escape schließt die Übersicht. Laufende Sitzungen lassen sich ohne Neuverbindung aufrufen. Geheime Werte sind nicht Teil dieser Suche. Bei geöffneten Formularen, Geheimnisanzeigen und Bestätigungsdialogen bleibt die Übersicht geschlossen.
+
+Der vollständige Ausbau einschließlich weiterer Verwaltungsabläufe und gemeinsamer Bestände ist noch in Arbeit. Umfang, Gestaltungsentscheidungen und Abnahmestand: [Ausbau 2026](DESIGN-2026.md). Ein lokales Vorschaupaket ersetzt die bisher geprüften Pakete nicht.
+
 ## Start unter Linux
 
 Archiv in einen dauerhaften Ordner entpacken und `IT-Organizer-Pro` starten. Die .NET-Laufzeit liegt im Paket. `install-launcher.sh` erstellt optional einen Eintrag im Anwendungsmenü (benötigt Python 3). Die App selbst benötigt kein Python. Die native Oberfläche benötigt auf allen Plattformen einen Grafiktreiber mit OpenGL 2.0 oder neuer. Linux benötigt X11 oder Wayland. Windows-Builds binden die C-Laufzeit der Rust-Programme statisch ein; eine zusätzliche Visual-C++-Installation ist dafür nicht erforderlich. Fehlt unter Windows ein geeigneter Grafiktreiber, zeigt die App beim Start eine Fehlermeldung. Für Dateidialoge muss ein XDG-Desktop-Portal verfügbar sein; für System-Sperrereignisse `dbus-monitor`.
@@ -121,6 +129,8 @@ Die vollständige plattformweise Bedienabnahme steht in der [Abnahmecheckliste](
 - `python3 native/tests/tui_test.py` – Linux-PTY mit echten Bash-, vim- und htop-Prozessen; alternativ `ITOP_TUI_CONTAINER` mit dem über `native/tests/Containerfile.tui` gebauten Podman-Testimage.
 - Die Python-Netzwerktests verwenden `native/tests/requirements.txt` und unterstützen `ITOP_TEST_BACKEND` für Paketprüfungen.
 - `native/scripts/build-linux.sh` – eigenständiges Linux-x64-Paket; benötigt .NET SDK 10 und Rust 1.98.1 oder neuer.
+- `ITOP_OUTPUT_ROOT=/absoluter/vorschauordner ITOP_ARCHIVE_NAME=fluent-preview.tar.gz native/scripts/build-linux.sh` baut eine getrennte Linux-Vorschau. Die Ausgabe enthält Quellstand und Entwicklungsstatus in `BUILD-INFO.json`; der Produktions-Build enthält keinen UI-Testtreiber.
+- `python3 native/tests/gui_fluent_test.py --frontend /pfad/zum/ui-test-frontend --backend /pfad/zum/backend --output /pfad/zu/nachweisen` prüft 18 native Ansichten und die Befehlsübersicht mit echten egui-Tastaturereignissen. In einem getrennten Grafikdesktop ausführen; sämtliche Bestände werden temporär angelegt.
 - `ui-test` ist ein ausdrücklich aktiviertes Rust-Testfeature für Bildschirmaufnahmen. Veröffentlichte Builds enthalten es nicht. Testdaten werden nie in einen Produktiv-Arbeitsbereich eingefügt.
 
 Lokale Prüfungen ersetzen keine unabhängige Sicherheitsprüfung. Windows- und macOS-Builds sowie deren Signierung/Notarisierung müssen separat geprüft werden. Der bisherige stabile Download wird durch diesen Arbeitsstand nicht ersetzt.

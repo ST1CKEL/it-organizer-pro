@@ -6,7 +6,8 @@ if ! command -v "$DOTNET_BIN" >/dev/null 2>&1; then
   DOTNET_BIN="$HOME/.local/share/it-organizer-dev/dotnet/dotnet"
 fi
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
-OUT="$ROOT/native/output/linux/IT-Organizer-Pro"
+OUTPUT_ROOT="${ITOP_OUTPUT_ROOT:-$ROOT/native/output}"
+OUT="$OUTPUT_ROOT/linux/IT-Organizer-Pro"
 mkdir -p "$OUT"
 STAGING="$(mktemp -d)"
 trap 'rm -rf -- "$STAGING"' EXIT
@@ -51,5 +52,16 @@ PY
 LAUNCHER
 chmod 755 "$OUT/install-launcher.sh"
 python3 "$ROOT/native/scripts/collect-licenses.py" "$OUT/licenses/THIRD-PARTY-NOTICES.txt"
-tar -C "$(dirname "$OUT")" -czf "$ROOT/native/output/IT-Organizer-Pro-1.1.0-linux-x64.tar.gz" IT-Organizer-Pro
-sha256sum "$ROOT/native/output/IT-Organizer-Pro-1.1.0-linux-x64.tar.gz" > "$ROOT/native/output/IT-Organizer-Pro-1.1.0-linux-x64.tar.gz.sha256"
+install -m 644 "$ROOT/native/DESIGN-2026.md" "$OUT/DESIGN-2026.md"
+python3 - "$ROOT" "$OUT" <<'PYINFO'
+import pathlib,sys,json,subprocess
+root=pathlib.Path(sys.argv[1]);out=pathlib.Path(sys.argv[2])
+frontend=(out/'IT-Organizer-Pro').read_bytes()
+assert b'ITOP_UI_CLIPBOARD_TEST' not in frontend and b'ui-test-passphrase-only' not in frontend, 'UI harness must not be packaged'
+commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+modified=subprocess.run(['git','diff','--quiet','--','native/frontend','native/scripts/build-linux.sh'],cwd=root).returncode!=0
+(out/'BUILD-INFO.json').write_text(json.dumps(dict(version='1.1.0',codeCommit=commit,sourceModified=modified,platform='linux-x64',completionScope='development-build',completePlatformAcceptance=False,publiclyPublished=False),indent=2)+'\n')
+PYINFO
+ARCHIVE="$OUTPUT_ROOT/${ITOP_ARCHIVE_NAME:-IT-Organizer-Pro-1.1.0-linux-x64.tar.gz}"
+tar -C "$(dirname "$OUT")" -czf "$ARCHIVE" IT-Organizer-Pro
+(cd "$OUTPUT_ROOT" && sha256sum "$(basename "$ARCHIVE")" > "$(basename "$ARCHIVE").sha256")

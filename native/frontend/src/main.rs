@@ -1,13 +1,18 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod bridge;
+mod commands;
+mod design;
 mod forms;
 mod navigation;
+mod preferences;
 mod search;
 mod terminal;
 mod vault_ui;
 mod workspace_ui;
 use base64::Engine;
 use navigation::{SearchState, Section};
+#[cfg(feature = "ui-test")]
+mod ui_command_test;
 #[cfg(feature = "ui-test")]
 mod ui_live_test;
 #[cfg(feature = "ui-test")]
@@ -75,7 +80,9 @@ struct App {
     epoch: u64,
     unlocked: bool,
     dark: bool,
-    theme_path: PathBuf,
+    preferences: preferences::Preferences,
+    preferences_dir: PathBuf,
+    commands: commands::Commands,
     secret: String,
     secret_until: Instant,
     output: Option<(String, String)>,
@@ -88,10 +95,8 @@ impl App {
         let dir = directories::ProjectDirs::from("de", "StickelbroeckLabs", "ITOrganizerProNative")
             .map(|d| d.config_dir().to_path_buf())
             .unwrap_or_else(std::env::temp_dir);
-        let theme_path = dir.join("appearance");
-        let dark = std::fs::read_to_string(&theme_path)
-            .map(|v| v.trim() == "dark")
-            .unwrap_or(true);
+        let preferences = preferences::Preferences::load(&dir);
+        let dark = preferences.theme.dark(cc.egui_ctx.system_theme());
         let mut fonts = egui::FontDefinitions::default();
         fonts.font_data.insert(
             "Red Hat Text".into(),
@@ -117,6 +122,20 @@ impl App {
             .get_mut(&egui::FontFamily::Monospace)
             .unwrap()
             .insert(0, "Source Code Pro".into());
+        fonts.font_data.insert(
+            "Red Hat Medium".into(),
+            egui::FontData::from_static(include_bytes!(
+                "../../../assets/fonts/RedHatText-Medium.otf"
+            ))
+            .into(),
+        );
+        fonts
+            .families
+            .insert(egui::FontFamily::Name("Red Hat Medium".into()), {
+                let mut family = fonts.families[&egui::FontFamily::Proportional].clone();
+                family.insert(0, "Red Hat Medium".into());
+                family
+            });
         cc.egui_ctx.set_fonts(fonts);
         let mut app = Self {
             ssh_connected: false,
@@ -170,7 +189,9 @@ impl App {
             epoch: 0,
             unlocked: false,
             dark,
-            theme_path,
+            preferences,
+            preferences_dir: dir,
+            commands: commands::Commands::default(),
             secret: String::new(),
             secret_until: Instant::now(),
             output: None,
@@ -187,91 +208,19 @@ impl App {
         app
     }
     fn style(&self, ctx: &egui::Context) {
-        ctx.set_theme(if self.dark {
-            egui::Theme::Dark
-        } else {
-            egui::Theme::Light
-        });
-        ctx.set_visuals(if self.dark {
-            egui::Visuals::dark()
-        } else {
-            egui::Visuals::light()
-        });
-        let mut style = (*ctx.global_style()).clone();
-        style.spacing.item_spacing = egui::vec2(10.0, 10.0);
-        style.spacing.button_padding = egui::vec2(12.0, 8.0);
-        style.spacing.interact_size.y = 34.0;
-        style
-            .text_styles
-            .insert(egui::TextStyle::Body, egui::FontId::proportional(16.0));
-        style
-            .text_styles
-            .insert(egui::TextStyle::Button, egui::FontId::proportional(16.0));
-        style
-            .text_styles
-            .insert(egui::TextStyle::Small, egui::FontId::proportional(14.0));
-        style
-            .text_styles
-            .insert(egui::TextStyle::Heading, egui::FontId::proportional(25.0));
-        style.visuals.selection.bg_fill = if self.dark {
-            Color32::from_rgb(31, 73, 93)
-        } else {
-            Color32::from_rgb(215, 234, 242)
-        };
-        style.visuals.selection.stroke.color = if self.dark {
-            Color32::from_rgb(72, 218, 222)
-        } else {
-            Color32::from_rgb(0, 100, 110)
-        };
-        style.visuals.override_text_color = Some(if self.dark {
-            Color32::from_rgb(218, 228, 237)
-        } else {
-            Color32::from_rgb(27, 42, 54)
-        });
-        style.visuals.weak_text_color = Some(if self.dark {
-            Color32::from_rgb(148, 168, 185)
-        } else {
-            Color32::from_rgb(88, 107, 123)
-        });
-        style.visuals.widgets.noninteractive.fg_stroke.color = if self.dark {
-            Color32::from_rgb(218, 228, 237)
-        } else {
-            Color32::from_rgb(27, 42, 54)
-        };
-        for widget in [
-            &mut style.visuals.widgets.inactive,
-            &mut style.visuals.widgets.hovered,
-            &mut style.visuals.widgets.active,
-            &mut style.visuals.widgets.open,
-        ] {
-            widget.fg_stroke.color = if self.dark {
-                Color32::from_rgb(235, 241, 246)
-            } else {
-                Color32::from_rgb(24, 39, 52)
-            };
-        }
-        style.visuals.text_edit_bg_color = Some(if self.dark {
-            Color32::from_rgb(13, 22, 32)
-        } else {
-            Color32::from_rgb(233, 238, 245)
-        });
-        style.visuals.widgets.inactive.bg_stroke = egui::Stroke::new(
-            1.0,
-            if self.dark {
-                Color32::from_rgb(72, 91, 110)
-            } else {
-                Color32::from_rgb(150, 167, 184)
-            },
+        design::apply(
+            ctx,
+            self.dark,
+            self.preferences.density,
+            self.preferences.reduce_motion,
         );
-        style.visuals.hyperlink_color = style.visuals.selection.stroke.color;
-        if self.dark {
-            style.visuals.panel_fill = Color32::from_rgb(24, 32, 43);
-            style.visuals.window_fill = Color32::from_rgb(30, 40, 53);
-        } else {
-            style.visuals.panel_fill = Color32::from_rgb(247, 249, 252);
-            style.visuals.window_fill = Color32::WHITE;
+    }
+    fn save_preferences(&mut self, ctx: &egui::Context) {
+        self.dark = self.preferences.theme.dark(ctx.system_theme());
+        self.style(ctx);
+        if let Err(error) = self.preferences.save(&self.preferences_dir) {
+            self.error = format!("Anzeigeeinstellungen konnten nicht gespeichert werden: {error}");
         }
-        ctx.set_global_style(style);
     }
     fn call(&mut self, method: &str, args: Value) {
         if let Some(b) = &self.bridge {
@@ -315,6 +264,12 @@ impl App {
         self.epoch += 1;
         self.busy.clear();
         self.snapshot = json!({});
+        self.commands.clear();
+        self.search = SearchState::default();
+        self.collection.clear();
+        self.environment.clear();
+        self.credential_server.clear();
+        self.credential_kind.clear();
         self.selected.clear();
         self.form = None;
         self.secret.zeroize();
@@ -592,24 +547,60 @@ impl App {
         }
     }
     fn theme(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            let mut dark = self.dark;
-            ui.selectable_value(&mut dark, false, "Hell");
-            ui.selectable_value(&mut dark, true, "Dunkel");
-            if dark != self.dark {
-                self.dark = dark;
-                self.style(ui.ctx());
-                if let Some(dir) = self.theme_path.parent() {
-                    let _ = std::fs::create_dir_all(dir);
-                }
-                let _ = std::fs::write(&self.theme_path, if dark { "dark" } else { "light" });
+        let before = self.preferences.clone();
+        ui.horizontal_wrapped(|ui| {
+            for theme in [
+                preferences::Theme::System,
+                preferences::Theme::Light,
+                preferences::Theme::Dark,
+            ] {
+                ui.selectable_value(&mut self.preferences.theme, theme, theme.label());
             }
         });
+        if self.preferences != before {
+            self.save_preferences(ui.ctx());
+        }
+    }
+    fn appearance(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            RichText::new("Darstellung und Bedienung")
+                .size(20.0)
+                .strong(),
+        );
+        ui.label("Diese Einstellungen gelten für dieses Gerät.");
+        ui.strong("Farbschema");
+        self.theme(ui);
+        let before = self.preferences.clone();
+        ui.strong("Abstände");
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(
+                &mut self.preferences.density,
+                preferences::Density::Comfortable,
+                "Komfortabel",
+            );
+            ui.selectable_value(
+                &mut self.preferences.density,
+                preferences::Density::Compact,
+                "Kompakt",
+            );
+        });
+        ui.checkbox(&mut self.preferences.reduce_motion, "Bewegung reduzieren");
+        if self.preferences != before {
+            self.save_preferences(ui.ctx());
+        }
+        ui.add_space(8.0);
+        ui.strong("Tastatur");
+        ui.label("Strg/Cmd + Umschalt + P: Befehle und schnelle Navigation");
+        ui.label("Strg/Cmd + K: Serversuche; im Terminal mit Umschalt");
+        ui.label("In der Befehlsübersicht: Pfeile zum Auswählen, Eingabe zum Öffnen, Escape zum Schließen.");
     }
     fn brand(&self, ui: &mut egui::Ui) {
         ui.add_space(4.0);
-        ui.label(RichText::new("IT-Organizer").strong().size(24.0));
-        ui.label("Server, Zugänge & Dokumentation");
+        ui.label(RichText::new("IT-Organizer").font(egui::FontId::new(
+            22.0,
+            egui::FontFamily::Name("Red Hat Medium".into()),
+        )));
+        ui.weak("Server und Zugänge");
     }
     fn server(&self) -> Value {
         list(&self.snapshot, "servers")
@@ -692,11 +683,11 @@ impl App {
                 ui.small("Mindestens 12 Zeichen. Ohne Passphrase ist eine Wiederherstellung nur aus einer lesbaren Sicherung möglich.");
 
             }let enter=response.lost_focus()&&ui.input(|i|i.key_pressed(egui::Key::Enter));
-            if (ui.add_enabled(!self.busy.contains("unlock")&&self.bridge.is_some()&&self.status.get("workspace").is_some(),egui::Button::new(if exists{
+            if (ui.add_enabled(!self.busy.contains("unlock")&&self.bridge.is_some()&&self.status.get("workspace").is_some(),egui::Button::new(RichText::new(if exists{
                 "Entsperren"
             }else{
                 "Arbeitsbereich anlegen"
-            }).min_size(egui::vec2(420.0,40.0))).clicked()||enter)&&!self.busy.contains("unlock"){
+            }).color(Color32::WHITE)).fill(Color32::from_rgb(15,108,189)).min_size(egui::vec2(420.0,40.0))).clicked()||enter)&&!self.busy.contains("unlock"){
                 if !exists&&self.password!=self.confirm{
                     self.error="Die Passphrasen stimmen nicht überein.".into();
 
@@ -725,7 +716,7 @@ impl App {
 
             }
             if !self.error.is_empty(){
-                ui.colored_label(Color32::from_rgb(220,95,75),&self.error);
+                ui.colored_label(design::Palette::new(self.dark).danger,&self.error);
 
             }
         });
@@ -1081,7 +1072,9 @@ impl App {
     }
     fn settings(&mut self, ui: &mut egui::Ui) {
         ui.heading("Einstellungen");
-        ui.add_space(14.0);
+        ui.add_space(16.0);
+        design::surface(ui).show(ui, |ui| self.appearance(ui));
+        ui.add_space(24.0);
         ui.strong("Bestandsverwaltung per MCP");
         ui.label("Server, öffentliche Schlüsselzuordnungen und Notizen aus einer KI-Sitzung übernehmen. Gilt für den gesamten Bestand, auch ohne eingerichteten SSH-Zugang. Jeder Import wird mit Vorschau einzeln bestätigt.");
         if ui.button("Bestandsverwaltung per MCP freigeben").clicked() {
@@ -1238,7 +1231,10 @@ impl App {
         }
         ui.add_space(25.0);
         ui.strong("IT-Organizer Pro · Stickelbroeck Labs");
-        ui.label("Version 1.0.0 · Native Desktop-Ausgabe");
+        ui.label(format!(
+            "Version {} · Native Desktop-Ausgabe",
+            env!("CARGO_PKG_VERSION")
+        ));
         ui.weak(format!(
             "Datenverzeichnis: {}",
             s(&self.status["workspace"], "directory")
@@ -1259,28 +1255,44 @@ impl App {
             }
             let mut cancel = false;
             let mut submit = false;
-            egui::Modal::new(egui::Id::unique("form")).show(ctx, |ui| {
-                let busy = self.busy.contains(&form.method);
-                ui.add_enabled_ui(!busy, |ui| {
-                    submit = form.ui(ui);
-                });
-                if busy {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label("Vorgang läuft …");
+            egui::Modal::new(egui::Id::unique("form"))
+                .frame(design::dialog(ctx))
+                .show(ctx, |ui| {
+                    let busy = self.busy.contains(&form.method);
+                    ui.add_enabled_ui(!busy, |ui| {
+                        form.ui(ui);
                     });
-                }
-                if ui
-                    .button(if busy {
-                        "Dialog schließen"
-                    } else {
-                        "Abbrechen"
-                    })
-                    .clicked()
-                {
-                    cancel = true;
-                }
-            });
+                    if busy {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label("Vorgang läuft …");
+                        });
+                    }
+                    ui.horizontal(|ui| {
+                        submit = ui
+                            .add_enabled_ui(
+                                !busy && (form.confirmation.is_none() || form.confirmed),
+                                |ui| design::primary(ui, form.submit_label()),
+                            )
+                            .inner
+                            .clicked();
+                        if ui
+                            .button(if busy {
+                                "Dialog schließen"
+                            } else {
+                                "Abbrechen"
+                            })
+                            .clicked()
+                        {
+                            cancel = true;
+                        }
+                    });
+                    if ui.input_mut(|input| {
+                        input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+                    }) {
+                        cancel = true;
+                    }
+                });
             if !cancel {
                 if let Some(request) = form.generate_request.take() {
                     self.call("generate-password", request);
@@ -1308,7 +1320,7 @@ impl App {
         }
         if let Some(preview) = self.pending_preview.clone() {
             let mut close = false;
-            egui::Modal::new(egui::Id::unique("preview")).show(ctx,|ui|{
+            egui::Modal::new(egui::Id::unique("preview")).frame(design::dialog(ctx)).show(ctx,|ui|{
                 ui.set_width(500.0);
                 ui.heading("Inhalt prüfen");
                 let v=&preview["value"];
@@ -1367,28 +1379,30 @@ impl App {
         }
         if let Some(scan) = self.scan.clone() {
             let mut close = false;
-            egui::Modal::new(egui::Id::unique("hostscan")).show(ctx, |ui| {
-                ui.set_max_width(600.0);
-                ui.heading("Hostschlüssel unabhängig prüfen");
-                ui.label(s(&scan, "notice"));
-                ui.label(format!("{}:{}", s(&scan, "host"), scan["port"]));
-                ui.monospace(s(&scan, "fingerprint"));
-                if ui
-                    .button("Fingerprint stimmt mit unabhängigem Zugang überein")
-                    .clicked()
-                {
-                    self.call(
+            egui::Modal::new(egui::Id::unique("hostscan"))
+                .frame(design::dialog(ctx))
+                .show(ctx, |ui| {
+                    ui.set_max_width(600.0);
+                    ui.heading("Hostschlüssel unabhängig prüfen");
+                    ui.label(s(&scan, "notice"));
+                    ui.label(format!("{}:{}", s(&scan, "host"), scan["port"]));
+                    ui.monospace(s(&scan, "fingerprint"));
+                    if ui
+                        .button("Fingerprint stimmt mit unabhängigem Zugang überein")
+                        .clicked()
+                    {
+                        self.call(
                         "host-confirm",
                         json!({
                         "scanId":scan["scanId"],"fingerprint":scan["fingerprint"],"confirmed":true
                         }),
                     );
-                    close = true;
-                }
-                if ui.button("Abbrechen").clicked() {
-                    close = true;
-                }
-            });
+                        close = true;
+                    }
+                    if ui.button("Abbrechen").clicked() {
+                        close = true;
+                    }
+                });
 
             if close {
                 self.scan = None;
@@ -1397,30 +1411,34 @@ impl App {
         }
         if !self.secret.is_empty() {
             let mut close = false;
-            egui::Modal::new(egui::Id::unique("secret")).show(ctx, |ui| {
-                ui.heading("Geheimer Wert");
-                ui.small("Wird nach 15 Sekunden oder beim Schließen ausgeblendet.");
-                ui.add(egui::TextEdit::multiline(&mut self.secret.as_str()).desired_width(460.0));
-                if ui.button("Für 30 Sekunden kopieren").clicked() {
-                    if let Some(clipboard) = self.clipboard.as_mut() {
-                        match clipboard.set_text(self.secret.clone()) {
-                            Ok(()) => {
-                                self.clipboard_owner = Some((
-                                    Sha256::digest(self.secret.as_bytes()).into(),
-                                    Instant::now() + Duration::from_secs(30),
-                                ));
+            egui::Modal::new(egui::Id::unique("secret"))
+                .frame(design::dialog(ctx))
+                .show(ctx, |ui| {
+                    ui.heading("Geheimer Wert");
+                    ui.small("Wird nach 15 Sekunden oder beim Schließen ausgeblendet.");
+                    ui.add(
+                        egui::TextEdit::multiline(&mut self.secret.as_str()).desired_width(460.0),
+                    );
+                    if ui.button("Für 30 Sekunden kopieren").clicked() {
+                        if let Some(clipboard) = self.clipboard.as_mut() {
+                            match clipboard.set_text(self.secret.clone()) {
+                                Ok(()) => {
+                                    self.clipboard_owner = Some((
+                                        Sha256::digest(self.secret.as_bytes()).into(),
+                                        Instant::now() + Duration::from_secs(30),
+                                    ));
+                                }
+                                Err(e) => self.error = format!("Zwischenablage: {e}"),
                             }
-                            Err(e) => self.error = format!("Zwischenablage: {e}"),
+                        } else {
+                            self.error = "Zwischenablage ist nicht verfügbar.".into();
                         }
-                    } else {
-                        self.error = "Zwischenablage ist nicht verfügbar.".into();
                     }
-                }
-                ui.small("Ein Verlauf deiner System-Zwischenablage kann Kopien behalten.");
-                if ui.button("Schließen").clicked() {
-                    close = true;
-                }
-            });
+                    ui.small("Ein Verlauf deiner System-Zwischenablage kann Kopien behalten.");
+                    if ui.button("Schließen").clicked() {
+                        close = true;
+                    }
+                });
             if close {
                 self.secret.zeroize();
             }
@@ -1428,29 +1446,31 @@ impl App {
         }
         if let Some((title, mut text)) = self.output.clone() {
             let mut close = false;
-            egui::Modal::new(egui::Id::unique("output")).show(ctx, |ui| {
-                ui.set_max_width(700.0);
-                ui.heading(title);
-                egui::ScrollArea::vertical()
-                    .max_height(480.0)
-                    .show(ui, |ui| {
-                        ui.add(
-                            egui::TextEdit::multiline(&mut text)
-                                .font(egui::TextStyle::Monospace)
-                                .desired_width(640.0),
-                        );
-                    });
-                if ui.button("Schließen").clicked() {
-                    close = true;
-                }
-            });
+            egui::Modal::new(egui::Id::unique("output"))
+                .frame(design::dialog(ctx))
+                .show(ctx, |ui| {
+                    ui.set_max_width(700.0);
+                    ui.heading(title);
+                    egui::ScrollArea::vertical()
+                        .max_height(480.0)
+                        .show(ui, |ui| {
+                            ui.add(
+                                egui::TextEdit::multiline(&mut text)
+                                    .font(egui::TextStyle::Monospace)
+                                    .desired_width(640.0),
+                            );
+                        });
+                    if ui.button("Schließen").clicked() {
+                        close = true;
+                    }
+                });
             if close {
                 self.output = None;
             }
             return;
         }
         if let Some(p) = list(&self.status["broker"], "pending").first().cloned() {
-            egui::Modal::new(egui::Id::unique("approval")).show(ctx,|ui|{
+            egui::Modal::new(egui::Id::unique("approval")).frame(design::dialog(ctx)).show(ctx,|ui|{
                 ui.set_max_width(700.0);
                 let catalog = s(&p,"kind") == "catalog";
                 ui.heading(if catalog { "KI möchte den Bestand aktualisieren" } else { "KI möchte einen Befehl ausführen" });
@@ -1492,7 +1512,26 @@ impl eframe::App for App {
         #[cfg(feature = "ui-test")]
         ui_test::drive(self, ui.ctx());
         let ctx = ui.ctx().clone();
+        #[cfg(not(feature = "ui-test"))]
+        {
+            let dark = self.preferences.theme.dark(ctx.system_theme());
+            if dark != self.dark {
+                self.dark = dark;
+                self.style(&ctx);
+            }
+        }
+        if self.unlocked && !self.has_dialog() && ctx.input(|i| commands::shortcut(&i.events)) {
+            ctx.input_mut(|i| {
+                i.consume_key(
+                    egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+                    egui::Key::P,
+                );
+            });
+            self.open_commands(&ctx);
+        }
         if self.unlocked
+            && !self.commands.open
+            && !self.has_dialog()
             && ctx.input(|i| {
                 navigation::search_shortcut(
                     &i.events,
@@ -1555,11 +1594,6 @@ impl eframe::App for App {
                         }) {
                             ui.spinner();
                         }
-                        if !self.error.is_empty() {
-                            ui.colored_label(Color32::from_rgb(225, 110, 85), &self.error);
-                        } else if !self.message.is_empty() {
-                            ui.small(&self.message);
-                        }
                     });
                 });
             if self.sidebar_open {
@@ -1567,15 +1601,59 @@ impl eframe::App for App {
                     .resizable(true)
                     .default_size(280.0)
                     .size_range(220.0..=420.0)
+                    .frame(
+                        egui::Frame::new()
+                            .fill(design::Palette::new(self.dark).navigation)
+                            .inner_margin(12),
+                    )
                     .show(ui, |ui| {
                         self.sidebar(ui);
                     });
             }
             egui::Panel::top("toolbar")
                 .resizable(false)
+                .frame(
+                    egui::Frame::new()
+                        .fill(design::Palette::new(self.dark).navigation)
+                        .inner_margin(egui::Margin::symmetric(16, 8)),
+                )
                 .show(ui, |ui| self.header(ui));
+            if !self.error.is_empty() || !self.message.is_empty() {
+                egui::Panel::top("notice")
+                    .resizable(false)
+                    .frame(
+                        egui::Frame::new()
+                            .fill(design::Palette::new(self.dark).surface)
+                            .inner_margin(egui::Margin::symmetric(20, 10)),
+                    )
+                    .show(ui, |ui| {
+                        let error = !self.error.is_empty();
+                        ui.horizontal_wrapped(|ui| {
+                            if error {
+                                ui.colored_label(design::Palette::new(self.dark).danger, "Fehler");
+                            }
+                            ui.add(
+                                egui::Label::new(if error { &self.error } else { &self.message })
+                                    .wrap(),
+                            );
+                            if ui.small_button("Schließen").clicked() {
+                                if error {
+                                    self.error.clear();
+                                } else {
+                                    self.message.clear();
+                                }
+                            }
+                        });
+                    });
+            }
             egui::CentralPanel::default()
-                .frame(egui::Frame::central_panel(ui.style()).inner_margin(24.0))
+                .frame(egui::Frame::central_panel(ui.style()).inner_margin(
+                    if ctx.content_rect().width() < 1000.0 {
+                        16.0
+                    } else {
+                        28.0
+                    },
+                ))
                 .show(ui, |ui| {
                     egui::ScrollArea::vertical().show(ui, |ui| self.main_view(ui));
                 });
@@ -1609,6 +1687,7 @@ impl eframe::App for App {
             self.remote_poll = Instant::now();
         }
         self.dialogs(&ctx);
+        self.command_palette(&ctx);
         #[cfg(feature = "ui-test")]
         ui_test::capture(self, &ctx);
     }

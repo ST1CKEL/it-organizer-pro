@@ -18,6 +18,17 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
     if !app.test_started && app.status.get("workspace").is_some() {
         app.test_started = true;
         app.dark = std::env::var("ITOP_UI_THEME").unwrap_or_default() != "light";
+        app.preferences.theme = if app.dark {
+            preferences::Theme::Dark
+        } else {
+            preferences::Theme::Light
+        };
+        app.preferences.density =
+            if std::env::var("ITOP_UI_DENSITY").unwrap_or_default() == "compact" {
+                preferences::Density::Compact
+            } else {
+                preferences::Density::Comfortable
+            };
         app.style(ctx);
         if std::env::var("ITOP_UI_VIEW").unwrap_or_default() != "locked" {
             app.call("unlock", json!({"password":"ui-test-passphrase-only", "create":app.status["workspace"]["exists"] != true}));
@@ -29,7 +40,8 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
     }
     if app.unlocked {
         match std::env::var("ITOP_UI_VIEW").unwrap_or_default().as_str() {
-            "server" | "ssh" | "vnc" | "credentials" | "keys" | "credential-form" | "vnc-form" => {
+            "server" | "ssh" | "vnc" | "credentials" | "keys" | "credential-form" | "vnc-form"
+            | "settings" | "commands" => {
                 if list(&app.snapshot, "servers").is_empty() {
                     app.snapshot["servers"] = json!([
                         {"id":"visual-1", "name":"Produktionsserver Berlin", "host":"192.0.2.10", "port":22, "user":"deploy", "protocol":"SSH", "project":"Produktion", "purpose":"Webanwendungen und zentrale Dienste", "notes":[], "repositories":[], "reminders":[]},
@@ -54,12 +66,15 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                         app.terminal.feed(b"\x1b[32mTerminal-Darstellungspruefung\x1b[0m\r\nCursor, Farben und Unicode werden nativ dargestellt.\r\n");
                     }
                 }
-                app.selected = "visual-1".into();
+                if app.selected.is_empty() {
+                    app.selected = "visual-1".into();
+                }
                 app.section = match std::env::var("ITOP_UI_VIEW").unwrap_or_default().as_str() {
                     "ssh" => "SSH-Konsole",
                     "vnc" => "VNC Viewer",
                     "credentials" => "Alle Zugänge",
                     "keys" => "Alle Schlüssel",
+                    "settings" => "Einstellungen",
                     _ => "Übersicht",
                 }
                 .into();
@@ -77,7 +92,6 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                 }
             }
             "form" if app.form.is_none() => app.add_server(),
-            "settings" => app.section = "Einstellungen".into(),
             "catalog-grant" if app.form.is_none() => app.grant_catalog(),
             "catalog-approval" => {
                 app.status["broker"]["pending"] = json!([{
@@ -105,6 +119,14 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
         // These are static rendering fixtures, never backend sessions.
         app.remote_poll = Instant::now();
     }
+    if app.unlocked
+        && std::env::var("ITOP_UI_VIEW").unwrap_or_default() == "commands"
+        && !app.commands.open
+    {
+        app.open_commands(ctx);
+        app.commands.query = std::env::var("ITOP_UI_COMMAND_QUERY").unwrap_or_default();
+    }
+    super::ui_command_test::drive(app, ctx);
     clipboard_test(app);
 }
 static CLIPBOARD_TEST: std::sync::Mutex<(u8, Option<Instant>)> = std::sync::Mutex::new((0, None));
@@ -167,7 +189,9 @@ fn clipboard_test(app: &mut App) {
     }
 }
 pub fn capture(app: &mut App, ctx: &egui::Context) {
-    if std::env::var_os("ITOP_UI_LIVE_CONFIG").is_some() {
+    if std::env::var_os("ITOP_UI_LIVE_CONFIG").is_some()
+        || std::env::var_os("ITOP_UI_COMMAND_TEST").is_some()
+    {
         return;
     }
     let clipboard_mode = std::env::var_os("ITOP_UI_CLIPBOARD_TEST").is_some();
