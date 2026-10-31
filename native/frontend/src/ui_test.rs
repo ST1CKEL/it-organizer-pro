@@ -4,10 +4,15 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
     if std::env::var_os("ITOP_UI_SHOT").is_none() {
         return;
     }
+    let data = PathBuf::from(std::env::var("ITOP_DATA_DIR").unwrap());
     assert!(
-        std::env::var("ITOP_DATA_DIR")
+        data.file_name()
             .unwrap()
-            .starts_with("/tmp/itop-ui-")
+            .to_string_lossy()
+            .starts_with("itop-ui-")
+            && data.parent().unwrap().canonicalize().unwrap()
+                == std::env::temp_dir().canonicalize().unwrap(),
+        "UI tests require an isolated temporary directory"
     );
     app.test_frames += 1;
     if !app.test_started && app.status.get("workspace").is_some() {
@@ -84,8 +89,68 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
             _ => {}
         }
     }
+    clipboard_test(app);
+}
+static CLIPBOARD_TEST: std::sync::Mutex<(u8, Option<Instant>)> = std::sync::Mutex::new((0, None));
+fn clipboard_test(app: &mut App) {
+    if std::env::var_os("ITOP_UI_CLIPBOARD_TEST").is_none() {
+        return;
+    }
+    let mut state = CLIPBOARD_TEST.lock().unwrap();
+    const SECRET: &str = "itop-vm-artificial-secret";
+    if state.0 == 0 && app.unlocked {
+        app.secret = SECRET.into();
+        app.secret_until = Instant::now() + Duration::from_secs(15);
+        app.copy_text(SECRET.into(), true);
+        assert_eq!(app.clipboard.as_mut().unwrap().get_text().unwrap(), SECRET);
+        state.0 = 1;
+        state.1 = Some(Instant::now());
+    }
+    if state.0 == 1 && state.1.unwrap().elapsed() >= Duration::from_secs(17) {
+        assert!(app.secret.is_empty(), "15-second secret display timeout");
+        assert_eq!(
+            app.clipboard.as_mut().unwrap().get_text().unwrap(),
+            SECRET,
+            "clipboard remains before 30 seconds"
+        );
+        state.0 = 2;
+    }
+    if state.0 == 2 && state.1.unwrap().elapsed() >= Duration::from_secs(32) {
+        assert_ne!(
+            app.clipboard.as_mut().unwrap().get_text().ok().as_deref(),
+            Some(SECRET),
+            "30-second clipboard cleanup"
+        );
+        app.copy_text(SECRET.into(), true);
+        app.clipboard
+            .as_mut()
+            .unwrap()
+            .set_text("separately-copied-test-text".to_owned())
+            .unwrap();
+        app.clear_clipboard();
+        assert_eq!(
+            app.clipboard.as_mut().unwrap().get_text().unwrap(),
+            "separately-copied-test-text",
+            "unrelated clipboard content survives"
+        );
+        app.copy_text(SECRET.into(), true);
+        app.clear();
+        assert_ne!(
+            app.clipboard.as_mut().unwrap().get_text().ok().as_deref(),
+            Some(SECRET),
+            "locking frontend clears owned clipboard"
+        );
+        app.call("lock", json!({}));
+        std::fs::write(std::env::var("ITOP_UI_REPORT").unwrap(),r#"{"secretTimeout15s":true,"clipboardTimeout30s":true,"unrelatedClipboardPreserved":true,"lockClearsClipboard":true}"#).unwrap();
+        println!("PASS native VM clipboard, real 15/30-second timers, ownership and lock cleanup");
+        state.0 = 3;
+    }
 }
 pub fn capture(app: &mut App, ctx: &egui::Context) {
+    if std::env::var_os("ITOP_UI_CLIPBOARD_TEST").is_some() && CLIPBOARD_TEST.lock().unwrap().0 < 3
+    {
+        return;
+    }
     if let Ok(path) = std::env::var("ITOP_UI_SHOT") {
         if app.test_frames > 20
             && app.last_activity.elapsed() > Duration::from_secs(3)
