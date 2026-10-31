@@ -37,6 +37,10 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
             app.call("unlock", json!({"password":"ui-test-passphrase-only", "create":app.status["workspace"]["exists"] != true}));
         }
     }
+    if std::env::var_os("ITOP_UI_TEAM_CONFIG").is_some() {
+        super::ui_team_live::drive(app, ctx);
+        return;
+    }
     if std::env::var_os("ITOP_UI_LIVE_CONFIG").is_some() {
         super::ui_live_test::drive(app, ctx);
         return;
@@ -130,6 +134,7 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
         app.commands.query = std::env::var("ITOP_UI_COMMAND_QUERY").unwrap_or_default();
     }
     super::ui_command_test::drive(app, ctx);
+    super::ui_team_test::fixture(app, ctx);
     super::ui_lock_test::drive(app, ctx);
     clipboard_test(app);
 }
@@ -194,6 +199,7 @@ fn clipboard_test(app: &mut App) {
 }
 pub fn capture(app: &mut App, ctx: &egui::Context) {
     if std::env::var_os("ITOP_UI_LIVE_CONFIG").is_some()
+        || std::env::var_os("ITOP_UI_TEAM_CONFIG").is_some()
         || std::env::var_os("ITOP_UI_COMMAND_TEST").is_some()
         || std::env::var("ITOP_UI_VIEW").unwrap_or_default() == "lock-keyboard"
     {
@@ -219,7 +225,7 @@ pub fn capture(app: &mut App, ctx: &egui::Context) {
             app.test_captured = true;
             if !clipboard_mode {
                 if let Ok(path) = std::env::var("ITOP_UI_REPORT") {
-                    std::fs::write(path,json!({"lockFormVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-lock-form-visible"))),"unlocked":app.unlocked,"section":app.section.as_str(),"servers":list(&app.snapshot,"servers").len(),"sidebarToolsVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-tools-visible"))),"sidebarSearchVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-search-visible"))),"sidebarSelectionVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-selection-visible")))}).to_string()).unwrap();
+                    std::fs::write(path,json!({"lockFormVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-lock-form-visible"))),"unlocked":app.unlocked,"workspacePickerVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-workspace-picker-visible"))),"section":app.section.as_str(),"servers":list(&app.snapshot,"servers").len(),"sidebarToolsVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-tools-visible"))),"sidebarSearchVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-search-visible"))),"sidebarSelectionVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-selection-visible")))}).to_string()).unwrap();
                 }
             }
             let ctx = ctx.clone();

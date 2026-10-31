@@ -59,7 +59,7 @@ python3 - "$ROOT" "$OUT" <<'PYINFO'
 import pathlib,sys,json,subprocess
 root=pathlib.Path(sys.argv[1]);out=pathlib.Path(sys.argv[2])
 frontend=(out/'IT-Organizer-Pro').read_bytes()
-assert b'ITOP_UI_CLIPBOARD_TEST' not in frontend and b'ui-test-passphrase-only' not in frontend, 'UI harness must not be packaged'
+assert not any(marker in frontend for marker in [b'ITOP_UI_CLIPBOARD_TEST',b'ui-test-passphrase-only',b'ITOP_UI_TEAM_CONFIG']), 'UI harness must not be packaged'
 commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
 modified=bool(subprocess.check_output(['git','status','--porcelain','--untracked-files=normal','--','native'],cwd=root,text=True).strip())
 (out/'BUILD-INFO.json').write_text(json.dumps(dict(version='1.1.0',codeCommit=commit,sourceModified=modified,platform='linux-x64',completionScope='development-build',completePlatformAcceptance=False,publiclyPublished=False),indent=2)+'\n')

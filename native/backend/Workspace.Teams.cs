@@ -117,6 +117,7 @@ public sealed partial class Workspace
         {
             id = active?.Profile.ToString("N") ?? "local", shared = active is not null,
             name = active?.State.Name ?? "Lokaler Bestand", revision = active?.State.Revision ?? 0,
+            memberId = profile?.MemberId,
             connection = profile?.Revoked == true ? "revoked" : active?.Connection ?? "local",
             role = role?.ToString().ToLowerInvariant() ?? "admin", pending = profile?.Pending?.Kind ?? "",
             conflict = profile?.Pending?.Conflict == true,
@@ -338,7 +339,7 @@ public sealed partial class Workspace
         finally { mutations.Release(); }
     }
     public sealed record InvitationCode(string Address, Guid TeamId, Guid InvitationId, string Token);
-    public async Task<object> JoinTeam(Guid profileId, string invitationCode)
+    static InvitationCode ReadInvitationCode(string invitationCode)
     {
         InvitationCode code;
         try { code = Json.Read<InvitationCode>(invitationCode); }
@@ -346,6 +347,17 @@ public sealed partial class Workspace
         _ = TeamClient.ValidateAddress(code.Address);
         if (code.TeamId == Guid.Empty || code.InvitationId == Guid.Empty || code.Token is not { Length: 64 } || !code.Token.All(Uri.IsHexDigit))
             throw new InvalidDataException("Einladung ist unvollständig.");
+        return code;
+    }
+    public static object PreviewInvitation(string invitationCode, long requestId)
+    {
+        var code=ReadInvitationCode(invitationCode);
+        return new { requestId, address=TeamClient.ValidateAddress(code.Address).AbsoluteUri,
+            fingerprint=Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(invitationCode))) };
+    }
+    public async Task<object> JoinTeam(Guid profileId, string invitationCode)
+    {
+        var code=ReadInvitationCode(invitationCode);
         var work = BeginWork(); await mutations.WaitAsync(work.Cancel);
         try
         {

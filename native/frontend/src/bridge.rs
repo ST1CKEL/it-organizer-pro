@@ -106,9 +106,9 @@ impl Bridge {
                     break;
                 }
                 if let Ok(v) = serde_json::from_str::<Value>(&line) {
-                    if v["notification"] == "locked" {
+                    if v["notification"] == "locked" || v["notification"] == "workspace-changed" {
                         let _ = replies.send(Reply {
-                            method: "locked".into(),
+                            method: v["notification"].as_str().unwrap().into(),
                             session: String::new(),
                             epoch: 0,
                             value: Ok(Value::Null),

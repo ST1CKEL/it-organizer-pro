@@ -149,6 +149,8 @@ public sealed class Api(Workspace workspace)
                 return await Workspace.CreateTeam(Guid.Parse(S(a, "profileId")), S(a, "address"), S(a, "name"), S(a, "memberName"), S(a, "bootstrap"), B(a, "shareLocal"));
             case "team-join":
                 return await Workspace.JoinTeam(Guid.Parse(S(a, "profileId")), S(a, "invitation"));
+            case "team-preview-invitation":
+                return Workspace.PreviewInvitation(S(a,"invitation"),a.GetProperty("requestId").GetInt64());
             case "team-select":
                 return await Workspace.SelectTeam(S(a, "id") == "local" ? null : Guid.Parse(S(a, "id")), B(a, "offline"));
             case "team-refresh":

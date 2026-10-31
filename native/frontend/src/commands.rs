@@ -64,19 +64,23 @@ fn entries(snapshot: &Value, selected: &str, ssh: bool, vnc: bool) -> Vec<Entry>
         (Section::AllAi, "KI-Freigaben"),
         (Section::Templates, "Vorlagen"),
         (Section::Settings, "Einstellungen"),
+        (Section::Workspaces, "Arbeitsbereiche"),
     ] {
         push(label, "Arbeitsbereich öffnen", Action::Navigate(section));
     }
-    push(
-        "Server hinzufügen",
-        "Neuen Server anlegen",
-        Action::NewServer,
-    );
-    push(
-        "Zugang hinzufügen",
-        "Neuen Zugang im Passwortmanager anlegen",
-        Action::NewCredential,
-    );
+    let editable = snapshot["context"]["readOnly"] != true;
+    if editable {
+        push(
+            "Server hinzufügen",
+            "Neuen Server anlegen",
+            Action::NewServer,
+        );
+        push(
+            "Zugang hinzufügen",
+            "Neuen Zugang im Passwortmanager anlegen",
+            Action::NewCredential,
+        );
+    }
     let server = list(snapshot, "servers")
         .into_iter()
         .find(|s| s["id"] == selected);
@@ -87,6 +91,9 @@ fn entries(snapshot: &Value, selected: &str, ssh: bool, vnc: bool) -> Vec<Entry>
             ("Adresse kopieren", Action::CopyAddress),
             ("Notiz hinzufügen", Action::NewNote),
         ] {
+            if !editable && matches!(action, Action::EditServer | Action::NewNote) {
+                continue;
+            }
             push(label, &name, action);
         }
         if server["archived"] != true {
@@ -314,6 +321,21 @@ mod tests {
                 .iter()
                 .any(|e| e.action == Action::ConnectSsh || e.action == Action::OpenVnc)
         );
+    }
+    #[test]
+    fn readonly_workspace_keeps_navigation_and_copy_without_edit_commands() {
+        let snapshot = json!({"context":{"readOnly":true},"servers":[{"id":"server","name":"Production","host":"192.0.2.8","protocol":"SSH"}]});
+        let actions = entries(&snapshot, "server", false, false)
+            .into_iter()
+            .map(|e| e.action)
+            .collect::<Vec<_>>();
+        assert!(actions.contains(&Action::CopyAddress));
+        assert!(actions.contains(&Action::Server("server".into())));
+        assert!(actions.contains(&Action::Navigate(Section::Workspaces)));
+        assert!(!actions.iter().any(|a| matches!(
+            a,
+            Action::NewServer | Action::NewCredential | Action::EditServer | Action::NewNote
+        )));
     }
     #[test]
     fn shortcut_requires_explicit_command_shift_and_does_not_repeat() {

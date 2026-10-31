@@ -81,6 +81,11 @@ static class NativeTeamTests
             Check(!publicSnapshot.Contains("shared-password-marker") && !publicSnapshot.Contains(privateIdentity) && !publicSnapshot.Contains(memberToken), "normal native snapshot omits all stored secrets");
             var b = await bob.Call("team-prepare", new { }); var bId = b.GetProperty("id").GetString()!;
             var invitation = await Invite(alice, "Bob", b.GetProperty("recipient").GetString()!, "reader");
+            var beforePreview=SHA256.HashData(File.ReadAllBytes(bob.Workspace.FilePath));
+            var previewInvitation=await bob.Call("team-preview-invitation",new{invitation,requestId=99});
+            var privateInvitation=DataJson.Read<Workspace.InvitationCode>(invitation);
+            Check(previewInvitation.GetProperty("address").GetString()==address+"/" && !previewInvitation.GetRawText().Contains(privateInvitation.Token)
+                && SHA256.HashData(File.ReadAllBytes(bob.Workspace.FilePath)).SequenceEqual(beforePreview),"invitation preview exposes service address without token or persistence");
             await bob.Call("team-join", new { profileId = bId, invitation });
             await bob.Call("team-select", new { id = bId });
             Check(bob.Workspace.Clone().Credentials.Single().Secret == "shared-password-marker"

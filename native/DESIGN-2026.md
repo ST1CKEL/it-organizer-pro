@@ -44,6 +44,21 @@ Quellstand `76ad499`: native Serverarbeitsfläche, Schlüssel-/Passworttresor, v
 
 Produktcode `afb3f8c`: gemeinsame Gestaltung und Komponenten, persönliche Darstellung und Befehlsübersicht implementiert; 19 Frontendprüfungen, 18 Linux-Ansichten, Befehls- und Passphrasen-Ereignisabläufe sowie echte SSH-/VNC-/Restore-Szenarien erfolgreich. Die getrennte Linux-Vorschau ist unter `native/output/fluent-preview/` erzeugt. Die oben genannten vollständigen Abnahmepunkte bleiben bis zur jeweiligen Funktions- und Plattformprüfung offen. Details: `VALIDATION.md`.
 
-Nächste Arbeit: weitere Verwaltungs-/Verbindungsbedienung und native Team-Oberfläche. Koordinationsdienst, HTTP-Client, age-Helfer und [native Backend-Anbindung](team/README.md) sind mit echten HTTP-/TLS- und Mehrclientprüfungen vorhanden. Verschlüsselte lokale Profile/Caches, dauerhafte Entwürfe, Formularbasis, feldweiser Konfliktvergleich und Sicherungsintegration sind im Backend implementiert. Die sichtbaren Bedienwege und ihre vollständige Frontend-/Plattformabnahme sind noch offen. Der [Team-Entwurf](TEAM-ARCHITECTURE-2026.md) hält diese Schritte fest.
+Nächste Arbeit: weitere Verwaltungs-/Verbindungsbedienung, abschließende Abnahme und Pakete. Koordinationsdienst, HTTP-Client, age-Helfer, [native Backend-Anbindung und Team-Oberfläche](team/README.md) sind mit echten HTTP-/TLS- und Mehrclientprüfungen vorhanden. Verschlüsselte lokale Profile/Caches, dauerhafte Entwürfe, Formularbasis, feldweiser Konfliktvergleich und Sicherungsintegration sind implementiert. Zwei tatsächliche Linux-Frontends prüfen die sichtbaren Bedienwege einschließlich paralleler Formularbearbeitung, Clipboard-Fristen, echter SSH-/VNC-Verbindungen, Kontextwechsel und Entzug. Vollständige abschließende Bedien-/Plattformabnahme und neue veröffentlichungsfähige Pakete bleiben offen. Die [Team-Architektur](TEAM-ARCHITECTURE-2026.md) hält den Stand fest.
 
-Die öffentliche Downloadbereitstellung ist im [Distributionsverfahren](distribution/README.md) und im Prüfbericht dokumentiert. Die Teamfunktion ist noch nicht in der App verfügbar; die Bereitstellung wird nicht als Fertigstellung des Gesamtziels gewertet. Die native Updateprüfung und der Arbeitsbereichsstatus beziehen ihre Versionskennung inzwischen gemeinsam aus der Backend-Assembly; der stabile native Update-Feed bleibt unverändert.
+Die öffentliche Downloadbereitstellung ist im [Distributionsverfahren](distribution/README.md) und im Prüfbericht dokumentiert. Die Teamfunktion ist in der aktuellen Entwicklungsquelle verfügbar und noch nicht im öffentlich angebotenen Paket enthalten; die Bereitstellung wird nicht als Fertigstellung des Gesamtziels gewertet. Die native Updateprüfung und der Arbeitsbereichsstatus beziehen ihre Versionskennung inzwischen gemeinsam aus der Backend-Assembly; der stabile native Update-Feed bleibt unverändert.
+
+## Bediengestaltung gemeinsamer Bestände
+
+Die vorhandenen Fluent-Flächen bleiben: `#FAFAFA`, `#F5F5F5`, `#FFFFFF`, Text `#242424`, Akzent `#0F6CBD` und die bereits geprüften dunklen Entsprechungen. Red Hat Text führt durch Oberfläche und Rollen; Source Code Pro kennzeichnet Empfangsschlüssel und technische Vergleichswerte. Keine zusätzliche Akzentfarbe, dekorativen Kennzahlen oder gleichförmigen Karten.
+
+```text
+App-Leiste                 Aktueller Bereich und Befehle
+Arbeitsbereichsauswahl     Verbindungszustand, Rolle, Verwalten
+Serverliste                Arbeitsbereiche
+                           Lokaler Bestand und vorbereitete/gemeinsame Zugänge
+                           Gewählter Bereich: Mitglieder und Einladungen
+                           Unbestätigt: Prüfen oder Änderungen vergleichen
+```
+
+Listen und Aktionen sind links ausgerichtet. Der Vergleich stellt vorherigen, eigenen und gemeinsamen Wert nebeneinander dar, bei kleinen Fenstern untereinander. Widersprüche verlangen eine ausdrückliche Auswahl; Geheimnisse bleiben verborgen. Einladungen erklären den Lesezugriff auf sämtliche Geheimnisse und privaten Schlüssel vor dem Erstellen. Der Wechsel des Arbeitsbereichs schließt Sitzungen und bereinigt Clipboard/Geheimnisanzeigen; Bearbeitungsformulare erhalten ihre ursprüngliche Basis vor der ersten Eingabe. Diese Entscheidungen sind auf Serververwaltung und gemeinsames Arbeiten bezogen und erweitern die vorhandene native Gestaltung.

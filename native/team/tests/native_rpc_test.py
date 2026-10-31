@@ -17,6 +17,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[3]
 parser = argparse.ArgumentParser()
 parser.add_argument('backend', type=Path)
+parser.add_argument('--service', type=Path, help='Use a self-contained packaged coordinator instead of the SDK build')
 parser.add_argument('--dotnet', default=os.environ.get('ITOP_DOTNET', str(Path.home()/'.local/share/it-organizer-dev/dotnet/dotnet')))
 args = parser.parse_args()
 backend = args.backend.resolve()
@@ -97,9 +98,14 @@ with tempfile.TemporaryDirectory(prefix='itop-packaged-team-rpc-') as folder:
     with socket.socket() as reserve:
         reserve.bind(('127.0.0.1', 0))
         port = reserve.getsockname()[1]
-    service = subprocess.Popen([args.dotnet, str(service_dll), '--urls', f'http://127.0.0.1:{port}',
+    service_command = [str(args.service.resolve())] if args.service else [args.dotnet, str(service_dll)]
+    service_env = dict(os.environ)
+    if args.service:
+        service_env.pop('DOTNET_ROOT', None)
+        service_env['DOTNET_MULTILEVEL_LOOKUP'] = '0'
+    service = subprocess.Popen([*service_command, '--urls', f'http://127.0.0.1:{port}',
                                 '--data-dir', str(root/'service'), '--Logging:LogLevel:Default', 'None'],
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=service_env)
     clients = []
     pause = threading.Event()
     entered = threading.Event()

@@ -19,6 +19,7 @@ pub(super) enum Section {
     AllAi,
     Templates,
     Settings,
+    Workspaces,
 }
 impl Section {
     pub fn as_str(self) -> &'static str {
@@ -40,6 +41,7 @@ impl Section {
             Self::AllAi => "Alle KI-Freigaben",
             Self::Templates => "Vorlagen",
             Self::Settings => "Einstellungen",
+            Self::Workspaces => "Arbeitsbereiche",
         }
     }
     pub fn starts_with(self, value: &str) -> bool {
@@ -66,6 +68,7 @@ impl From<&str> for Section {
             "Alle KI-Freigaben" => Self::AllAi,
             "Vorlagen" => Self::Templates,
             "Einstellungen" => Self::Settings,
+            "Arbeitsbereiche" => Self::Workspaces,
             _ => Self::Overview,
         }
     }
@@ -104,7 +107,10 @@ impl App {
         ui.add_space(12.0);
         ui.horizontal(|ui| {
             ui.strong("Server");
-            if ui.button("+ Hinzufügen").clicked() {
+            if ui
+                .add_enabled(self.can_edit(), egui::Button::new("+ Hinzufügen"))
+                .clicked()
+            {
                 self.add_server();
             }
         });
@@ -267,7 +273,7 @@ impl App {
                     ui.push_id(("server-row", &id), |ui| {
                         let selected = self.selected == id
                             && !self.section.starts_with("Alle ")
-                            && self.section != "Einstellungen";
+                            && !matches!(self.section, Section::Settings | Section::Workspaces);
                         let label = format!(
                             "{}{}\n{}",
                             if server["favorite"] == true {
@@ -326,6 +332,7 @@ impl App {
         for (section, label) in [
             (Section::AllCredentials, "Passwortmanager"),
             (Section::AllKeys, "SSH-Schlüssel"),
+            (Section::Workspaces, "Arbeitsbereiche"),
         ] {
             if design::nav(ui, self.section == section, label, 34.0).clicked() {
                 self.section = section;
@@ -440,7 +447,7 @@ impl App {
                 self.sidebar_open = !self.sidebar_open;
             }
             let breadcrumb = if self.section.starts_with("Alle ")
-                || ["Vorlagen", "Einstellungen"].contains(&self.section.as_str())
+                || ["Vorlagen", "Einstellungen", "Arbeitsbereiche"].contains(&self.section.as_str())
             {
                 self.section.as_str().to_owned()
             } else if self.selected.is_empty() {
@@ -502,6 +509,7 @@ impl App {
                 }
             });
         });
+        self.workspace_picker(ui);
     }
 }
 

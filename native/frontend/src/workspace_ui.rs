@@ -2,7 +2,23 @@ use super::*;
 
 impl App {
     pub(super) fn main_view(&mut self, ui: &mut egui::Ui) {
+        #[cfg(feature = "ui-test")]
+        ui.ctx().data_mut(|d| {
+            d.insert_temp(
+                egui::Id::unique("team-visible-section"),
+                self.section.as_str().to_owned(),
+            )
+        });
         ui.add_space(4.0);
+        if self.teams.switching {
+            ui.spinner();
+            ui.heading("Arbeitsbereich wird geöffnet …");
+            return;
+        }
+        if self.section == Section::Workspaces {
+            self.workspaces(ui);
+            return;
+        }
         if self.section == "Einstellungen" {
             self.settings(ui);
             return;
@@ -37,7 +53,13 @@ impl App {
             });
             ui.label("Füge einen Server hinzu. Schlüssel, Zugänge und Dokumentation ordnest du ihm anschließend zu.");
             ui.add_space(12.0);
-            if design::primary(ui, "Server hinzufügen").clicked() {
+            if ui
+                .add_enabled_ui(self.can_edit(), |ui| {
+                    design::primary(ui, "Server hinzufügen")
+                })
+                .inner
+                .clicked()
+            {
                 self.add_server();
             }
             return;
@@ -121,7 +143,9 @@ impl App {
 
                     }
                 });
-                if ui.button("Bearbeiten").clicked(){
+                let edit=ui.add_enabled(self.can_edit(),egui::Button::new("Bearbeiten"));
+                team_ui::track(ui,"server-edit",&edit);
+                if edit.clicked(){
                     self.form=Some(forms::server(server.clone(),&self.snapshot));
 
                 }

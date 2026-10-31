@@ -6,6 +6,7 @@ mod forms;
 mod navigation;
 mod preferences;
 mod search;
+mod team_ui;
 mod terminal;
 mod vault_ui;
 mod workspace_ui;
@@ -17,6 +18,10 @@ mod ui_command_test;
 mod ui_live_test;
 #[cfg(feature = "ui-test")]
 mod ui_lock_test;
+#[cfg(feature = "ui-test")]
+mod ui_team_live;
+#[cfg(feature = "ui-test")]
+mod ui_team_test;
 #[cfg(feature = "ui-test")]
 mod ui_test;
 use bridge::Bridge;
@@ -85,6 +90,7 @@ struct App {
     preferences: preferences::Preferences,
     preferences_dir: PathBuf,
     commands: commands::Commands,
+    teams: team_ui::Teams,
     secret: String,
     secret_until: Instant,
     output: Option<(String, String)>,
@@ -194,6 +200,7 @@ impl App {
             preferences,
             preferences_dir: dir,
             commands: commands::Commands::default(),
+            teams: team_ui::Teams::default(),
             secret: String::new(),
             secret_until: Instant::now(),
             output: None,
@@ -224,7 +231,22 @@ impl App {
             self.error = format!("Anzeigeeinstellungen konnten nicht gespeichert werden: {error}");
         }
     }
-    fn call(&mut self, method: &str, args: Value) {
+    fn call(&mut self, method: &str, mut args: Value) {
+        if team_ui::data_mutation(method) {
+            if !self.can_edit() {
+                self.error = "Dieser Arbeitsbereich ist schreibgeschützt. Rolle, Verbindung und unbestätigte Vorgänge unter Arbeitsbereiche prüfen.".into();
+                return;
+            }
+            if args.get("contextId").is_none() {
+                let context = &self.snapshot["context"];
+                args["contextId"] = json!(if s(context, "id").is_empty() {
+                    "local".into()
+                } else {
+                    s(context, "id")
+                });
+                args["baseRevision"] = json!(context["revision"].as_u64().unwrap_or(0));
+            }
+        }
         if let Some(b) = &self.bridge {
             if self.busy.insert(method.into()) {
                 b.call(method, args, self.epoch);
@@ -246,7 +268,33 @@ impl App {
             }
         }
     }
-    fn clear(&mut self) {
+    fn apply_snapshot(&mut self, value: Value) {
+        self.unlocked = true;
+        self.snapshot = value;
+        self.teams.context_invalid = false;
+        if self.selected.is_empty()
+            || !list(&self.snapshot, "servers")
+                .iter()
+                .any(|server| s(server, "id") == self.selected)
+        {
+            self.selected = list(&self.snapshot, "servers")
+                .iter()
+                .find(|server| server["archived"] != true)
+                .map(|server| s(server, "id"))
+                .unwrap_or_default();
+        }
+    }
+    fn end_form(&mut self) {
+        if let Some(form) = self.form.take() {
+            let token = s(&form.args, "editToken");
+            if !token.is_empty() {
+                self.call("team-edit-end", json!({"editToken":token}));
+            }
+        }
+    }
+    fn clear_context(&mut self, keep_form: bool) {
+        self.message.clear();
+        self.error.clear();
         self.clear_clipboard();
         self.ssh_connected = false;
         self.vnc_connected = false;
@@ -273,11 +321,18 @@ impl App {
         self.credential_server.clear();
         self.credential_kind.clear();
         self.selected.clear();
-        self.form = None;
+        if !keep_form {
+            self.form = None;
+        }
         self.secret.zeroize();
         self.output = None;
         self.scan = None;
         self.pending_preview = None;
+        self.teams = team_ui::Teams::default();
+        self.teams.context_invalid = true;
+    }
+    fn clear(&mut self) {
+        self.clear_context(false);
         self.unlocked = false;
         self.password.zeroize();
         self.confirm.zeroize();
@@ -289,7 +344,12 @@ impl App {
             .map(|b| b.rx.try_iter().collect::<Vec<_>>())
             .unwrap_or_default();
         for reply in replies {
-            if reply.epoch != self.epoch && reply.method != "fatal" && reply.method != "locked" {
+            if reply.epoch != self.epoch
+                && !matches!(
+                    reply.method.as_str(),
+                    "fatal" | "locked" | "workspace-changed"
+                )
+            {
                 continue;
             }
             self.busy.remove(&reply.method);
@@ -304,6 +364,25 @@ impl App {
             }
             match reply.value {
                 Err(e) => {
+                    if reply.method == "team-edit-end" {
+                        continue;
+                    }
+                    if reply.method == "team-edit-begin" {
+                        if self.form.as_ref().is_some_and(|f| f.edit_requested) {
+                            self.form = None;
+                            self.error = "Der Ausgangsstand hat sich geändert. Formular erneut öffnen; Eingaben waren noch nicht freigegeben.".into();
+                            self.call("snapshot", json!({}));
+                        }
+                        continue;
+                    }
+                    if reply.method == "team-select" {
+                        self.teams.switching = false;
+                        self.call("snapshot", json!({}));
+                    }
+                    if team_ui::data_mutation(&reply.method) || reply.method.starts_with("team-") {
+                        self.call("snapshot", json!({}));
+                        self.call("status", json!({}));
+                    }
                     if reply.method == "reveal-credential" {
                         self.copy_requested = false;
                     }
@@ -322,6 +401,99 @@ impl App {
                     }
                 }
                 Ok(v) => match reply.method.as_str() {
+                    "workspace-changed" => {
+                        if self.teams.switching {
+                            self.clear_clipboard();
+                            self.secret.zeroize();
+                        } else {
+                            self.clear_context(true);
+                            if let Some(form) = &mut self.form {
+                                form.error = "Teamzugang wurde geändert. Deine Eingaben bleiben geöffnet; Rolle und Mitgliedschaft unter Arbeitsbereiche prüfen.".into();
+                            }
+                            self.call("snapshot", json!({}));
+                            self.call("status", json!({}));
+                        }
+                    }
+                    "team-edit-begin" => {
+                        if let Some(form) = &mut self.form {
+                            if v["requestId"].as_u64() == Some(form.id) {
+                                form.args["editToken"] = v["editToken"].clone();
+                            } else {
+                                self.call("team-edit-end", json!({"editToken":v["editToken"]}));
+                            }
+                        } else {
+                            self.call("team-edit-end", json!({"editToken":v["editToken"]}));
+                        }
+                    }
+                    "team-edit-end" => {}
+                    "team-preview-invitation" => {
+                        if let Some(form) = &mut self.form {
+                            if form.id == v["requestId"].as_u64().unwrap_or(0) {
+                                form.invitation_preview =
+                                    Some((s(&v, "fingerprint"), s(&v, "address")));
+                            }
+                        }
+                    }
+                    "team-prepare" => {
+                        self.teams.page = team_ui::WorkspacePage::Spaces;
+                        if std::mem::take(&mut self.teams.prepare_create) {
+                            self.team_create_form(&v);
+                        }
+                        self.section = Section::Workspaces;
+                        self.call("snapshot", json!({}));
+                        self.call("status", json!({}));
+                    }
+                    "team-create" | "team-join" => {
+                        self.teams.page = team_ui::WorkspacePage::Spaces;
+                        self.form = None;
+                        self.error.clear();
+                        self.section = Section::Workspaces;
+                        self.message = if reply.method == "team-create" {
+                            "Gemeinsamer Arbeitsbereich erstellt. Zum Öffnen auswählen."
+                        } else {
+                            "Beitritt bestätigt. Zum Öffnen auswählen."
+                        }
+                        .into();
+                        self.call("snapshot", json!({}));
+                        self.call("status", json!({}));
+                    }
+                    "team-invitation-code" => {
+                        self.secret.zeroize();
+                        self.secret = v.as_str().unwrap_or_default().into();
+                        self.secret_until = Instant::now() + Duration::from_secs(15);
+                    }
+                    "team-compare" => {
+                        self.teams.comparison = Some(v);
+                        self.teams.choices.clear();
+                        self.section = Section::Workspaces;
+                        self.error.clear();
+                        self.call("snapshot", json!({}));
+                    }
+                    "team-select"
+                    | "team-refresh"
+                    | "team-invite"
+                    | "team-revoke-member"
+                    | "team-cancel-invitation"
+                    | "team-resolve"
+                    | "team-retry"
+                    | "team-discard"
+                    | "team-remove" => {
+                        self.teams.switching = false;
+                        if reply.method != "team-refresh" {
+                            self.form = None;
+                        }
+                        if matches!(reply.method.as_str(), "team-resolve" | "team-discard") {
+                            self.teams.comparison = None;
+                            self.teams.choices.clear();
+                        }
+                        if reply.method == "team-select" {
+                            self.section = Section::Overview;
+                        }
+                        self.apply_snapshot(v);
+                        self.error.clear();
+                        self.message = "Arbeitsbereich aktualisiert.".into();
+                        self.call("status", json!({}));
+                    }
                     "locked" => {
                         self.clear();
                         self.call("status", json!({}));
@@ -335,28 +507,16 @@ impl App {
                             && self.status["workspace"]["catalogRevision"]
                                 != v["workspace"]["catalogRevision"];
                         self.status = v;
-                        if changed {
+                        if changed && !self.teams.switching {
                             self.call("snapshot", json!({}));
                         }
                     }
                     "unlock" | "snapshot" => {
-                        self.unlocked = true;
-                        self.snapshot = v;
+                        self.apply_snapshot(v);
                         self.password.zeroize();
                         self.confirm.zeroize();
                         if reply.method == "unlock" {
                             self.error.clear();
-                        }
-                        if self.selected.is_empty()
-                            || !list(&self.snapshot, "servers")
-                                .iter()
-                                .any(|server| s(server, "id") == self.selected)
-                        {
-                            self.selected = list(&self.snapshot, "servers")
-                                .iter()
-                                .find(|s| s["archived"] != true)
-                                .map(|v| s(v, "id"))
-                                .unwrap_or_default();
                         }
                     }
                     "lock" | "restore-backup" => {
@@ -434,7 +594,7 @@ impl App {
                     "save-server" => {
                         self.selected = v.as_str().unwrap_or_default().into();
                         self.section = "Übersicht".into();
-                        self.form = None;
+                        self.end_form();
                         self.error.clear();
                         self.message = "Server gespeichert.".into();
                         self.call("snapshot", json!({}));
@@ -504,6 +664,12 @@ impl App {
                         if let Some(mut old) = self.form.take() {
                             if let Ok(args) = old.payload() {
                                 let mut form = Form::new("SSH-Import prüfen", "import-ssh").args(json!({"text":args["text"]})).confirm("Diese Einträge importieren. Vorhandene Ziele überspringen.");
+                                for key in ["contextId", "baseRevision", "editToken"] {
+                                    if let Some(value) = args.get(key) {
+                                        form.args[key] = value.clone();
+                                    }
+                                }
+                                form.edit_requested = !s(&form.args, "editToken").is_empty();
                                 form.notice = Some(format!(
                                     "{}\n\n{}",
                                     list(&v, "servers")
@@ -523,7 +689,7 @@ impl App {
                         }
                     }
                     _ => {
-                        self.form = None;
+                        self.end_form();
                         self.error.clear();
                         self.message =
                             if reply.method.starts_with("export-") || reply.method == "backup" {
@@ -1227,6 +1393,38 @@ impl App {
     }
     fn dialogs(&mut self, ctx: &egui::Context) {
         if let Some(mut form) = self.form.take() {
+            let mutation = team_ui::data_mutation(&form.method);
+            if mutation && form.args.get("contextId").is_none() {
+                let context = &self.snapshot["context"];
+                form.args["contextId"] = json!(if s(context, "id").is_empty() {
+                    "local".into()
+                } else {
+                    s(context, "id")
+                });
+                form.args["baseRevision"] = json!(context["revision"].as_u64().unwrap_or(0));
+            }
+            let needs_lease =
+                team_ui::lease_required(&form.method) && s(&form.args, "contextId") != "local";
+            if needs_lease
+                && !form.edit_requested
+                && !self.busy.contains("team-edit-begin")
+                && self.can_edit()
+            {
+                form.edit_requested = true;
+                self.call("team-edit-begin",json!({"requestId":form.id,"contextId":form.args["contextId"],"baseRevision":form.args["baseRevision"]}));
+            }
+            let awaiting = needs_lease && s(&form.args, "editToken").is_empty();
+            let writable = !mutation || self.can_edit();
+            let invitation_ready = form.method != "team-join"
+                || form
+                    .fields
+                    .iter()
+                    .find(|f| f.name == "invitation")
+                    .is_some_and(|f| {
+                        form.invitation_preview.as_ref().is_some_and(|(hash, _)| {
+                            *hash == format!("{:x}", Sha256::digest(f.value.as_bytes()))
+                        })
+                    });
             if matches!(form.method.as_str(), "change-password" | "restore-backup")
                 && !form.fields.iter().any(|f| f.name == "passwordRepeat")
             {
@@ -1243,9 +1441,11 @@ impl App {
                 .frame(design::dialog(ctx))
                 .show(ctx, |ui| {
                     let busy = self.busy.contains(&form.method);
-                    ui.add_enabled_ui(!busy, |ui| {
+                    ui.add_enabled_ui(!busy && !awaiting && writable, |ui| {
                         form.ui(ui);
                     });
+                    if awaiting && writable {ui.horizontal(|ui|{ui.spinner();ui.label("Ausgangsstand wird gesichert …");});}
+                    if !writable {ui.label("Dieser Arbeitsbereich ist schreibgeschützt. Deine Eingaben bleiben erhalten.");}
                     if busy {
                         ui.horizontal(|ui| {
                             ui.spinner();
@@ -1253,22 +1453,26 @@ impl App {
                         });
                     }
                     ui.horizontal(|ui| {
-                        submit = ui
+                        let save = ui
                             .add_enabled_ui(
-                                !busy && (form.confirmation.is_none() || form.confirmed),
+                                !busy && !awaiting && writable && invitation_ready && (form.confirmation.is_none() || form.confirmed),
                                 |ui| design::primary(ui, form.submit_label()),
                             )
-                            .inner
-                            .clicked();
-                        if ui
-                            .button(if busy {
+                            .inner;
+                        team_ui::track(ui,"form-submit",&save);
+                        submit=save.clicked();
+                        let cancel_button=ui.button(if busy {
                                 "Dialog schließen"
                             } else {
                                 "Abbrechen"
-                            })
-                            .clicked()
-                        {
+                            });
+                        team_ui::track(ui,"form-cancel",&cancel_button);
+                        if cancel_button.clicked() {
                             cancel = true;
+                        }
+                        if mutation && !s(&self.snapshot["context"],"pending").is_empty() {
+                            let review=ui.button("Gespeicherten Entwurf prüfen");team_ui::track(ui,"form-review",&review);
+                            if review.clicked(){cancel=true; self.section=Section::Workspaces;self.teams.page=team_ui::WorkspacePage::People;}
                         }
                     });
                     if ui.input_mut(|input| {
@@ -1277,9 +1481,17 @@ impl App {
                         cancel = true;
                     }
                 });
-            if !cancel {
+            if cancel {
+                let token = s(&form.args, "editToken");
+                if !token.is_empty() {
+                    self.call("team-edit-end", json!({"editToken":token}));
+                }
+            } else {
                 if let Some(request) = form.generate_request.take() {
                     self.call("generate-password", request);
+                }
+                if let Some(request) = form.invitation_request.take() {
+                    self.call("team-preview-invitation", request);
                 }
                 if submit && !self.busy.contains(&form.method) {
                     match form.payload() {
@@ -1403,7 +1615,9 @@ impl App {
                     ui.add(
                         egui::TextEdit::multiline(&mut self.secret.as_str()).desired_width(460.0),
                     );
-                    if ui.button("Für 30 Sekunden kopieren").clicked() {
+                    let copy = ui.button("Für 30 Sekunden kopieren");
+                    team_ui::track(ui, "secret-copy", &copy);
+                    if copy.clicked() {
                         if let Some(clipboard) = self.clipboard.as_mut() {
                             match clipboard.set_text(self.secret.clone()) {
                                 Ok(()) => {
@@ -1419,7 +1633,11 @@ impl App {
                         }
                     }
                     ui.small("Ein Verlauf deiner System-Zwischenablage kann Kopien behalten.");
-                    if ui.button("Schließen").clicked() {
+                    let close_button = ui.button("Schließen");
+                    team_ui::track(ui, "secret-close", &close_button);
+                    if close_button.clicked()
+                        || ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+                    {
                         close = true;
                     }
                 });
@@ -1557,6 +1775,8 @@ impl eframe::App for App {
                                 )
                             }) {
                                 "Vorgang läuft …"
+                            } else if self.snapshot["context"]["shared"] == true {
+                                "Gemeinsamer verschlüsselter Bestand"
                             } else {
                                 "Lokaler verschlüsselter Arbeitsbereich"
                             },
@@ -1602,6 +1822,14 @@ impl eframe::App for App {
                         .inner_margin(egui::Margin::symmetric(16, 8)),
                 )
                 .show(ui, |ui| self.header(ui));
+            if self.snapshot["context"]["shared"] == true
+                && (!s(&self.snapshot["context"], "pending").is_empty()
+                    || self.snapshot["context"]["connection"] != "online")
+            {
+                egui::Panel::top("workspace-state")
+                    .resizable(false)
+                    .show(ui, |ui| self.workspace_notice(ui));
+            }
             if !self.error.is_empty() || !self.message.is_empty() {
                 egui::Panel::top("notice")
                     .resizable(false)

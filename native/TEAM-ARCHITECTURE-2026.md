@@ -1,6 +1,6 @@
 # Gemeinsame Bestände: Architektur und Abnahmestand
 
-Status: Koordinationsdienst, HTTP-Client, age-Helfer und native Backend-Anbindung sind implementiert und auf Linux geprüft. Die Bedienoberfläche ist noch offen; die veröffentlichte Fluent-Vorschau enthält keine Teamfunktion. Protokoll, Rechte, Grenzen und reproduzierbare Tests: [Team-Grundlage](team/README.md).
+Status: Koordinationsdienst, HTTP-Client, age-Helfer, Backend-Anbindung und native Bedienoberfläche sind implementiert. Zwei tatsächliche Linux-Frontends bestehen den gemeinsamen Arbeitsablauf einschließlich Konflikt, echten Sitzungen, Clipboard und Entzug. Die erneute Paket-/Plattformfreigabe ist offen; die veröffentlichte Fluent-Vorschau enthält noch keine Teamfunktion. Protokoll, Rechte, Grenzen und reproduzierbare Tests: [Team-Grundlage](team/README.md).
 
 ## Verbindliche Eigenschaften
 
@@ -21,11 +21,11 @@ Status: Koordinationsdienst, HTTP-Client, age-Helfer und native Backend-Anbindun
 
 Die vorhandene age-Bibliothek verschlüsselt im neuen Pipe-Helfer an mehrere öffentliche X25519-Empfänger. Einladen und Entziehen ändern Mitgliedschaft und verschlüsselten Bestand in derselben Dienstrevision. Die Rollen werden serverseitig durchgesetzt; alle Mitglieder erhalten Lesezugriff auf den vollständigen freigegebenen Tresor einschließlich Geheimnissen und privatem Schlüsselmaterial. Die spätere Oberfläche muss dies vor einer Freigabe erklären. Der Dienst bleibt für Mitgliedschaft und Berechtigungen vertrauenswürdig. Es wird kein eigenes Verschlüsselungsverfahren entworfen.
 
-## Nächster Integrationsschritt
+## Native Integration und offene Abnahme
 
 Die explizite gemeinsame Datenprojektion, private lokale Profile, getrennte verschlüsselte Caches/Entwürfe und Sicherung als lokaler Bestand sind im Backend implementiert. Persönliche Einstellungen, Sicherungspassphrasen/-pfade, SSH-Hostbestätigungen und lokale Auditdaten werden nicht mit übertragen. Teamtoken und private age-Identität fehlen in normalen Ansichten, MCP-Daten und exportierten Komplettsicherungen.
 
-Die native UI muss jetzt Arbeitsbereiche sichtbar auswählbar machen, den Bearbeitungskontext per `team-edit-begin` vor der ersten Eingabe sichern und bei Konflikt den Backendvergleich anzeigen. Die ursprüngliche Formularbasis bleibt dabei unabhängig von Hintergrundaktualisierungen erhalten. Geheimnisse dürfen auch im Vergleich nicht in normale Ansichten gelangen. Die Rolle Lesen und die Freigabe des vollständigen Tresors müssen vor einer Einladung verständlich erklärt werden. Clipboard-Fristen, Fokus/Tastatur, kleine Fenster, Sperren und Arbeitsbereichswechsel sind anschließend mit zwei tatsächlichen Frontends zu prüfen. Der Backendpfad mit Abbruch vor der lokalen Sperre, dauerhaftem Entwurf und erneutem Bestätigen verspäteter Commits ist bereits separat nachgewiesen.
+Die native UI bietet Arbeitsbereichsauswahl, Rollen, Mitglieder und Einladungen sowie sichtbare Wiederholung und Konfliktbehandlung. Sie sichert den Bearbeitungskontext per `team-edit-begin` vor der ersten Eingabe. Die ursprüngliche Formularbasis bleibt bei Hintergrundaktualisierungen erhalten; Geheimnisse fehlen im Vergleich. Die Einladung erklärt den Zugriff auf den vollständigen Tresor und die Bedeutung der Rolle Lesen. Clipboard-Fristen, Tastaturbedienung der zentralen Aktionen, kleine Fenster, Kontextwechsel und Entzug sind auf Linux mit tatsächlichen Frontends geprüft. Der Backendpfad mit Abbruch vor der lokalen Sperre, dauerhaftem Entwurf und erneutem Bestätigen verspäteter Commits ist separat nachgewiesen. Weitere Plattformen, vollständige Bedienabnahme und veröffentlichungsfähige Pakete bleiben zu prüfen.
 
 ## Erforderliche Abnahme
 

@@ -1,9 +1,11 @@
 use eframe::egui;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use zeroize::Zeroize;
 #[derive(Clone)]
 pub enum Kind {
     Text,
+    ReadOnly,
     Password,
     Long,
     Number,
@@ -32,6 +34,9 @@ pub struct Form {
     pub advanced: bool,
     pub error: String,
     pub notice: Option<String>,
+    pub edit_requested: bool,
+    pub invitation_request: Option<Value>,
+    pub invitation_preview: Option<(String, String)>,
 }
 pub struct Generator {
     pub length: usize,
@@ -77,6 +82,9 @@ impl Form {
             advanced: false,
             error: String::new(),
             notice: None,
+            edit_requested: false,
+            invitation_request: None,
+            invitation_preview: None,
         }
     }
     pub fn field(mut self, name: &str, label: &str, value: impl ToString, kind: Kind) -> Self {
@@ -142,6 +150,9 @@ impl Form {
                 ui.push_id(&field.name, |ui| {
                     ui.label(&field.label);
                     match &field.kind {
+                        Kind::ReadOnly => {
+                            ui.add(egui::TextEdit::singleline(&mut field.value.as_str()).desired_width(f32::INFINITY));
+                        }
                         Kind::Bool => {
                             let mut checked = field.value == "true";
                             ui.checkbox(&mut checked, "Einschließen");
@@ -177,10 +188,11 @@ impl Form {
                                 });
                         }
                         _ => {
-                            ui.add(
+                            let field_response=ui.add(
                                 egui::TextEdit::singleline(&mut field.value)
                                     .desired_width(f32::INFINITY),
                             );
+                            super::team_ui::track(ui,&format!("field-{}",field.name),&field_response);
                         }
                     }
                     ui.add_space(4.0);
@@ -209,6 +221,16 @@ impl Form {
                 self.advanced = show_advanced;
             }
             if let Some(text) = &self.confirmation {
+                if self.method=="team-join" {
+                    let code=self.fields.iter().find(|f|f.name=="invitation").map(|f|f.value.as_str()).unwrap_or_default();
+                    let fingerprint=format!("{:x}",Sha256::digest(code.as_bytes()));
+                    if let Some((_,address))=self.invitation_preview.as_ref().filter(|(hash,_)|*hash==fingerprint){ui.strong(format!("Teamdienst: {address}"));}
+                    else {
+                        let preview=ui.add_enabled(!code.is_empty(),egui::Button::new("Einladung prüfen"));super::team_ui::track(ui,"form-invite-preview",&preview);
+                        if preview.clicked(){self.invitation_request=Some(serde_json::json!({"requestId":self.id,"invitation":code}));}
+                        ui.small("Vor dem Beitritt die Adresse des Teamdienstes prüfen.");
+                    }
+                }
                 ui.add_space(10.0);
                 ui.checkbox(&mut self.confirmed, text);
             }
@@ -219,7 +241,19 @@ impl Form {
         ui.add_space(12.0);
     }
     pub fn submit_label(&self) -> &'static str {
-        if self.method.starts_with("save-") {
+        if self.method == "team-create" {
+            "Arbeitsbereich erstellen"
+        } else if self.method == "team-join" {
+            "Einladung annehmen"
+        } else if self.method == "team-invite" {
+            "Einladung erstellen"
+        } else if self.method == "team-revoke-member" {
+            "Zugang entziehen"
+        } else if self.method == "team-cancel-invitation" {
+            "Einladung abbrechen"
+        } else if self.method == "team-remove" {
+            "Lokalen Zugang entfernen"
+        } else if self.method.starts_with("save-") {
             "Speichern"
         } else if self.method.starts_with("preview-") {
             "Inhalt prüfen"
@@ -244,7 +278,7 @@ impl Form {
             }
         }
         for f in &self.fields {
-            if f.name == "passwordRepeat" {
+            if f.name == "passwordRepeat" || f.name.starts_with('_') {
                 continue;
             }
             let value = match f.kind {

@@ -1,10 +1,12 @@
 # Gemeinsame Arbeitsbereiche: Entwicklungsgrundlage
 
-Stand: 31. Oktober 2026. Koordinationsdienst, HTTP-Client, age-Helfer und die Anbindung an das native Backend sind implementiert und auf Linux geprüft. Die **native Bedienoberfläche fehlt noch**; diese Funktionen gehören nicht zum veröffentlichten Fluent-Vorschauarchiv. Lokale Tresore kontaktieren keinen Teamdienst. Es wird kein öffentlicher Teamdienst bereitgestellt.
+Stand: 1. November 2026. Koordinationsdienst, HTTP-Client, age-Helfer, native Backend-Anbindung und Fluent-Oberfläche sind implementiert und auf Linux geprüft. Die erneute Paket-/Plattformfreigabe ist noch offen; diese Funktionen gehören noch nicht zum veröffentlichten Fluent-Vorschauarchiv. Lokale Tresore kontaktieren keinen Teamdienst. Es wird kein öffentlicher Teamdienst bereitgestellt.
 
 ## Lokal ausführen
 
 Voraussetzungen: .NET 10 SDK und die im Repository verwendete Rust-Werkzeugkette. Der Dienst benötigt keine zusätzlichen NuGet-Pakete.
+
+Ein separat gebautes Linux-Paket benötigt kein installiertes SDK: `IT-Organizer-Team-Service --data-dir /absoluter/pfad/team-speicher --urls http://127.0.0.1:48721`. Die Paketdatei `LIESMICH.md` beschreibt Einrichtung und Grenzen. Reproduzierbarer Paketbau: `bash native/scripts/build-team-service-linux.sh`; Ausgabe unter `native/output/`. Der Dienst wird bewusst separat gestartet.
 
 ```sh
 dotnet run --project native/team/service -- \
@@ -32,7 +34,7 @@ HTTP bindet ausschließlich an eine wörtliche Loopback-IP, einschließlich IPv6
 
 `Authorization: Bearer …` enthält den jeweils erforderlichen Token. Antworten tragen `Cache-Control: no-store`. Normale Bestandsantworten enthalten ausschließlich verschlüsselte Bytes, Revision, Namen/Rollen/öffentliche Empfänger aktiver Mitglieder, offene Einladungen und Dienstzeit. Der Dienst speichert SHA-256-Hashes der zufälligen 256-Bit-Zugriffstoken; normale Antworten enthalten diese Hashes nicht. JSON akzeptiert keine unbekannten Felder und keine numerischen Rollen. Die Rollen heißen `reader`, `editor`, `admin`.
 
-**Alle Mitglieder können den vollständigen freigegebenen Tresor entschlüsseln, einschließlich Passwörtern und privatem Schlüsselmaterial.** Lesen bedeutet, dass Änderungen am gemeinsamen Bestand abgewiesen werden. Die Rolle begrenzt keine bereits freigegebenen SSH-Schlüssel und keine Rechte auf einem entfernten Rechner. Die spätere Einladungsansicht muss diese Freigabe ausdrücklich erklären. Der Koordinationsdienst ist für Mitgliedschaft, Berechtigungen und Verfügbarkeit vertrauenswürdig; der Entwurf behauptet keinen Schutz vor einer böswillig veränderten Dienstimplementierung.
+**Alle Mitglieder können den vollständigen freigegebenen Tresor entschlüsseln, einschließlich Passwörtern und privatem Schlüsselmaterial.** Lesen bedeutet, dass Änderungen am gemeinsamen Bestand abgewiesen werden. Die Rolle begrenzt keine bereits freigegebenen SSH-Schlüssel und keine Rechte auf einem entfernten Rechner. Die Einladungsansicht erklärt diese Freigabe ausdrücklich. Der Koordinationsdienst ist für Mitgliedschaft, Berechtigungen und Verfügbarkeit vertrauenswürdig; der Entwurf behauptet keinen Schutz vor einer böswillig veränderten Dienstimplementierung.
 
 Bestände sind mit der bereits verwendeten age-Bibliothek an alle aktiven sowie noch gültig eingeladenen öffentlichen X25519-Empfänger verschlüsselt. Die private age-Identität verbleibt beim Client. Der Dienst entschlüsselt den Bestand nicht und prüft strukturell nur Formatkennung und Größenlimit. Das Einladen, Abbrechen und Entziehen veröffentlicht Mitgliedschaft und neuen verschlüsselten Bestand gemeinsam in einer atomaren Revision. Beim Entzug muss der Client den Empfänger aus der Verschlüsselung entfernen. Ein entzogener Token kann anschließend keinen Bestand mehr abrufen. Bereits empfangene Revisionen lassen sich nicht zurückrufen.
 
@@ -46,7 +48,7 @@ GET liefert ein starkes ETag wie `"5"`. Schreiben verlangt genau diese kanonisch
 - Vier gleichzeitig bearbeitete Anfragen, keine Warteschlange; Überlast ergibt 429. Keine automatischen Schreibwiederholungen im HTTP-Client. Abbruch und ein 20-Sekunden-Zeitlimit umfassen auch das Lesen der Antwort; Abbruch beendet den Verschlüsselungshelfer.
 - Exklusive Betriebssystem-Dateisperre pro Dienstverzeichnis; private Dateien/Verzeichnis auf Unix; keine symbolischen Dateiverweise. Atomare Speicherung mit vorheriger verschlüsselter Revision. Beschädigte Hauptdateien werden als Dienstfehler abgewiesen und niemals still aus einer älteren Revision ersetzt.
 - Geheimnisse reisen zum Rust-Helfer nur über anonyme Pipes. Fehler geben keine übermittelten Werte aus. Temporäre Bytepuffer werden soweit möglich geleert; dies ist keine Garantie vollständiger Speicherbereinigung verwalteter Zeichenketten.
-- Vor produktivem Betrieb fehlen die native Bedienoberfläche einschließlich Arbeitsbereichsauswahl, Formularkonflikten und Mitgliederverwaltung sowie die vollständige Bedien-/Plattformabnahme. Der bestehende MCP-Berechtigungsumfang wird nicht erweitert.
+- Die Linux-Bedienung ist mit zwei tatsächlichen Frontends geprüft. Weitere Paket-/Plattformabnahme und die vollständige abschließende Bedienprüfung bleiben offen. Der bestehende MCP-Berechtigungsumfang wird nicht erweitert.
 
 ## Native Backend-Anbindung
 
@@ -61,6 +63,18 @@ Gemeinsame Formulare erhalten mit `team-edit-begin` einen begrenzten Bearbeitung
 Vollständige Sicherungen des ausgewählten Bestands erhalten Daten und Zuordnungen, enthalten aber weder Team-Identitäten noch Zugriffstoken. Wiederherstellen erzeugt einen lokalen Bestand und meldet sich nicht automatisch beim Dienst an. Ein lokal entfernter Zugang ist kein Entzug der Mitgliedschaft beim Dienst.
 
 Die Anfragen an den Koordinator laufen außerhalb der lokalen Tresorsperre. Sperren und ausdrücklich gewählte Arbeitsbereichswechsel brechen sie vor dem Warten auf lokale Speicherung ab. Die native stdio-Schreibwarteschlange lässt Status und Sperren während einer Übertragung weiter zu. Eine verspätete erfolgreiche Antwort kann keinen gesperrten Tresor wiederherstellen; die nächste Anmeldung kann den zuvor gespeicherten Vorgang erneut bestätigen.
+
+## Bedienung in der nativen App
+
+Die App-Leiste zeigt den ausgewählten Bestand, Verbindung und Rolle. Unter **Verwalten** beziehungsweise **Arbeitsbereiche** stehen Bestände und Mitglieder in getrennten Ansichten. Der lokale Bestand bleibt direkt auswählbar; Offline-Kopien werden ausdrücklich geöffnet und als schreibgeschützt bezeichnet.
+
+Für einen neuen gemeinsamen Bestand **Gemeinsamen Bereich erstellen** wählen. Adresse und Initialisierungsschlüssel stammen von eurer Administration. Standardmäßig startet der Bestand leer. Das Kopieren des lokalen Bestands einschließlich privater Schlüssel verlangt eine ausdrückliche Bestätigung.
+
+Für einen Beitritt zuerst **Zugang zum Beitreten vorbereiten** wählen und den öffentlichen Empfangsschlüssel an die einladende Person geben. Diese erstellt im gewählten gemeinsamen Bestand eine Einladung mit Rolle und Ablauf. **Einladungscode anzeigen** zeigt den Code für 15 Sekunden; Kopieren ist auf 30 Sekunden begrenzt. Der Beitretende fügt den Code beim vorbereiteten Zugang ein und prüft vor dem Bestätigen die angezeigte Adresse des Teamdienstes. Eine nachträglich geänderte Eingabe erfordert eine neue Prüfung.
+
+Gemeinsame Datenformulare sichern vor der ersten Eingabe ihre ursprüngliche Basis. Hintergrundaktualisierungen verändern die Eingaben nicht. Bei einem widersprüchlichen Schreibversuch bleibt das Formular geöffnet und der Entwurf dauerhaft verschlüsselt gespeichert. **Gespeicherten Entwurf prüfen** führt zum Vergleich; bei jedem widersprüchlichen Feld ist eine ausdrückliche Auswahl erforderlich. Unterschiedliche Felder bleiben gemeinsam erhalten. Die App zeigt im Vergleich keine Geheimnisse an.
+
+Arbeitsbereichswechsel bereinigen angezeigte Geheimnisse, eigene Clipboard-Werte, Suche und alte Sitzungen. Eine bekannte entzogene Mitgliedschaft beendet die Verbindungen, blendet Geheimnisse aus und schaltet den gemeinsamen Bestand schreibgeschützt. Bereits empfangene Daten können weiterhin nicht technisch zurückgerufen werden.
 
 ## Reproduzierbare Prüfung
 
@@ -77,3 +91,7 @@ python3 native/team/tests/native_rpc_test.py /absoluter/pfad/Organizer.Backend
 ```
 
 Hierfür muss der Debug-Koordinator zuvor gebaut sein (`dotnet build native/team/service`). Zwei tatsächliche Paketprozesse kommunizieren über stdio mit dem Koordinator. Ein lokaler Testproxy verzögert einen Commit absichtlich bis nach dem Sperren; die erneute Bestätigung darf keine zweite Revision erzeugen. Der Test startet und beendet ausschließlich seine eigenen Prozesse und verwendet keine produktiven Bestände.
+
+Mit `--service /absoluter/pfad/IT-Organizer-Team-Service` prüft derselbe Ablauf stattdessen den selbstständigen Dienst aus dem Downloadpaket ohne installierte .NET-Laufzeit.
+
+Die zusätzliche Desktopprüfung `native/tests/gui_team_test.py` startet in einem getrennten Grafikdesktop zwei Frontends und einen echten Koordinator. Produktive Schaltflächen und Formularwerte werden über egui-Tastaturereignisse bedient; Testvorgaben füllen die Einrichtungsdaten. Sie prüft Einrichtung/Beitritt, tatsächliche 15-/30-Sekunden-Fristen, Formularbasis bei paralleler Änderung, Konfliktauswahl, echte SSH-/VNC-Sitzungen, vollständigen Abbau beim Kontextwechsel sowie den Entzug im zweiten Frontend. Das opt-in Testmodul ist im Produktionsfrontend nicht enthalten.

@@ -19,6 +19,14 @@ args = parser.parse_args()
 args.output.mkdir(parents=True, exist_ok=True)
 results = {}
 cases = [
+    ('team-members-light','team-members','light','',False,''),
+    ('team-members-dark','team-members','dark','',False,''),
+    ('team-small-light','team-members','light','small',False,''),
+    ('team-conflicts-dark','team-conflicts','dark','',False,''),
+    ('team-conflicts-small-light','team-conflicts','light','small',False,''),
+    ('team-readonly-dark','team-readonly','dark','small',False,''),
+    ('team-join-light','team-join','light','small',False,''),
+    ('team-long-small-light','team-long','light','small',False,''),
     ('server-light', 'server', 'light', '', True, ''),
     ('server-dark', 'server', 'dark', '', True, ''),
     ('server-small-light', 'server', 'light', 'small', True, ''),
@@ -62,6 +70,7 @@ def run(name, view, theme, size='', sidebar=False, query='', keyboard=False):
             assert all(report.values()), report
         else:
             assert report['unlocked'] == (view != 'locked'), (name, report)
+            if view!='locked':assert report['workspacePickerVisible'],(name,report)
             if view == 'locked':
                 assert report['lockFormVisible'], (name, report)
             assert (args.output / (name + '.png')).stat().st_size > 1000
