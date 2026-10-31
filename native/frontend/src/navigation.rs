@@ -210,7 +210,11 @@ impl App {
                 self.section = Section::Overview;
             }
         }
-        let height = (ui.available_height() - 230.0).max(90.0);
+        let button_height = (ui.text_style_height(&egui::TextStyle::Button)
+            + 2.0 * ui.spacing().button_padding.y)
+            .max(34.0);
+        let tools_height = 5.0 * button_height + 7.0 * ui.spacing().item_spacing.y + 12.0;
+        let height = (ui.available_height() - tools_height).max(90.0);
         egui::ScrollArea::vertical()
             .id_salt("server-list")
             .max_height(height)
