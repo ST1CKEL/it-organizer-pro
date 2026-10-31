@@ -376,6 +376,23 @@ impl App {
                 Kind::Password,
             );
         let mut f = f;
+        f.fields.sort_by_key(|field| match field.name.as_str() {
+            "name" => 0,
+            "kind" => 1,
+            "serverId" => 2,
+            "username" => 3,
+            "secret" => 4,
+            "repositoryId" => 5,
+            _ => 6,
+        });
+        for field in &mut f.fields {
+            if matches!(field.name.as_str(), "repositoryId" | "url") {
+                field.advanced = true;
+                if !field.value.is_empty() {
+                    f.advanced = true;
+                }
+            }
+        }
         f.generator = Some(forms::Generator::default());
         self.form = Some(f);
     }

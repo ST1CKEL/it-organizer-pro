@@ -1,7 +1,7 @@
 """Linux acceptance: actual Bash/vim/htop behind a loopback SSH PTY, never real hosts.
 Set ITOP_TUI_CONTAINER to an isolated Podman image with Bash, vim and htop if absent on host.
 """
-import base64, fcntl, hashlib, json, os, pathlib, pty, select, signal, socket, struct, subprocess, tempfile, termios, threading, time
+import base64, fcntl, hashlib, json, os, pathlib, pty, select, signal, socket, struct, subprocess, tempfile, termios, threading, time, uuid
 import paramiko
 from catalog_mcp_test import Rpc, BACKEND
 
@@ -9,7 +9,7 @@ hostkey=paramiko.RSAKey.generate(2048)
 allowed=None
 shells=[]
 class PtyServer(paramiko.ServerInterface):
-    def __init__(self):self.master,self.slave=pty.openpty();self.process=None;self.shell=False
+    def __init__(self):self.master,self.slave=pty.openpty();self.process=None;self.shell=False;self.closed=False;self.guard=threading.Lock()
     def check_auth_publickey(self,user,key):return paramiko.AUTH_SUCCESSFUL if user=='test' and key.get_base64()==allowed else paramiko.AUTH_FAILED
     def get_allowed_auths(self,user):return 'publickey'
     def check_channel_request(self,kind,channel):return paramiko.OPEN_SUCCEEDED if kind=='session' else paramiko.OPEN_FAILED_ADMINISTRATIVELY_PROHIBITED
@@ -44,6 +44,9 @@ class PtyServer(paramiko.ServerInterface):
                 if self.process.poll() is None:os.killpg(self.process.pid,signal.SIGTERM)
         threading.Thread(target=copy,daemon=True).start();return True
     def close(self):
+        with self.guard:
+            if self.closed:return
+            self.closed=True
         for fd in [self.master,self.slave]:
             try:os.close(fd)
             except OSError:pass
@@ -68,7 +71,7 @@ def serve():
 threading.Thread(target=serve,daemon=True).start()
 try:
     with tempfile.TemporaryDirectory(prefix='itop-tui-') as directory:
-        rpc=Rpc([str(BACKEND),'--data-dir',directory]);transcript=bytearray()
+        rpc=Rpc([str(BACKEND),'--data-dir',directory]);transcript=bytearray();document='/tmp/itop-document-'+uuid.uuid4().hex
         try:
             rpc.call('unlock',dict(password='tui-test-passphrase',create=True))
             sid=rpc.call('save-server',dict(server=dict(name='TUI loopback',host='127.0.0.1',port=port,user='test')))
@@ -89,11 +92,11 @@ try:
                 raise AssertionError((needle,bytes(output[-1000:])))
             wait(b'$ ')
             send(b"printf 'shell-ready\\n'\r");wait(b'shell-ready');print('PASS real Bash through SSH PTY')
-            send(b"vim -u NONE -i NONE /tmp/itop-test-document\r");screen=wait(b'\x1b[?1049h');assert b'\x1b[' in screen
+            send(('vim -u NONE -i NONE '+document+'\r').encode());screen=wait(b'\x1b[?1049h');assert b'\x1b[' in screen
             if output:=os.environ.get('ITOP_TUI_TRANSCRIPT'):pathlib.Path(output+'.vim').write_bytes(screen)
             rpc.call('ssh-resize',dict(sessionId=session,columns=90,rows=28))
             send(b'iOrganizer TUI test\x1b:wq\r');wait(b'written');print('PASS real vim: screen, insert, resize, save and exit')
-            send(b"cat /tmp/itop-test-document; printf '\\nvim-verified\\n'\r");wait(b'vim-verified')
+            send(('cat '+document+"; rm -f -- "+document+"; printf '\\nvim-verified\\n'\r").encode());wait(b'vim-verified')
             send(b'htop\r');screen=wait(b'Load average:');assert b'\x1b[' in screen
             if output:=os.environ.get('ITOP_TUI_TRANSCRIPT'):pathlib.Path(output+'.htop').write_bytes(screen)
             send(b'q');time.sleep(.2);send(b"printf 'htop-exited\\n'\r");wait(b'htop-exited');print('PASS real htop: full-screen output and keyboard exit')

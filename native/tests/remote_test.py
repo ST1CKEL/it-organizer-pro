@@ -43,6 +43,7 @@ class Vnc:
         try:
             conn,_=self.listener.accept()
             with conn:
+                self.conn=conn
                 conn.settimeout(15);conn.sendall(b'RFB 003.008\n');assert exact(conn,12)==b'RFB 003.008\n'
                 conn.sendall(bytes([1,2 if self.auth else 1]));assert exact(conn,1)==bytes([2 if self.auth else 1])
                 if self.auth:
@@ -86,7 +87,9 @@ class Shell(paramiko.ServerInterface):
         def echo():
             try:
                 channel.send(b'console-ready\n')
-                while data:=channel.recv(8192):channel.send(b'received:'+data)
+                while data:=channel.recv(8192):
+                    if data==b'exit\n':channel.send(b'farewell\n');channel.close();break
+                    channel.send(b'received:'+data)
             finally:ssh_closed.set()
         threading.Thread(target=echo,daemon=True).start();return True
 listener=socket.socket();listener.bind(('127.0.0.1',0));listener.listen();ssh_port=listener.getsockname()[1]
@@ -194,6 +197,9 @@ with tempfile.TemporaryDirectory(prefix='itop-remote-') as directory:
         assert ssh_closed.wait(3);assert not rpc.request('ssh-io')['ok'];assert not rpc.request('vnc-io')['ok'];print('PASS lock ends SSH and denies remote IO')
         rpc.call('unlock',dict(password='remote-test-passphrase'))
         vnc=Vnc(oversized=True);assert not rpc.request('vnc-open',dict(id=sid,port=vnc.port))['ok'];assert vnc.closed.wait(3);print('PASS oversized framebuffer rejected')
+        rpc.call('ssh-open',dict(id=sid));until(lambda:'console-ready' in rpc.call('ssh-io')['output'])
+        rpc.call('ssh-io',dict(input='exit\n'));until(lambda:rpc.call('ssh-io')['connected'] is False)
+        print('PASS remote shell exit closes the session cleanly')
         stall_pty=True
         with concurrent.futures.ThreadPoolExecutor() as pool:
             task=pool.submit(rpc.request,'ssh-open',dict(id=sid))

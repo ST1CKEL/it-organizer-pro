@@ -55,8 +55,8 @@ Umgesetzt: serverzentrierte Navigation mit einklappbarer und veränderbarer List
 Lokal erfolgreich auf Fedora 44 x64:
 
 - 65 Backendprüfungen: bisherige 44 plus 21 für Generatoroptionen, Geheimnistrennung, VNC-Referenzen, Schlüsselzuordnung, Paketimport, Komplettsicherung, Vorlagen und Datenversion-1-Übernahme mit verschlüsselter Upgrade-Kopie und Passphrasenwechsel.
-- Acht Rust-Prüfungen: Formulardaten, Exportvorgaben, Passphrasenabgleich, natürliche Sortierung sowie Terminal-Cursor, Farben, Alternate Screen, geteilte UTF-8-Sequenzen, Eingaben, Abfragen, Bracketed Paste und begrenzter Verlauf.
-- Elf SSH/VNC-Gruppen gegen lokale Paramiko-/RFB-Server: xterm-PTY, Fenstergrößenänderung, binäre Ein-/Ausgabe, veraltete Sitzungskennungen, gespeicherte VNC-Passwörter durch denselben Server und einen separaten Gateway, unabhängige SSH-Sitzung, Trennen, Sperren und bestehender Schlüsselexport.
+- Neun Rust-Prüfungen: Formulardaten, Exportvorgaben, Passphrasenabgleich, natürliche Sortierung sowie Terminal-Cursor, Farben, Alternate Screen, geteilte UTF-8-Sequenzen, Eingaben, Abfragen, Bracketed Paste, begrenzter Verlauf sowie tatsächlicher egui-Tastaturfokus für Tab/Pfeile/Escape und AltGr.
+- Zwölf SSH/VNC-Gruppen gegen lokale Paramiko-/RFB-Server: xterm-PTY, Fenstergrößenänderung, binäre Ein-/Ausgabe, veraltete Sitzungskennungen, gespeicherte VNC-Passwörter durch denselben Server und einen separaten Gateway, unabhängige SSH-Sitzung, Trennen, Sperren, reguläres Shell-Ende und bestehender Schlüsselexport.
 - Alle 16 SSH/MCP- und 35 Katalog-MCP-Prüfungen sowie beide age-Kompatibilitätsprüfungen erfolgreich.
 - Vier zusätzliche TUI-Szenarien mit echten Bash-, vim- und htop-Prozessen in einem isolierten Debian-Testcontainer, erreichbar ausschließlich über den lokalen SSH-Testserver: Shell, vim-Eingabe/Speichern/Größenänderung, htop-Ausgabe/Tastaturbeendigung und Sperr-Abbruch.
 - Selbstständiges Linux-Paket gestartet und ohne DOTNET_ROOT geprüft: Schlüssel, verschlüsselte Sicherung, Sperren/Entsperren und sauberes Beenden.

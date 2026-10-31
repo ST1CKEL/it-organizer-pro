@@ -123,6 +123,7 @@ impl Form {
         self
     }
     pub fn ui(&mut self, ui: &mut egui::Ui) -> bool {
+        ui.spacing_mut().item_spacing.y = 6.0;
         ui.set_min_width((ui.ctx().content_rect().width() - 64.0).clamp(200.0, 440.0));
         ui.set_max_width(620.0);
         ui.heading(&self.title);
@@ -182,7 +183,7 @@ impl Form {
                             );
                         }
                     }
-                    ui.add_space(10.0);
+                    ui.add_space(4.0);
                 });
             }
             if let Some(generator) = &mut self.generator {
@@ -204,7 +205,7 @@ impl Form {
                 });
             }
             if self.fields.iter().any(|f| f.advanced) {
-                ui.checkbox(&mut show_advanced, "Zugang und weitere Angaben");
+                ui.checkbox(&mut show_advanced, if self.method=="save-credential"{"Repository und Dienst-URL"}else{"Zugang und weitere Angaben"});
                 self.advanced = show_advanced;
             }
             if let Some(text) = &self.confirmation {

@@ -1481,7 +1481,8 @@ impl eframe::App for App {
         ui_test::drive(self, ui.ctx());
         let ctx = ui.ctx().clone();
         if self.unlocked
-            && !matches!(self.section, Section::Ssh | Section::Vnc)
+            && (!matches!(self.section, Section::Ssh | Section::Vnc)
+                || ctx.input(|i| i.modifiers.shift))
             && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::K))
         {
             self.sidebar_open = true;

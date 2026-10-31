@@ -151,6 +151,17 @@ impl Terminal {
             }
         }
         if enabled && response.has_focus() {
+            ui.memory_mut(|memory| {
+                memory.set_focus_lock_filter(
+                    response.id,
+                    egui::EventFilter {
+                        tab: true,
+                        horizontal_arrows: true,
+                        vertical_arrows: true,
+                        escape: true,
+                    },
+                )
+            });
             let events = ui.input(|i| i.events.clone());
             let native_paste = events
                 .iter()
@@ -158,7 +169,10 @@ impl Terminal {
             for event in events {
                 match event {
                     egui::Event::Text(text) => {
-                        if ui.input(|i| i.modifiers.alt && !i.modifiers.ctrl) {
+                        if !cfg!(target_os = "macos")
+                            && text.is_ascii()
+                            && ui.input(|i| i.modifiers.alt && !i.modifiers.ctrl)
+                        {
                             actions.input.push(27);
                         }
                         actions.input.extend_from_slice(text.as_bytes());
@@ -275,7 +289,7 @@ impl Terminal {
                 egui::StrokeKind::Inside,
             );
         }
-        ui.small(if response.has_focus(){"Terminal aktiv · Strg+C unterbricht · Auswahl: Strg+Umschalt+C · Einfügen: Strg+Umschalt+V / Kontextmenü"}else{"Zum Schreiben ins Terminal klicken. Doppelklick wählt eine Zeile."});
+        ui.small(if response.has_focus(){"Terminal aktiv · Strg+C unterbricht · Auswahl: Strg+Umschalt+C · Einfügen: Strg+Umschalt+V / Kontextmenü · Strg+Umschalt+K: Server suchen"}else{"Zum Schreiben ins Terminal klicken. Doppelklick wählt eine Zeile."});
         actions
     }
 }
@@ -317,7 +331,7 @@ fn color(value: vt100::Color, default: Color32) -> Color32 {
 }
 pub(super) fn key_bytes(key: egui::Key, mods: egui::Modifiers, application: bool) -> Vec<u8> {
     use egui::Key::*;
-    if mods.ctrl {
+    if mods.ctrl && !mods.alt {
         let name = key.name();
         if name.len() == 1 && name.as_bytes()[0].is_ascii_alphabetic() {
             return vec![name.as_bytes()[0].to_ascii_uppercase() - b'A' + 1];
@@ -406,6 +420,78 @@ mod tests {
         term.feed(b"\x1b[?2004h");
         assert_eq!(term.paste("hello\n"), b"\x1b[200~hello\n\x1b[201~");
         assert_eq!(term.feed(b"\x1b[6n"), b"\x1b[1;1R");
+    }
+    #[test]
+    fn terminal_keeps_focus_for_tab_arrows_and_escape() {
+        let context = egui::Context::default();
+        let mut terminal = Terminal::default();
+        let mut frame = |events: Vec<egui::Event>| {
+            let mut result = None;
+            let mut output = context.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(800.0, 600.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    result = Some(terminal.ui(ui, true));
+                    let _ = ui.button("Next control");
+                },
+            );
+            output.textures_delta.clear();
+            result.unwrap()
+        };
+        frame(vec![]);
+        frame(vec![
+            egui::Event::PointerMoved(egui::pos2(30.0, 30.0)),
+            egui::Event::PointerButton {
+                pos: egui::pos2(30.0, 30.0),
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]);
+        frame(vec![egui::Event::PointerButton {
+            pos: egui::pos2(30.0, 30.0),
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        frame(vec![]);
+        let focus = context
+            .memory(|memory| memory.focused())
+            .expect("terminal focused");
+        for (key, expected) in [
+            (egui::Key::Tab, b"\t".as_slice()),
+            (egui::Key::ArrowUp, b"\x1b[A".as_slice()),
+            (egui::Key::Escape, b"\x1b".as_slice()),
+        ] {
+            let result = frame(vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+            assert_eq!(result.input, expected);
+            assert_eq!(context.memory(|memory| memory.focused()), Some(focus));
+        }
+        assert!(
+            key_bytes(
+                egui::Key::Q,
+                egui::Modifiers {
+                    ctrl: true,
+                    alt: true,
+                    ..Default::default()
+                },
+                false
+            )
+            .is_empty(),
+            "AltGr characters arrive through Text events"
+        );
     }
     #[test]
     fn bounded_history() {

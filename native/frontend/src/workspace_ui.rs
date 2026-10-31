@@ -495,6 +495,17 @@ impl App {
                     }
                 }
                 if response.has_focus() {
+                    ui.memory_mut(|memory| {
+                        memory.set_focus_lock_filter(
+                            response.id,
+                            egui::EventFilter {
+                                tab: true,
+                                horizontal_arrows: true,
+                                vertical_arrows: true,
+                                escape: true,
+                            },
+                        )
+                    });
                     let mut keys = Vec::new();
                     let modifiers = ui.input(|i| i.modifiers);
                     let mask = (if modifiers.shift { 1 } else { 0 })

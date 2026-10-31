@@ -16,12 +16,6 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
         tunnel;
     ShellStream? shell;
 
-    sealed class ShellLifetime
-    {
-        public volatile bool Closed;
-    }
-
-    ShellLifetime? shellLifetime;
     ForwardedPortLocal? forward;
     VncSession? vnc;
     Server? sshTarget,
@@ -109,7 +103,6 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
         using var keyOwnership = privateKey;
         var (stop, attempt) = Begin("ssh");
         ShellStream? opened = null;
-        var lifetime = new ShellLifetime();
         using var cancel = stop.Token.Register(client.Dispose);
         try
         {
@@ -122,7 +115,6 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
                 0,
                 65536
             );
-            opened.Closed += (_, _) => lifetime.Closed = true;
             return workspace.Read<object>(d =>
             {
                 lock (gate)
@@ -138,7 +130,6 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
                     ssh?.Dispose();
                     ssh = client;
                     shell = opened;
-                    shellLifetime = lifetime;
                     sshTarget = server;
                     sshGeneration = state.Generation;
                     sshSession = Guid.NewGuid().ToString("N");
@@ -202,7 +193,7 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
                 if (
                     shell is null
                     || ssh?.IsConnected != true
-                    || shellLifetime?.Closed == true && !shell.DataAvailable
+                    || !shell.CanWrite && !shell.DataAvailable
                 )
                 {
                     var closed = new
@@ -222,7 +213,7 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
                     : Encoding.UTF8.GetBytes(Api.S(a, "input"));
                 if (input.Length > 65536)
                     throw new InvalidDataException("Eingabe zu lang.");
-                if (input.Length > 0 && shellLifetime?.Closed != true)
+                if (input.Length > 0 && shell.CanWrite)
                 {
                     shell.Write(input, 0, input.Length);
                     shell.Flush();
@@ -238,7 +229,7 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
                 }
                 var result = new
                 {
-                    connected = shellLifetime?.Closed != true || shell.DataAvailable,
+                    connected = shell.CanWrite || shell.DataAvailable,
                     output = Encoding.UTF8.GetString(buffer, 0, used),
                     outputBase64 = Convert.ToBase64String(buffer, 0, used),
                     serverId = sshTarget!.Id,
