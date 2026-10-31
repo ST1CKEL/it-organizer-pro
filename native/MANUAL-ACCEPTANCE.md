@@ -49,6 +49,6 @@ Für jede Plattform Paket-SHA-256, Betriebssystemversion, Architektur, Datum, Pr
 | macOS Apple Silicon | Apple-gehostete VM; Paketstart, native Ansichten, Live-SSH/VNC/Restore, echte Zwischenablage bestanden | letztes Paket und erneuter Start nach allen Korrekturen; vollständiger manueller Durchlauf |
 | macOS Intel | Apple-gehostete VM; Paketstart, native Ansichten, Live-SSH/VNC/Restore, echte Zwischenablage bestanden | letztes Paket und erneuter Start nach allen Korrekturen; vollständiger manueller Durchlauf |
 
-Die konkreten Quellstände, Nachweise und die aktuelle GitHub-Abrechnungsblockade stehen in [VALIDATION.md](VALIDATION.md). Automatisierte Desktop-Szenarien und durchgesehene Aufnahmen werden nicht als vollständig handbedienter Durchlauf aller zehn Szenarien ausgegeben.
+Der Nutzer hat den Abschluss mit den lokal verfügbaren Prüfungen gewählt. Die offenen Mac-Pakete und manuellen Durchläufe sind zurückgestellt. Die konkreten Quellstände, Nachweise und die GitHub-Abrechnungsblockade stehen in [VALIDATION.md](VALIDATION.md). Automatisierte Desktop-Szenarien und durchgesehene Aufnahmen werden nicht als vollständig handbedienter Durchlauf aller zehn Szenarien ausgegeben.
 
 Windows-Herausgebersignatur und Apple-Notarisierung sind separate Veröffentlichungsschritte. Die bestehende fehlende System-Sperrereignisüberwachung auf Windows/macOS bleibt in den Einstellungen dokumentiert; manuelle App-Sperre und Inaktivitätssperre werden hier geprüft.

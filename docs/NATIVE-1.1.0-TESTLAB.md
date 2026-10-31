@@ -43,3 +43,5 @@ Fedora 44 x64 mit KDE ist der lokale Linux-Testdesktop. Die gleichen nativen Dar
 ## Aussagegrenzen
 
 Automatisierte Desktop-Prüfungen und durchgesehene Aufnahmen werden als solche protokolliert. Nicht ausgeführte manuelle Szenarien werden nicht als bestanden markiert. Betriebssystem-Herausgebersignaturen, Apple-Notarisierung und öffentliche Veröffentlichung sind separate Schritte.
+
+Der Nutzer hat den Abschluss mit lokal verfügbaren Prüfungen gewählt. Die Windows-VM ist heruntergefahren und bleibt lokal erhalten; temporäre SSH-/VNC-/HTTP-Gegenstellen sind beendet. Weitere GitHub-Jobs werden im abgeschlossenen lokalen Umfang nicht gestartet. Die finalen Mac-Pakete und offenen manuellen Durchläufe bleiben für einen späteren Auftrag dokumentiert.
