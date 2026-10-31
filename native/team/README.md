@@ -1,6 +1,6 @@
 # Gemeinsame Arbeitsbereiche: Entwicklungsgrundlage
 
-Stand: 1. November 2026. Koordinationsdienst, HTTP-Client, age-Helfer, native Backend-Anbindung und Fluent-Oberfläche sind implementiert und auf Linux geprüft. Die erneute Paket-/Plattformfreigabe ist noch offen; diese Funktionen gehören noch nicht zum veröffentlichten Fluent-Vorschauarchiv. Lokale Tresore kontaktieren keinen Teamdienst. Es wird kein öffentlicher Teamdienst bereitgestellt.
+Stand: 1. November 2026. Koordinationsdienst, HTTP-Client, age-Helfer, native Backend-Anbindung und Fluent-Oberfläche sind implementiert und auf Linux geprüft. Der jeweils angebotene Paketstand steht im öffentlichen Prüfbericht; die vollständige Plattformfreigabe bleibt offen. Lokale Tresore kontaktieren keinen Teamdienst. Es wird kein öffentlicher Teamdienst bereitgestellt.
 
 ## Lokal ausführen
 

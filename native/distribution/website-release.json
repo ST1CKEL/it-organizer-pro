@@ -1,14 +1,14 @@
 {
-  "releaseId": "2026-10-31-fluent-afb3f8c",
-  "productCodeCommit": "afb3f8c765d6217213d08aaeb2a5de70b7fb861d",
+  "releaseId": "2026-11-01-fluent-teams",
+  "productCodeCommit": "13de3835e17a2e5a5fb37d203adc436a7c0e4c13",
   "project": {
     "slug": "it-organizer-pro",
     "name": "IT-Organizer Pro",
     "tagline": "A native workspace for servers, SSH, VNC and encrypted credentials.",
-    "description": "Manage servers, credentials, SSH keys and documentation in a local encrypted desktop workspace. The current Linux preview introduces a Fluent-inspired interface, a searchable command palette and personal display settings. SSH terminals and direct or tunneled VNC desktops stay inside the app. Shared workspaces and the remaining 2026 features are still in development.",
+    "description": "Manage servers, credentials, SSH keys and documentation in a native encrypted workspace. The Linux preview includes a Fluent-inspired interface, command search, SSH terminals, direct or tunneled VNC and shared encrypted workspaces with roles, invitations and conflict comparison. Shared workspaces require a separately operated team service, also available for Linux. Further 2026 improvements and platform acceptance remain in progress.",
     "category": "Infrastructure · DevOps",
     "status": "Beta",
-    "version": "2026 · Fluent preview",
+    "version": "2026 · Fluent & Teams preview",
     "technologies": [
       "C# / .NET 10",
       "Rust",
@@ -24,7 +24,8 @@
       "VNC directly or over SSH through the target server or a separate gateway",
       "Combined server filters, documentation, attachments and maintenance dates",
       "Encrypted server packages and complete backup restoration",
-      "Scoped local MCP access with individual approvals"
+      "Scoped local MCP access with individual approvals",
+      "Shared encrypted workspaces with roles, invitations and explicit conflict comparison"
     ],
     "repository": "https://stickelbroeck.com/#it-organizer-pro",
     "isPublicRepo": false,
@@ -42,30 +43,40 @@
       {
         "url": "/assets/projects/it-organizer/fluent-2026-overview-light.png",
         "caption": "Native Fluent preview – light appearance with synthetic test data"
+      },
+      {
+        "url": "/assets/projects/it-organizer/fluent-team-members-dark.png",
+        "caption": "Shared workspace members and invitations – synthetic test data"
       }
     ],
     "downloads": [
       {
         "type": "tar.gz",
-        "label": "Linux x64 · Fluent-Vorschau herunterladen",
-        "labelEn": "Linux x64 · Download Fluent preview",
-        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-10-31-fluent-afb3f8c/linux/IT-Organizer-Pro-2026-Fluent-preview-linux-x64.tar.gz"
+        "label": "Linux x64 · App herunterladen",
+        "labelEn": "Linux x64 · Download app",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-teams/linux/IT-Organizer-Pro-2026-Fluent-preview-linux-x64.tar.gz"
+      },
+      {
+        "type": "tar.gz",
+        "label": "Linux x64 · Optionaler Teamdienst",
+        "labelEn": "Linux x64 · Optional team service",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-teams/linux/IT-Organizer-Team-Service-preview-linux-x64.tar.gz"
       },
       {
         "type": "sha256",
         "label": "SHA-256",
-        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-10-31-fluent-afb3f8c/linux/SHA256SUMS-v2"
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-teams/linux/SHA256SUMS"
       },
       {
         "type": "validation",
         "label": "Prüfbericht",
         "labelEn": "Validation report",
-        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-10-31-fluent-afb3f8c/linux/VALIDATION-v2.txt"
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-teams/linux/VALIDATION.txt"
       }
     ],
     "downloadNotice": {
-      "de": "Entwicklungsvorschau vom 31. Oktober 2026, auf Fedora Linux 44 / x64 geprüft. Archiv entpacken und IT-Organizer-Pro starten. Benötigt X11 oder Wayland, OpenGL 2.0 oder neuer und ein Desktop-Portal für Dateidialoge; die .NET-Laufzeit wird mitgeliefert. Gemeinsame Bestände sind noch nicht enthalten. Windows und macOS sind für diesen Fluent-Stand noch nicht freigegeben.",
-      "en": "Development preview from October 31, 2026, checked on Fedora Linux 44 / x64. Extract the archive and launch IT-Organizer-Pro. Requires X11 or Wayland, OpenGL 2.0 or newer and a desktop portal for file dialogs; the .NET runtime is bundled. Shared workspaces are not included yet. Windows and macOS are not released for this Fluent build."
+      "de": "Entwicklungsvorschau vom 1. November 2026, auf Fedora Linux 44 / x64 geprüft. App-Archiv entpacken und IT-Organizer-Pro starten; .NET ist enthalten. Benötigt X11 oder Wayland, OpenGL 2.0 oder neuer und ein Desktop-Portal für Dateidialoge. Gemeinsame Bestände benötigen einen selbst gehosteten Teamdienst; dessen optionales Linux-Paket wird separat gestartet. Kein öffentlicher Teamdienst. Windows und macOS sind für diesen neuen Stand noch nicht freigegeben.",
+      "en": "Development preview from November 1, 2026, checked on Fedora Linux 44 / x64. Extract the app archive and launch IT-Organizer-Pro; .NET is bundled. Requires X11 or Wayland, OpenGL 2.0 or newer and a desktop portal for file dialogs. Shared workspaces require a self-hosted team service; its optional Linux package starts separately. No public team service is provided. Windows and macOS are not released for this new build."
     },
     "legacyDownloads": [
       {
@@ -87,7 +98,7 @@
   },
   "german": {
     "tagline": "Eine native Arbeitsfläche für Server, SSH, VNC und verschlüsselte Zugänge.",
-    "description": "Server, Zugänge, SSH-Schlüssel und Dokumentation in einer lokal verschlüsselten Desktop-App verwalten. Die aktuelle Linux-Vorschau bringt eine Oberfläche in Richtung Fluent 2, eine durchsuchbare Befehlsübersicht und persönliche Anzeigeeinstellungen. SSH-Terminal und direkte oder getunnelte VNC-Desktops bleiben in der App. Gemeinsame Bestände und die übrigen 2026-Erweiterungen sind noch in Arbeit.",
+    "description": "Server, Zugänge, SSH-Schlüssel und Dokumentation in einer nativen App mit verschlüsseltem Datenbestand verwalten. Die Linux-Vorschau enthält die Fluent-orientierte Oberfläche, Befehlsübersicht, SSH-Terminal, direkte oder getunnelte VNC-Verbindungen sowie gemeinsame verschlüsselte Bestände mit Rollen, Einladungen und Konfliktvergleich. Für gemeinsame Bestände wird ein separat betriebener Teamdienst benötigt, ebenfalls als Linux-Paket verfügbar. Weitere 2026-Verbesserungen und die Plattformabnahme laufen weiter.",
     "features": [
       "Native Arbeitsfläche mit Fluent-orientierter Gestaltung und System/Hell/Dunkel",
       "Durchsuchbare Befehlsübersicht und Tastaturnavigation",
@@ -96,7 +107,8 @@
       "VNC direkt oder per SSH über Zielserver oder separaten Gateway",
       "Kombinierte Serverfilter, Dokumentation, Anhänge und Wartungstermine",
       "Verschlüsselte Serverpakete und Wiederherstellung kompletter Sicherungen",
-      "Begrenzte lokale MCP-Freigaben mit Einzelbestätigung"
+      "Begrenzte lokale MCP-Freigaben mit Einzelbestätigung",
+      "Gemeinsame verschlüsselte Bestände mit Rollen, Einladungen und ausdrücklichem Konfliktvergleich"
     ],
     "status": "Beta",
     "screenshots": [
@@ -108,12 +120,18 @@
       {
         "url": "/assets/projects/it-organizer/fluent-2026-overview-light.png",
         "caption": "Native Fluent-Vorschau – heller Modus mit künstlichen Testdaten"
+      },
+      {
+        "url": "/assets/projects/it-organizer/fluent-team-members-dark.png",
+        "caption": "Mitglieder und Einladungen im gemeinsamen Bestand – künstliche Testdaten"
       }
     ]
   },
   "sourceHashes": {
-    "src/content/projects/index.ts": "52facea6d5619017f598b0f425c0d58f1062005d2e11a4c5f409c3e245a551d7",
-    "src/components/projects/ProjectsSection.tsx": "151a3b928b0635e5dda3180f48f2842ffc9fe1a3602807763dccea62f245462c",
-    "src/types/project.ts": "97e9b094c433d5f2ccceee659c6b9278968d4906ab0241de12a4c92efff59331"
-  }
+    "src/content/projects/index.ts": "0d9587fa0ae3c2bb59046a0c454b3013e796eb462d44648e57c869094743c5ab",
+    "src/components/projects/ProjectsSection.tsx": "5796a94e011c94e680b6b3a1eed5a3426b9c94a717f687e8e28a1e77ea72b15e",
+    "src/types/project.ts": "228656559d4df3eaeec560478270be3e658fdcbddca36251fcdc216b2cd5eb2c",
+    "src/content/projects/it-organizer-release.ts": "74d8c704ce073f02d7b39922124164a021a02b0067d148070e00148dce7973f1"
+  },
+  "sourceDirectory": "native/output/team-ui-dev"
 }

@@ -12,6 +12,12 @@ record = json.loads(pathlib.Path(__file__).with_name('website-release.json').rea
 for relative, expected in record['sourceHashes'].items():
     assert hashlib.sha256((args.source / relative).read_bytes()).hexdigest() == expected, f'Website changed: {relative}'
 
+release = args.source / 'src/content/projects/it-organizer-release.ts'
+if release.exists():
+    release.write_text("import { Project } from '@/types/project';\n\nexport const organizerRelease: Project = " + json.dumps(record['project'], ensure_ascii=False, indent=2) + ';\n\nexport const organizerGerman: Partial<Project> = ' + json.dumps(record['german'], ensure_ascii=False, indent=2) + ';\n')
+    print('Updated existing Organizer download content; other products and rendering unchanged.')
+    raise SystemExit(0)
+
 index = args.source / 'src/content/projects/index.ts'
 text = index.read_text()
 start = text.index("  {\n    slug: 'it-organizer-pro'")

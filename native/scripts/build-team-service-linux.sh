@@ -3,13 +3,13 @@ set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 DOTNET_BIN="${DOTNET_BIN:-$HOME/.local/share/it-organizer-dev/dotnet/dotnet}"
 OUTPUT_ROOT="${ITOP_OUTPUT_ROOT:-$ROOT/native/output}"
-OUT="$OUTPUT_ROOT/linux/IT-Organizer-Team-Service"
 STAGING="$(mktemp -d)"
 trap 'rm -rf -- "$STAGING"' EXIT
+OUT="$STAGING/package/IT-Organizer-Team-Service"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
-"$DOTNET_BIN" publish "$ROOT/native/team/service/Organizer.Team.Service.csproj" -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o "$STAGING"
+"$DOTNET_BIN" publish "$ROOT/native/team/service/Organizer.Team.Service.csproj" -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o "$STAGING/published"
 mkdir -p "$OUT/licenses"
-install -m 755 "$STAGING/Organizer.Team.Service" "$OUT/IT-Organizer-Team-Service"
+install -m 755 "$STAGING/published/Organizer.Team.Service" "$OUT/IT-Organizer-Team-Service"
 install -m 644 "$ROOT/native/team/README.md" "$OUT/ARCHITEKTUR.md"
 install -m 644 "$(dirname "$DOTNET_BIN")/LICENSE.txt" "$OUT/licenses/DOTNET-LICENSE.txt"
 install -m 644 "$(dirname "$DOTNET_BIN")/ThirdPartyNotices.txt" "$OUT/licenses/DOTNET-ThirdPartyNotices.txt"
@@ -53,4 +53,8 @@ root,out=map(pathlib.Path,sys.argv[1:])
 PY
 ARCHIVE="$OUTPUT_ROOT/IT-Organizer-Team-Service-preview-linux-x64.tar.gz"
 tar -C "$(dirname "$OUT")" -czf "$ARCHIVE" IT-Organizer-Team-Service
+# A previously started service may have data beside its executable. Package only
+# this fresh staging directory, and preserve any existing local service data.
+mkdir -p "$OUTPUT_ROOT/linux/IT-Organizer-Team-Service"
+cp -a "$OUT/." "$OUTPUT_ROOT/linux/IT-Organizer-Team-Service/"
 (cd "$OUTPUT_ROOT" && sha256sum "$(basename "$ARCHIVE")" > "$(basename "$ARCHIVE").sha256")

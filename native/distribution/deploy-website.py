@@ -17,6 +17,7 @@ parser.add_argument('--stage', type=pathlib.Path, required=True)
 parser.add_argument('--site', type=pathlib.Path, default=pathlib.Path('/opt/stickelbroeck-labs'))
 parser.add_argument('--expected-image', required=True)
 parser.add_argument('--expected-link', default='2026-10-31-fluent-afb3f8c')
+parser.add_argument('--expected-text', default='Gemeinsame Bestände sind noch nicht enthalten')
 args = parser.parse_args()
 run = lambda command: subprocess.check_output(command, text=True).strip()
 write = lambda path, value: path.write_text(json.dumps(value, indent=2) + '\n')
@@ -76,7 +77,7 @@ try:
             request = urllib.request.Request('https://stickelbroeck.com/', headers={'Cache-Control': 'no-cache'})
             with urllib.request.urlopen(request, timeout=10) as response:
                 html = response.read().decode()
-            if args.expected_link in html and 'Gemeinsame Bestände sind noch nicht enthalten' in html:
+            if args.expected_link in html and args.expected_text in html:
                 result.update(success=True, publicPageVerified=True, expectedPublicLink=args.expected_link)
                 break
         except OSError:
