@@ -1,6 +1,15 @@
 name: Native macOS GUI VMs
 on:
   workflow_dispatch:
+    inputs:
+      package_run:
+        description: Native package workflow run
+        default: '41224238864'
+        type: string
+      package_only:
+        description: Only start and capture the final packaged frontend
+        default: false
+        type: boolean
   push:
     branches: ['codex/server-workspace-1.1']
     paths: ['.github/workflows/native-ui-vm.yml']
@@ -29,14 +38,16 @@ jobs:
         with:
           persist-credentials: false
       - name: Rust toolchain
+        if: ${{ !inputs.package_only }}
         run: |
           rustup toolchain install 1.98.1 --profile minimal
           rustup override set 1.98.1
       - name: Download tested native package
         env:
           GH_TOKEN: ${{ github.token }}
+          PACKAGE_RUN: ${{ inputs.package_run || '41224238864' }}
         run: |
-          gh run download 41224238864 --name 'it-organizer-native-${{ matrix.platform }}' --dir native/output/vm-package
+          gh run download "$PACKAGE_RUN" --name 'it-organizer-native-${{ matrix.platform }}' --dir native/output/vm-package
           python3 - <<'PYTHON'
           import os,pathlib,zipfile
           output=pathlib.Path('native/output/vm-package/unpacked')
@@ -47,21 +58,30 @@ jobs:
                   if mode:os.chmod(output/entry.filename,mode)
           PYTHON
       - name: Build explicit UI test harness
+        if: ${{ !inputs.package_only }}
         run: cargo build --locked --features ui-test --manifest-path native/frontend/Cargo.toml
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        if: ${{ !inputs.package_only }}
         with:
           dotnet-version: '10.0.402'
       - name: Build matching self-contained backend
+        if: ${{ !inputs.package_only }}
         run: dotnet publish native/backend/Organizer.Backend.csproj -c Release -r '${{ matrix.rid }}' --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o native/output/gui-backend
       - name: Native desktop and clipboard acceptance
+        if: ${{ !inputs.package_only }}
         run: |
           python3 native/tests/gui_vm_test.py --frontend native/frontend/target/debug/it-organizer-native --backend native/output/gui-backend/Organizer.Backend --packaged-frontend 'native/output/vm-package/unpacked/${{ matrix.platform }}/IT-Organizer Pro.app/Contents/MacOS/IT-Organizer-Pro' --output 'native/output/gui-${{ matrix.platform }}'
       - name: Real terminal applications and VNC desktop acceptance
+        if: ${{ !inputs.package_only }}
         run: |
           brew list htop >/dev/null 2>&1 || brew install htop
           python3 -m venv native/output/gui-venv
           native/output/gui-venv/bin/python -m pip install -r native/tests/requirements.txt
           native/output/gui-venv/bin/python native/tests/gui_live_test.py --frontend native/frontend/target/debug/it-organizer-native --backend native/output/gui-backend/Organizer.Backend --output 'native/output/gui-${{ matrix.platform }}/live'
+      - name: Final packaged frontend desktop start
+        if: ${{ inputs.package_only }}
+        run: |
+          python3 native/tests/gui_vm_test.py --frontend 'native/output/vm-package/unpacked/${{ matrix.platform }}/IT-Organizer Pro.app/Contents/MacOS/IT-Organizer-Pro' --backend 'native/output/vm-package/unpacked/${{ matrix.platform }}/IT-Organizer Pro.app/Contents/MacOS/Organizer.Backend' --packaged-frontend 'native/output/vm-package/unpacked/${{ matrix.platform }}/IT-Organizer Pro.app/Contents/MacOS/IT-Organizer-Pro' --probe-only --output 'native/output/gui-${{ matrix.platform }}'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

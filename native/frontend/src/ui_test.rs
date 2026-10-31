@@ -107,6 +107,7 @@ fn clipboard_test(app: &mut App) {
         app.secret_until = Instant::now() + Duration::from_secs(15);
         app.copy_text(SECRET.into(), true);
         assert_eq!(app.clipboard.as_mut().unwrap().get_text().unwrap(), SECRET);
+        eprintln!("VM clipboard stage 1: copied");
         state.0 = 1;
         state.1 = Some(Instant::now());
     }
@@ -117,6 +118,7 @@ fn clipboard_test(app: &mut App) {
             SECRET,
             "clipboard remains before 30 seconds"
         );
+        eprintln!("VM clipboard stage 2: display timeout");
         state.0 = 2;
     }
     if state.0 == 2 && state.1.unwrap().elapsed() >= Duration::from_secs(32) {
@@ -125,6 +127,7 @@ fn clipboard_test(app: &mut App) {
             Some(SECRET),
             "30-second clipboard cleanup"
         );
+        eprintln!("VM clipboard stage 3: clipboard timeout");
         app.copy_text(SECRET.into(), true);
         app.clipboard
             .as_mut()
@@ -137,6 +140,7 @@ fn clipboard_test(app: &mut App) {
             "separately-copied-test-text",
             "unrelated clipboard content survives"
         );
+        eprintln!("VM clipboard stage 4: preserved unrelated text");
         app.copy_text(SECRET.into(), true);
         app.clear();
         assert_ne!(

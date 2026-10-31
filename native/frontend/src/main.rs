@@ -286,7 +286,9 @@ impl App {
             if let Ok(mut text) = clipboard.get_text() {
                 let actual: [u8; 32] = Sha256::digest(text.as_bytes()).into();
                 if actual == expected {
-                    let _ = clipboard.clear();
+                    // Publishing an empty text value also works with clipboard
+                    // managers that restore the previous value when ownership is lost.
+                    let _ = clipboard.set_text(String::new());
                 }
                 text.zeroize();
             }
