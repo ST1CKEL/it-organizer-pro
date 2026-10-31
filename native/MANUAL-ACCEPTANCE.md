@@ -42,11 +42,13 @@ ITOP_DATA_DIR="$PWD/abnahme-daten" "./IT-Organizer Pro.app/Contents/MacOS/IT-Org
 
 Für jede Plattform Paket-SHA-256, Betriebssystemversion, Architektur, Datum, Prüfer und Ergebnis je Szenario erfassen. Fehler mit genauen Schritten und ausschließlich künstlichen Testdaten dokumentieren. Ein nicht ausgeführtes Szenario bleibt offen.
 
-| Ziel | Automatisierte Builds/Protokolltests | Manuelle Szenarien 1–10 |
+| Ziel | Tatsächliche Desktop-/VM-Prüfung | Verbleibende Abnahme |
 |---|---|---|
-| Linux x64 | siehe VALIDATION.md | offen: vollständige Tastatur-/Zwischenablageabnahme |
-| Windows x64 | siehe VALIDATION.md | offen |
-| macOS Apple Silicon | siehe VALIDATION.md | offen |
-| macOS Intel | siehe VALIDATION.md | offen |
+| Linux x64 | Native Ansichten, Bash/vim/htop, drei VNC-Wege, Restore und echte KDE-Zwischenablage bestanden | vollständiger manueller Formular-/Tastaturdurchlauf |
+| Windows x64 | Frische KVM-VM; nativer Paketstart ohne VC-Laufzeit; Shell/vim/htop, drei VNC-Wege, Maus/Tasten, Restore und Zwischenablage bestanden | letztes Paket einschließlich Startfehlerdialog und Clipboard-Korrektur; vollständiger manueller Durchlauf |
+| macOS Apple Silicon | Apple-gehostete VM; Paketstart, native Ansichten, Live-SSH/VNC/Restore, echte Zwischenablage bestanden | letztes Paket und erneuter Start nach allen Korrekturen; vollständiger manueller Durchlauf |
+| macOS Intel | Apple-gehostete VM; Paketstart, native Ansichten, Live-SSH/VNC/Restore, echte Zwischenablage bestanden | letztes Paket und erneuter Start nach allen Korrekturen; vollständiger manueller Durchlauf |
+
+Die konkreten Quellstände, Nachweise und die aktuelle GitHub-Abrechnungsblockade stehen in [VALIDATION.md](VALIDATION.md). Automatisierte Desktop-Szenarien und durchgesehene Aufnahmen werden nicht als vollständig handbedienter Durchlauf aller zehn Szenarien ausgegeben.
 
 Windows-Herausgebersignatur und Apple-Notarisierung sind separate Veröffentlichungsschritte. Die bestehende fehlende System-Sperrereignisüberwachung auf Windows/macOS bleibt in den Einstellungen dokumentiert; manuelle App-Sperre und Inaktivitätssperre werden hier geprüft.
