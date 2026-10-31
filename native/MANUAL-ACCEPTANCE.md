@@ -45,7 +45,7 @@ Für jede Plattform Paket-SHA-256, Betriebssystemversion, Architektur, Datum, Pr
 | Ziel | Tatsächliche Desktop-/VM-Prüfung | Verbleibende Abnahme |
 |---|---|---|
 | Linux x64 | Native Ansichten, Bash/vim/htop, drei VNC-Wege, Restore und echte KDE-Zwischenablage bestanden | vollständiger manueller Formular-/Tastaturdurchlauf |
-| Windows x64 | Frische KVM-VM; nativer Paketstart ohne VC-Laufzeit; Shell/vim/htop, drei VNC-Wege, Maus/Tasten, Restore und Zwischenablage bestanden | letztes Paket einschließlich Startfehlerdialog und Clipboard-Korrektur; vollständiger manueller Durchlauf |
+| Windows x64 | Frische KVM-VM; nativer Paketstart ohne VC-Laufzeit; Shell/vim/htop, drei VNC-Wege, Maus/Tasten, Restore und Zwischenablage bestanden | aktuelles lokal gebautes Paket, Startfehlerdialog und Clipboard-Korrektur zusätzlich bestanden; vollständiger manueller Durchlauf bleibt offen |
 | macOS Apple Silicon | Apple-gehostete VM; Paketstart, native Ansichten, Live-SSH/VNC/Restore, echte Zwischenablage bestanden | letztes Paket und erneuter Start nach allen Korrekturen; vollständiger manueller Durchlauf |
 | macOS Intel | Apple-gehostete VM; Paketstart, native Ansichten, Live-SSH/VNC/Restore, echte Zwischenablage bestanden | letztes Paket und erneuter Start nach allen Korrekturen; vollständiger manueller Durchlauf |
 

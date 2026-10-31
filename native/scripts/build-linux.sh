@@ -25,6 +25,12 @@ install -m 644 "$ROOT/assets/stickelbroeck-mark.png" "$OUT/icon.png"
 install -m 644 "$ROOT/native/README.md" "$OUT/LIESMICH.md"
 install -m 644 "$ROOT/native/MANUAL-ACCEPTANCE.md" "$OUT/MANUAL-ACCEPTANCE.md"
 install -m 644 "$ROOT/native/VALIDATION.md" "$OUT/VALIDATION.md"
+install -m 644 "$ROOT/docs/NATIVE-1.1.0-TESTLAB.md" "$OUT/TESTLAB.md"
+python3 - "$OUT/VALIDATION.md" <<'PY'
+import pathlib,sys
+path=pathlib.Path(sys.argv[1])
+path.write_text(path.read_text().replace('../docs/NATIVE-1.1.0-TESTLAB.md','TESTLAB.md'))
+PY
 mkdir -p "$OUT/licenses"
 cp "$ROOT/assets/fonts/LICENSE" "$OUT/licenses/RedHatText-LICENSE"
 cp "$ROOT/assets/fonts/SourceCodePro-LICENSE.md" "$OUT/licenses/SourceCodePro-LICENSE.md"

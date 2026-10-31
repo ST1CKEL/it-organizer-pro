@@ -26,6 +26,8 @@ Die SSH-Gegenstelle auf dem Host führt Bash, vim und htop in einem isolierten D
 
 Bildschirmaufnahmen und maschinenlesbare Ergebnisse liegen lokal unter `native/output/windows-vm-evidence/`. Die VM bleibt als lokale Testinstallation erhalten; die temporären Gegenstellen werden nach der Prüfung beendet.
 
+Nach der GitHub-Runner-Sperre wurde das aktuelle Windows-Paket zusätzlich lokal in einem isolierten rootless Podman-Container gebaut. Basis ist das Maintainer-Image von [cargo-xwin](https://github.com/rust-cross/cargo-xwin), Digest `sha256:10fa1f350addf9c59345954f9d6eb10e353ba481c6130757a5c95d8daad37191`, ergänzt um Rust 1.98.1. clang 19/cargo-xwin 0.23.1 verwenden das Microsoft-SDK; .NET 10.0.402 veröffentlicht das selbstständige Backend für win-x64. Nur ein Archiv der benötigten getrackten Quelldateien und ein eigener Build-Cache sind eingebunden. Konfiguration und Ablauf liegen im privaten Nachbarordner `windows-build/` des Testlabors. Die EXE-Dateien wurden anschließend tatsächlich in der frischen Windows-VM ausgeführt; dort ist weiterhin keine systemweite Visual-C++-Laufzeit installiert.
+
 ## macOS auf Apple Silicon und Intel
 
 Die beiden Mac-Tests laufen auf getrennten Apple-gehosteten macOS-15-VMs: `macos-15` (ARM64) und `macos-15-intel` (x64). Eine lokale Apple-Silicon-VM auf dem AMD-Testhost wurde nicht vorgetäuscht. Die [QEMU-vmapple-Dokumentation](https://www.qemu.org/docs/master/system/arm/vmapple.html) beschreibt die dafür benötigte Apple-/HVF-Umgebung.

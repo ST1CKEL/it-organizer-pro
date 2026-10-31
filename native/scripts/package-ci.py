@@ -17,6 +17,9 @@ if windows:subprocess.run([sys.executable,str(root/'native/scripts/check-windows
 for source,name in zip(rust_binaries,['IT-Organizer-Pro','itop-legacy-import','itop-key-export']):shutil.copy2(source,binaries/(name+suffix))
 shutil.copy2(root/'native/README.md',out/'LIESMICH.md')
 for name in ['MANUAL-ACCEPTANCE.md','VALIDATION.md']:shutil.copy2(root/'native'/name,out/name)
+shutil.copy2(root/'docs/NATIVE-1.1.0-TESTLAB.md',out/'TESTLAB.md')
+validation=out/'VALIDATION.md'
+validation.write_text(validation.read_text().replace('../docs/NATIVE-1.1.0-TESTLAB.md','TESTLAB.md'))
 licenses=out/'licenses';licenses.mkdir(exist_ok=True)
 for name in ['LICENSE','SourceCodePro-LICENSE.md']:shutil.copy2(root/'assets/fonts'/name,licenses/name)
 if mac:
