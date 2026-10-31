@@ -1,0 +1,56 @@
+# Gemeinsame Arbeitsbereiche: Entwicklungsgrundlage
+
+Stand: 31. Oktober 2026. Koordinationsdienst, HTTP-Client und age-Helfer sind implementiert und auf Linux geprüft. Sie sind **noch nicht an den nativen Tresor und die Oberfläche angeschlossen** und gehören nicht zum veröffentlichten Fluent-Vorschauarchiv. Der Dienst wird von der App noch nicht gestartet oder kontaktiert. Es wird kein öffentlicher Teamdienst bereitgestellt.
+
+## Lokal ausführen
+
+Voraussetzungen: .NET 10 SDK und die im Repository verwendete Rust-Werkzeugkette. Der Dienst benötigt keine zusätzlichen NuGet-Pakete.
+
+```sh
+dotnet run --project native/team/service -- \
+  --data-dir /absoluter/pfad/zum/team-speicher \
+  --urls http://127.0.0.1:48721
+curl --fail http://127.0.0.1:48721/health
+```
+
+Der Dienst legt `bootstrap.token` mit einem zufälligen Initialisierungsschlüssel im privaten Datenverzeichnis an. Er erlaubt ausschließlich das Anlegen eines neuen gemeinsamen Bestands. Mitgliedertoken und Einladungstoken sind getrennte, vom Client erzeugte Zufallswerte. Ein Client muss seine Identität und den Mitgliedertoken vor dem ersten Netzaufruf im lokalen verschlüsselten Zustand sichern. Es gibt noch keine administrative Bedienoberfläche; die Tests führen den vollständigen Protokollablauf aus. Token niemals als Prozessargument oder URL-Parameter übergeben.
+
+HTTP bindet ausschließlich an eine wörtliche Loopback-IP, einschließlich IPv6. Für andere Bindungen ist HTTPS mit einem konfigurierten Zertifikat erforderlich, beispielsweise `--urls https://0.0.0.0:48721 --Kestrel:Certificates:Default:Path /pfad/server.pfx`. Ein erforderliches Zertifikatspasswort über die geschützte Dienstkonfiguration bereitstellen. `Kestrel:Endpoints` wird abgewiesen, damit diese Konfiguration die Bindungsprüfung nicht umgeht. Der Client benötigt eine HTTPS-Dienstwurzel ohne Anmeldedaten, Pfad, Query oder Fragment; nur wörtliche Loopback-IPs erlauben HTTP. Er folgt keinen Weiterleitungen, benutzt keine Proxy-Umgebungsvariablen und prüft Zertifikate mit dem normalen Betriebssystemvertrauen.
+
+## Protokoll und Rechte
+
+| Anfrage | Berechtigung / Vorbedingung |
+| --- | --- |
+| `POST /v1/teams` | Initialisierungsschlüssel; erster Benutzer wird Administration |
+| `GET /v1/teams/{id}` | aktives Mitglied |
+| `PUT /v1/teams/{id}` | Bearbeitung oder Administration; `If-Match` |
+| `POST /v1/teams/{id}/invitations` | Administration; `If-Match` |
+| `POST /v1/teams/{id}/invitations/{invitation}/accept` | Einladungstoken und zugehöriger öffentlicher Empfänger |
+| `POST /v1/teams/{id}/invitations/{invitation}/cancel` | Administration; `If-Match`; neu verschlüsselter Bestand |
+| `POST /v1/teams/{id}/members/{member}/revoke` | Administration; `If-Match`; neu verschlüsselter Bestand |
+
+`Authorization: Bearer …` enthält den jeweils erforderlichen Token. Antworten tragen `Cache-Control: no-store`. Normale Bestandsantworten enthalten ausschließlich verschlüsselte Bytes, Revision, Namen/Rollen/öffentliche Empfänger aktiver Mitglieder, offene Einladungen und Dienstzeit. Der Dienst speichert SHA-256-Hashes der zufälligen 256-Bit-Zugriffstoken; normale Antworten enthalten diese Hashes nicht. JSON akzeptiert keine unbekannten Felder und keine numerischen Rollen. Die Rollen heißen `reader`, `editor`, `admin`.
+
+**Alle Mitglieder können den vollständigen freigegebenen Tresor entschlüsseln, einschließlich Passwörtern und privatem Schlüsselmaterial.** Lesen bedeutet, dass Änderungen am gemeinsamen Bestand abgewiesen werden. Die Rolle begrenzt keine bereits freigegebenen SSH-Schlüssel und keine Rechte auf einem entfernten Rechner. Die spätere Einladungsansicht muss diese Freigabe ausdrücklich erklären. Der Koordinationsdienst ist für Mitgliedschaft, Berechtigungen und Verfügbarkeit vertrauenswürdig; der Entwurf behauptet keinen Schutz vor einer böswillig veränderten Dienstimplementierung.
+
+Bestände sind mit der bereits verwendeten age-Bibliothek an alle aktiven sowie noch gültig eingeladenen öffentlichen X25519-Empfänger verschlüsselt. Die private age-Identität verbleibt beim Client. Der Dienst entschlüsselt den Bestand nicht und prüft strukturell nur Formatkennung und Größenlimit. Das Einladen, Abbrechen und Entziehen veröffentlicht Mitgliedschaft und neuen verschlüsselten Bestand gemeinsam in einer atomaren Revision. Beim Entzug muss der Client den Empfänger aus der Verschlüsselung entfernen. Ein entzogener Token kann anschließend keinen Bestand mehr abrufen. Bereits empfangene Revisionen lassen sich nicht zurückrufen.
+
+Einladungen gelten zwischen einer Minute und sieben Tagen und sind an einen öffentlichen Empfänger gebunden. Sie vergeben allein die hinterlegte Rolle. Ein exakt wiederholtes Annehmen mit derselben Mitgliedskennung und demselben Tokenhash bestätigt den vorherigen Erfolg; eine zweite Mitgliedschaft entsteht nicht. Abgebrochene/abgelaufene Einladungen können nicht angenommen werden. Die letzte Administration lässt sich nicht entfernen.
+
+GET liefert ein starkes ETag wie `"5"`. Schreiben verlangt genau diese kanonische Versionskennung in `If-Match`. Ohne Vorbedingung folgt 428, bei veraltetem Stand 412 `REVISION_CONFLICT`; der Dienst schreibt nichts. Exakt wiederholte Änderungen mit gleicher Vorgangskennung werden für die letzten 64 Vorgänge bestätigt, auch wenn inzwischen weitere Änderungen vorliegen. Wiederverwendung einer Vorgangskennung mit anderem Inhalt ist unzulässig. Die Clientintegration muss Entwürfe und noch unbestätigte Vorgänge verschlüsselt erhalten und bei Konflikt einen sichtbaren Vergleich anbieten. Eine Netzwerkunterbrechung ist kein Beweis, dass ein Schreibvorgang nicht übernommen wurde.
+
+## Grenzen und Lebenszyklus
+
+- 40 MB Klartext, 41 MB age-Bestand, 56 MB JSON-Anfrage/-Antwort. Bis zu 64 aktive Mitglieder einschließlich offener Einladungen. Historische Mitgliedschaften und Einladungen sind ebenfalls begrenzt.
+- Vier gleichzeitig bearbeitete Anfragen, keine Warteschlange; Überlast ergibt 429. Keine automatischen Schreibwiederholungen im HTTP-Client. Abbruch und ein 20-Sekunden-Zeitlimit umfassen auch das Lesen der Antwort; Abbruch beendet den Verschlüsselungshelfer.
+- Exklusive Betriebssystem-Dateisperre pro Dienstverzeichnis; private Dateien/Verzeichnis auf Unix; keine symbolischen Dateiverweise. Atomare Speicherung mit vorheriger verschlüsselter Revision. Beschädigte Hauptdateien werden als Dienstfehler abgewiesen und niemals still aus einer älteren Revision ersetzt.
+- Geheimnisse reisen zum Rust-Helfer nur über anonyme Pipes. Fehler geben keine übermittelten Werte aus. Temporäre Bytepuffer werden soweit möglich geleert; dies ist keine Garantie vollständiger Speicherbereinigung verwalteter Zeichenketten.
+- Vor produktivem Betrieb fehlen insbesondere native Arbeitsbereichsauswahl, lokaler verschlüsselter Cache, Trennung persönlicher Einstellungen/Hostbestätigungen, Formular-Konfliktvergleich, Sicherungs-/Wiederherstellungsintegration und vollständige Bedien-/Plattformabnahme. Der bestehende MCP-Berechtigungsumfang wird bisher nicht verändert.
+
+## Reproduzierbare Prüfung
+
+```sh
+ITOP_DOTNET=/pfad/zu/dotnet bash native/team/check-linux.sh
+```
+
+Die Prüfung verwendet synthetische Identitäten und ein temporäres Datenverzeichnis, echte Kestrel-HTTP-/TLS-Sockets und den gebauten Rust-Helfer. Die TLS-Teilprozesse vertrauen einer eigenen Test-CA über die Linux-Zertifikatsspeicherkonfiguration; ein zweiter Prozess muss dasselbe Zertifikat ohne dieses Vertrauen ablehnen. Es wird kein Zertifikats-Callback zum Umgehen der Prüfung verwendet. Alle Testdienste, Prozesse und Daten werden anschließend entfernt. Windows/macOS sind durch diese Linux-Prüfung nicht abgenommen.

@@ -124,6 +124,7 @@ Die vollständige plattformweise Bedienabnahme steht in der [Abnahmecheckliste](
 ## Entwicklung und Prüfungen
 
 - `dotnet run --project native/tests/Organizer.Tests.csproj` – Tresor, CRUD, Backups, Wiederherstellung, Migration, Pfadschutz und unabhängiger Minisign-Testvektor.
+- `bash native/team/check-linux.sh` – Entwicklungsgrundlage für gemeinsame Arbeitsbereiche: echte Mehrclient-/TLS-Prüfung, Rollen, Einladungen, Konflikte und age-Verschlüsselung. Noch nicht in die App integriert; [Stand und Ausführung](team/README.md).
 - `python3 native/tests/remote_test.py` – lokale SSH-Shell, VNC-Handschlag/Bild/Eingaben, VNC-Passwortprüfung, Sperr-Abbruch und verschlüsselter OpenSSH-Export mit unabhängiger Paramiko-Prüfung. Benötigt Paramiko/cryptography sowie den Debug-Backend-Build und `itop-key-export` im selben Verzeichnis.
 - `python3 native/tests/catalog_mcp_test.py` – echte stdio-/Named-Pipe-MCP-Prüfung von Katalogfreigabe, Vorschau, Einzelbestätigung, Duplikaten, Datenerhalt, Widerruf und Sperre; benötigt einen Debug-Backend-Build und `ssh-keygen`, keine echten Serverzugänge.
 - `cargo test --locked --manifest-path native/frontend/Cargo.toml` – Formular-Datenerhalt, natürliche Sortierung, Terminalsequenzen, UTF-8, Eingaben und Verlauf.

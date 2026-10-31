@@ -46,6 +46,12 @@ public static class SelfTests
                 "locked catalog is inaccessible"
             );
             await Call("unlock", new { password = "test-master-passphrase-1", create = true });
+            var status = JsonSerializer.SerializeToElement(await Call("status", new { }), Json.Options);
+            Check(
+                status.GetProperty("workspace").GetProperty("version").GetString() == Updates.Current
+                    && Version.Parse(Updates.Current) == new Version(1, 1, 0),
+                "workspace status and update comparison report the current 1.1.0 release"
+            );
             Check(
                 w.Clone().Servers.Count == 0 && w.Clone().Keys.Count == 0,
                 "fresh catalog is actually empty"

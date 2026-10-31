@@ -566,7 +566,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
                 {
                     protocolVersion = "2025-06-18",
                     capabilities = new { tools = new { } },
-                    serverInfo = new { name = "IT-Organizer Pro", version = "1.0.0" },
+                    serverInfo = new { name = "IT-Organizer Pro", version = Updates.Current },
                 },
             };
         if (method == "tools/list")

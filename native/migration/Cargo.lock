@@ -821,6 +821,7 @@ name = "itop-legacy-import"
 version = "1.1.0"
 dependencies = [
  "age",
+ "base64",
  "serde",
  "serde_json",
  "ssh-key",

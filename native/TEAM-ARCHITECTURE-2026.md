@@ -1,6 +1,6 @@
 # Gemeinsame Bestände: Entwurf für die nächste Ausbaustufe
 
-Status: noch nicht implementiert. Dieser Entwurf beschreibt den weiter offenen Teil des bestätigten Gesamtumfangs; die Fluent-Vorschau enthält noch keine Teamfunktion.
+Status: Koordinationsdienst, HTTP-Client und age-Helfer sind als Entwicklungsgrundlage implementiert und auf Linux geprüft. Die Anbindung an den nativen Tresor und die Oberfläche ist noch offen; die veröffentlichte Fluent-Vorschau enthält keine Teamfunktion. Protokoll, Rechte, Grenzen und reproduzierbare Tests: [Team-Grundlage](team/README.md).
 
 ## Verbindliche Eigenschaften
 
@@ -19,7 +19,13 @@ Status: noch nicht implementiert. Dieser Entwurf beschreibt den weiter offenen T
 
 `Workspace.Snapshot` trennt normale Ansichten von privatem Schlüsselmaterial und Geheimnissen. Diese Trennung muss auch für Mitgliedschaften, Zugriffstoken, lokale Schlüssel und gemeinsame Sicherungen gelten. Teamanmeldung und SSH-Hostbestätigung sind unterschiedliche Vertrauensentscheidungen.
 
-Die vorhandene age-Bibliothek ist als Grundlage für eine Verschlüsselung an mehrere Mitglieder zu prüfen. Schlüsselverteilung, Mitgliedsidentitäten, Widerruf und Wiederherstellung müssen vor der Clientintegration konkret implementiert und getestet werden. Es wird kein eigenes Verschlüsselungsverfahren entworfen.
+Die vorhandene age-Bibliothek verschlüsselt im neuen Pipe-Helfer an mehrere öffentliche X25519-Empfänger. Einladen und Entziehen ändern Mitgliedschaft und verschlüsselten Bestand in derselben Dienstrevision. Die Rollen werden serverseitig durchgesetzt; alle Mitglieder erhalten Lesezugriff auf den vollständigen freigegebenen Tresor einschließlich Geheimnissen und privatem Schlüsselmaterial. Die spätere Oberfläche muss dies vor einer Freigabe erklären. Der Dienst bleibt für Mitgliedschaft und Berechtigungen vertrauenswürdig. Es wird kein eigenes Verschlüsselungsverfahren entworfen.
+
+## Nächster Integrationsschritt
+
+Der gemeinsame Dateninhalt braucht eine explizite Projektion der vorhandenen Server, Schlüssel, Zugänge, Vorlagen und Anhänge. Persönliche Einstellungen, Sicherungspassphrasen/-pfade, SSH-Hostbestätigungen und lokale Auditdaten dürfen nicht mit übertragen werden. Teamtoken und private age-Identität gehören ausschließlich in den verschlüsselten lokalen Cache, nicht in normale Ansichten, MCP-Daten oder exportierte Komplettsicherungen. Eine wiederhergestellte Sicherung ist zunächst ein lokaler Bestand und meldet sich nicht automatisch wieder beim Dienst an.
+
+Gemeinsame Änderungen müssen vor dem lokalen Commit per Dienstrevision bestätigt werden. Bei unklarer Netzwerkantwort bleiben Vorgangskennung und Entwurf erhalten; bei 412 erhält die Oberfläche einen Vergleich statt einer stillen Überschreibung. Jede Formularbearbeitung ist an ihren Ausgangsstand zu binden. Hintergrundaktualisierungen dürfen offene Formulare nicht unbemerkt umbasieren. Sperren muss laufende Netzwerk-/Verschlüsselungsarbeit abbrechen können, bevor es auf die lokale Arbeitsbereichssperre wartet. Die bisherige exklusive Dateisperre darf nicht entfernt werden.
 
 ## Erforderliche Abnahme
 

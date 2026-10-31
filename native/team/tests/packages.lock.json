@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "organizer.team.client": {
+        "type": "Project",
+        "dependencies": {
+          "Organizer.Team.Protocol": "[1.0.0, )"
+        }
+      },
+      "organizer.team.protocol": {
+        "type": "Project"
+      },
+      "organizer.team.service": {
+        "type": "Project",
+        "dependencies": {
+          "Organizer.Team.Protocol": "[1.0.0, )"
+        }
+      }
+    }
+  }
+}

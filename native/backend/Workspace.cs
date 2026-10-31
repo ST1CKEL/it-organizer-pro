@@ -69,7 +69,7 @@ public sealed class Workspace : IDisposable
                         data.Settings.IdleMinutes * 60
                             - (Environment.TickCount64 - lastActivity) / 1000
                     ),
-                version = "1.1.0",
+                version = Updates.Current,
                 architecture = "C# / Rust",
                 directory = DirectoryPath,
             };

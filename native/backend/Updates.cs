@@ -13,7 +13,7 @@ public sealed class Updates(Workspace workspace)
 {
     public const string Feed = "https://stickelbroeck.com/updates/it-organizer-pro/native.json";
     public const string PublicKey = "RWSbjDZ6jskBvBmclv/BfBliaeYlXm2ViIplpmVO3lNQVMfSMEs7gZSg";
-    public const string Current = "1.0.0";
+    public static readonly string Current = typeof(Updates).Assembly.GetName().Version!.ToString(3);
     readonly SemaphoreSlim gate = new(1);
     JsonElement? pending;
 

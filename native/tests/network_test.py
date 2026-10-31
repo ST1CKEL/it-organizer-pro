@@ -82,7 +82,9 @@ with tempfile.TemporaryDirectory(prefix='itop-network-') as directory:
         grant=rpc.call('grant',{'serverId':sid,'label':'Loopback MCP test','minutes':1,'scopes':['diagnostics','write']})
         mcp=Rpc([str(BACKEND),'--mcp',grant['profile']])
         try:
-            init=mcp.request('initialize',{'protocolVersion':'2025-06-18'},True);check('serverInfo' in init['result'],'MCP initialize via same-user named pipe')
+            init=mcp.request('initialize',{'protocolVersion':'2025-06-18'},True)
+            check(init['result']['serverInfo']['version'] == rpc.call('status')['workspace']['version'] == '1.1.0',
+                  'MCP initialize via same-user named pipe reports the current native version')
             tools=mcp.request('tools/list',{},True)['result']['tools'];check({t['name'] for t in tools}=={'server_context','diagnostics','request_change'},'MCP advertises only granted scopes')
             context=mcp.request('tools/call',{'name':'server_context','arguments':{}},True);check('PRIVATE KEY' not in json.dumps(context),'MCP context does not leak private key material')
             rejected=mcp.request('tools/call',{'name':'git_status','arguments':{}},True);check('error' in rejected,'ungranted MCP tool denied')
