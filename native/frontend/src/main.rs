@@ -16,6 +16,8 @@ mod ui_command_test;
 #[cfg(feature = "ui-test")]
 mod ui_live_test;
 #[cfg(feature = "ui-test")]
+mod ui_lock_test;
+#[cfg(feature = "ui-test")]
 mod ui_test;
 use bridge::Bridge;
 use eframe::egui::{self, RichText};
@@ -658,7 +660,10 @@ impl App {
             .as_bool()
             .unwrap_or(false);
         let busy = self.busy.contains("unlock");
-        let ready = !busy && self.bridge.is_some() && self.status.get("workspace").is_some();
+        let ready = !busy
+            && self.bridge.is_some()
+            && self.status.get("workspace").is_some()
+            && !self.has_dialog();
         let top_space = (ui.available_height() - 440.0).max(20.0) / 3.0;
         egui::ScrollArea::vertical().show(ui,|ui| {
             ui.vertical_centered(|ui| {
@@ -673,13 +678,18 @@ impl App {
                 ui.add_space(16.0);
                 let label=ui.label("Master-Passphrase");
                 let response=ui.add(egui::TextEdit::singleline(&mut self.password).password(true).desired_width(420.0)).labelled_by(label.id);
-                if ready && ui.memory(|memory|memory.focused().is_none()) {response.request_focus();}
+                let mut enter=response.lost_focus() && ui.input(|input|input.key_pressed(egui::Key::Enter));
+                if ready && !enter && ui.memory(|memory|memory.focused().is_none()) {response.request_focus();}
+                #[cfg(feature="ui-test")]
+                ui.ctx().data_mut(|data| data.insert_temp(egui::Id::unique("test-lock-password-id"),response.id));
                 if !exists {
                     let label=ui.label("Passphrase wiederholen");
-                    ui.add(egui::TextEdit::singleline(&mut self.confirm).password(true).desired_width(420.0)).labelled_by(label.id);
+                    let confirmation=ui.add(egui::TextEdit::singleline(&mut self.confirm).password(true).desired_width(420.0)).labelled_by(label.id);
+                    #[cfg(feature="ui-test")]
+                    ui.ctx().data_mut(|data| data.insert_temp(egui::Id::unique("test-lock-confirmation-id"),confirmation.id));
+                    enter |= confirmation.lost_focus() && ui.input(|input|input.key_pressed(egui::Key::Enter));
                     ui.small("Mindestens 12 Zeichen. Ohne Passphrase ist eine Wiederherstellung nur aus einer lesbaren Sicherung möglich.");
                 }
-                let enter=response.lost_focus() && ui.input(|input|input.key_pressed(egui::Key::Enter));
                 let unlock=ui.add_enabled_ui(ready,|ui|design::primary_sized(ui,if exists {"Entsperren"} else {"Arbeitsbereich anlegen"},egui::vec2(420.0,40.0))).inner;
                 #[cfg(feature="ui-test")]
                 ui.ctx().data_mut(|data| data.insert_temp(egui::Id::unique("test-lock-form-visible"),ui.clip_rect().contains_rect(response.rect) && ui.clip_rect().contains_rect(unlock.rect)));

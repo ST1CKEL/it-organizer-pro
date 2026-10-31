@@ -30,7 +30,10 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                 preferences::Density::Comfortable
             };
         app.style(ctx);
-        if std::env::var("ITOP_UI_VIEW").unwrap_or_default() != "locked" {
+        if !matches!(
+            std::env::var("ITOP_UI_VIEW").unwrap_or_default().as_str(),
+            "locked" | "lock-keyboard"
+        ) {
             app.call("unlock", json!({"password":"ui-test-passphrase-only", "create":app.status["workspace"]["exists"] != true}));
         }
     }
@@ -127,6 +130,7 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
         app.commands.query = std::env::var("ITOP_UI_COMMAND_QUERY").unwrap_or_default();
     }
     super::ui_command_test::drive(app, ctx);
+    super::ui_lock_test::drive(app, ctx);
     clipboard_test(app);
 }
 static CLIPBOARD_TEST: std::sync::Mutex<(u8, Option<Instant>)> = std::sync::Mutex::new((0, None));
@@ -191,6 +195,7 @@ fn clipboard_test(app: &mut App) {
 pub fn capture(app: &mut App, ctx: &egui::Context) {
     if std::env::var_os("ITOP_UI_LIVE_CONFIG").is_some()
         || std::env::var_os("ITOP_UI_COMMAND_TEST").is_some()
+        || std::env::var("ITOP_UI_VIEW").unwrap_or_default() == "lock-keyboard"
     {
         return;
     }

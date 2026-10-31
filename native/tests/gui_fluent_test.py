@@ -14,6 +14,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--frontend', type=pathlib.Path, required=True)
 parser.add_argument('--backend', type=pathlib.Path, required=True)
 parser.add_argument('--output', type=pathlib.Path, required=True)
+parser.add_argument('--only', action='append', help='Run only the named scenario; may be repeated')
 args = parser.parse_args()
 args.output.mkdir(parents=True, exist_ok=True)
 results = {}
@@ -57,7 +58,7 @@ def run(name, view, theme, size='', sidebar=False, query='', keyboard=False):
         (args.output / (name + '.log')).write_text(result.stdout + result.stderr)
         assert result.returncode == 0, (name, result.stderr)
         report = json.loads((args.output / (name + '.json')).read_text())
-        if keyboard:
+        if keyboard or view == 'lock-keyboard':
             assert all(report.values()), report
         else:
             assert report['unlocked'] == (view != 'locked'), (name, report)
@@ -71,7 +72,11 @@ def run(name, view, theme, size='', sidebar=False, query='', keyboard=False):
         print('PASS native Fluent check', name, flush=True)
 
 for case in cases:
-    run(*case)
-run('command-keyboard', 'server', 'dark', keyboard=True)
-(args.output / 'result.json').write_text(json.dumps(dict(nativeViews=len(cases),
-    keyboardRouting=True, cases=results), indent=2) + '\n')
+    if not args.only or case[0] in args.only:
+        run(*case)
+if not args.only or 'command-keyboard' in args.only:
+    run('command-keyboard', 'server', 'dark', keyboard=True)
+if not args.only or 'lock-keyboard' in args.only:
+    run('lock-keyboard', 'lock-keyboard', 'light')
+(args.output / 'result.json').write_text(json.dumps(dict(nativeViews=sum(name not in ['command-keyboard', 'lock-keyboard'] for name in results),
+    keyboardRouting='command-keyboard' in results, keyboardAuthentication='lock-keyboard' in results, cases=results), indent=2) + '\n')
