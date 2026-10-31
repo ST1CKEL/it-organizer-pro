@@ -23,6 +23,10 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
             app.call("unlock", json!({"password":"ui-test-passphrase-only", "create":app.status["workspace"]["exists"] != true}));
         }
     }
+    if std::env::var_os("ITOP_UI_LIVE_CONFIG").is_some() {
+        super::ui_live_test::drive(app, ctx);
+        return;
+    }
     if app.unlocked {
         match std::env::var("ITOP_UI_VIEW").unwrap_or_default().as_str() {
             "server" | "ssh" | "vnc" | "credentials" | "keys" | "credential-form" | "vnc-form" => {
@@ -147,6 +151,9 @@ fn clipboard_test(app: &mut App) {
     }
 }
 pub fn capture(app: &mut App, ctx: &egui::Context) {
+    if std::env::var_os("ITOP_UI_LIVE_CONFIG").is_some() {
+        return;
+    }
     let clipboard_mode = std::env::var_os("ITOP_UI_CLIPBOARD_TEST").is_some();
     if !clipboard_mode
         && std::env::var("ITOP_UI_VIEW").unwrap_or_default() != "locked"

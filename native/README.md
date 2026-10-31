@@ -4,7 +4,7 @@ C#/.NET 10 enthält die Daten- und Sicherheitslogik. Rust/egui stellt die native
 
 ## Start unter Linux
 
-Archiv in einen dauerhaften Ordner entpacken und `IT-Organizer-Pro` starten. Die .NET-Laufzeit liegt im Paket. `install-launcher.sh` erstellt optional einen Eintrag im Anwendungsmenü (benötigt Python 3). Die App selbst benötigt kein Python. Linux benötigt einen grafischen Desktop mit OpenGL, X11 oder Wayland. Für Dateidialoge muss ein XDG-Desktop-Portal verfügbar sein; für System-Sperrereignisse `dbus-monitor`.
+Archiv in einen dauerhaften Ordner entpacken und `IT-Organizer-Pro` starten. Die .NET-Laufzeit liegt im Paket. `install-launcher.sh` erstellt optional einen Eintrag im Anwendungsmenü (benötigt Python 3). Die App selbst benötigt kein Python. Die native Oberfläche benötigt auf allen Plattformen einen Grafiktreiber mit OpenGL 2.0 oder neuer. Linux benötigt X11 oder Wayland. Windows-Builds binden die C-Laufzeit der Rust-Programme statisch ein; eine zusätzliche Visual-C++-Installation ist dafür nicht erforderlich. Fehlt unter Windows ein geeigneter Grafiktreiber, zeigt die App beim Start eine Fehlermeldung. Für Dateidialoge muss ein XDG-Desktop-Portal verfügbar sein; für System-Sperrereignisse `dbus-monitor`.
 
 Diese Ausgabe verwendet ein eigenes Datenverzeichnis. Der bisherige Tauri-Arbeitsbereich wird weder geöffnet noch geändert. Unter Linux liegt der neue Bestand üblicherweise unter `~/.local/share/StickelbroeckLabs/ITOrganizerProNative/`.
 

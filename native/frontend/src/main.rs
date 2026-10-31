@@ -8,6 +8,8 @@ mod workspace_ui;
 use base64::Engine;
 use navigation::{SearchState, Section};
 #[cfg(feature = "ui-test")]
+mod ui_live_test;
+#[cfg(feature = "ui-test")]
 mod ui_test;
 use bridge::Bridge;
 use eframe::egui::{self, Color32, RichText};
@@ -184,6 +186,11 @@ impl App {
         app
     }
     fn style(&self, ctx: &egui::Context) {
+        ctx.set_theme(if self.dark {
+            egui::Theme::Dark
+        } else {
+            egui::Theme::Light
+        });
         ctx.set_visuals(if self.dark {
             egui::Visuals::dark()
         } else {
@@ -1642,9 +1649,24 @@ fn main() -> eframe::Result {
         viewport,
         ..Default::default()
     };
-    eframe::run_native(
+    let result = eframe::run_native(
         "de.stickelbroeck.itorganizer.native",
         options,
         Box::new(|cc| Ok(Box::new(App::new(cc)))),
-    )
+    );
+    #[cfg(windows)]
+    if let Err(error) = &result {
+        let details = error.to_string();
+        let advice = if details.to_lowercase().contains("opengl") {
+            "Bitte den Grafiktreiber installieren oder aktualisieren. Die Oberfläche benötigt OpenGL 2.0 oder neuer."
+        } else {
+            "Die Oberfläche konnte nicht gestartet werden. Bitte die folgende Meldung bei der Fehlerbeschreibung angeben."
+        };
+        rfd::MessageDialog::new()
+            .set_title("IT-Organizer Pro – Start fehlgeschlagen")
+            .set_level(rfd::MessageLevel::Error)
+            .set_description(format!("{advice}\n\n{details}"))
+            .show();
+    }
+    result
 }

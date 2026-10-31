@@ -58,6 +58,13 @@ impl Default for Terminal {
     }
 }
 impl Terminal {
+    #[cfg(feature = "ui-test")]
+    pub fn test_state(&self) -> (String, bool) {
+        (
+            self.parser.screen().contents(),
+            self.parser.screen().alternate_screen(),
+        )
+    }
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<u8> {
         self.parser.process(bytes);
         std::mem::take(&mut self.parser.callbacks_mut().replies)
