@@ -1,0 +1,52 @@
+name: Native macOS GUI VMs
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/server-workspace-1.1']
+    paths: ['.github/workflows/native-ui-vm.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: native-gui-vm-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  gui:
+    name: GUI ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: macos-arm64, runner: macos-15}
+          - {platform: macos-x64, runner: macos-15-intel}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal
+          rustup override set 1.98.1
+      - name: Download tested native package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 41220398692 --name 'it-organizer-native-${{ matrix.platform }}' --dir native/output/vm-package
+          python3 -c "import zipfile; zipfile.ZipFile('native/output/vm-package/${{ matrix.platform }}.zip').extractall('native/output/vm-package/unpacked')"
+      - name: Build explicit UI test harness
+        run: cargo build --locked --features ui-test --manifest-path native/frontend/Cargo.toml
+      - name: Native desktop and clipboard acceptance
+        run: |
+          python3 native/tests/gui_vm_test.py --frontend native/frontend/target/debug/it-organizer-native --backend 'native/output/vm-package/unpacked/${{ matrix.platform }}/IT-Organizer Pro.app/Contents/MacOS/Organizer.Backend' --output 'native/output/gui-${{ matrix.platform }}'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-gui-${{ matrix.platform }}
+          path: native/output/gui-${{ matrix.platform }}/
+          if-no-files-found: warn
+          retention-days: 14
