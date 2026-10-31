@@ -401,6 +401,7 @@ impl App {
                         self.call("status", json!({}));
                     }
                     "ssh-open" => {
+                        self.error.clear();
                         self.ssh_connected = true;
                         self.ssh_server = s(&v, "serverId");
                         self.ssh_session = s(&v, "sessionId");
@@ -419,6 +420,7 @@ impl App {
                         }
                     }
                     "vnc-open" => {
+                        self.error.clear();
                         self.vnc_connected = true;
                         self.vnc_server = s(&v, "serverId");
                         self.vnc_session = s(&v, "sessionId");

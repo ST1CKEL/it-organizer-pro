@@ -116,16 +116,16 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                 _ => "live-vnc-direct.png",
             };
             shot(ctx, &config, name);
-            app.selected = s(&config, "gateway");
-            assert!(
-                app.ssh_connected && app.vnc_connected,
-                "selection preserves sessions"
-            );
             app.vnc_input = json!({"x":73,"y":91,"buttons":0});
             state.2 = Some(Instant::now());
             state.0 += 1;
         }
         11 | 14 if state.2.unwrap().elapsed() > Duration::from_millis(500) => {
+            app.selected = s(&config, "gateway");
+            assert!(
+                app.ssh_connected && app.vnc_connected,
+                "selection preserves sessions"
+            );
             let id = if state.0 == 11 {
                 s(&config, "target")
             } else {
@@ -136,6 +136,7 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
             app.vnc_texture = None;
             app.vnc_pending = None;
             if state.0 == 11 {
+                app.sidebar_open = false;
                 ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(820.0, 620.0)));
             }
             state.0 += 1;

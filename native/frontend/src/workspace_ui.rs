@@ -466,6 +466,10 @@ impl App {
                         .fit_to_exact_size(display)
                         .sense(egui::Sense::click_and_drag()),
                 );
+                #[cfg(feature = "ui-test")]
+                if std::env::var_os("ITOP_UI_LIVE_CONFIG").is_some() {
+                    response.scroll_to_me(Some(egui::Align::Max));
+                }
                 if response.clicked() {
                     response.request_focus();
                 }

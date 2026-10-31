@@ -210,7 +210,7 @@ impl App {
                 self.section = Section::Overview;
             }
         }
-        let height = (ui.available_height() - 310.0).max(90.0);
+        let height = (ui.available_height() - 230.0).max(90.0);
         egui::ScrollArea::vertical()
             .id_salt("server-list")
             .max_height(height)
