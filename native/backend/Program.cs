@@ -3,6 +3,10 @@ using System.Text;
 using System.Text.Json;
 using Organizer;
 
+// JSON-RPC is UTF-8 on every platform, independently of the Windows console code page.
+Console.InputEncoding = new UTF8Encoding(false);
+Console.OutputEncoding = new UTF8Encoding(false);
+
 if (args.Length == 2 && args[0] == "--mcp")
 {
     await Protocol.McpClient(args[1]);

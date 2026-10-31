@@ -183,6 +183,11 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                     .any(|p| p["joined"] == true) =>
             {
                 state.profile = profile_id(app);
+                assert_eq!(
+                    s(&list(&app.snapshot["context"], "profiles")[0], "name"),
+                    "Teamprüfung – gemeinsame Infrastruktur",
+                    "Unicode workspace name must survive the native JSON-RPC round trip"
+                );
                 if activate(ctx, &format!("open-{}", state.profile)) {
                     step = 4;
                 }

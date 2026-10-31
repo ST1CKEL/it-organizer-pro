@@ -2,7 +2,7 @@
 import json, os, pathlib, sys, tomllib, xml.etree.ElementTree as ET
 root=pathlib.Path(__file__).resolve().parents[2]
 output=pathlib.Path(sys.argv[1]);output.parent.mkdir(parents=True,exist_ok=True)
-registry=pathlib.Path(os.environ.get('CARGO_HOME',pathlib.Path.home()/'.cargo'))/'registry/src'
+registries=list(dict.fromkeys([pathlib.Path(os.environ.get('CARGO_HOME',pathlib.Path.home()/'.cargo'))/'registry/src',pathlib.Path.home()/'.cargo/registry/src']))
 sections=['IT-Organizer Pro: third-party license notices\nVersions are recorded in the included source lockfiles.\n']
 seen=set()
 for lock in [root/'native/frontend/Cargo.lock',root/'native/migration/Cargo.lock']:
@@ -10,7 +10,7 @@ for lock in [root/'native/frontend/Cargo.lock',root/'native/migration/Cargo.lock
         key=(package['name'],package['version'])
         if key in seen or 'source' not in package:continue
         seen.add(key)
-        directories=list(registry.glob(f'*/{key[0]}-{key[1]}'))
+        directories=[directory for registry in registries for directory in registry.glob(f'*/{key[0]}-{key[1]}')]
         if not directories:continue # Another platform's dependency, not built on this runner.
         directory=directories[0];manifest=tomllib.loads((directory/'Cargo.toml').read_text())['package']
         sections.append(f'\n=== {key[0]} {key[1]} ===\nLicense: {manifest.get("license","see upstream license file")}\nSource: {manifest.get("repository","")}\n')

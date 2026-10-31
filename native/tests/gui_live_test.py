@@ -10,6 +10,7 @@ from catalog_mcp_test import Rpc
 class Fixtures:
  def __init__(self):
   self.key=paramiko.RSAKey.generate(2048);self.allowed='';self.clients=[];self.processes=[];self.events=[];self.authenticated=0
+  self.container_dir=tempfile.TemporaryDirectory(prefix='itop-tui-containers-')
   self.ssh=self.listen();self.vnc=self.listen()
   threading.Thread(target=self.serve,args=(self.ssh,self.handle_ssh),daemon=True).start()
   threading.Thread(target=self.serve,args=(self.vnc,self.handle_vnc),daemon=True).start()
@@ -25,6 +26,22 @@ class Fixtures:
     except (OSError,EOFError,paramiko.SSHException):pass
     finally:conn.close();self.clients.remove(conn)
    threading.Thread(target=run,args=(conn,),daemon=True).start()
+ def stop_process(self,process):
+  if process.poll() is None:
+   try:os.killpg(process.pid,signal.SIGHUP)
+   except ProcessLookupError:pass
+   try:process.wait(timeout=2)
+   except subprocess.TimeoutExpired:pass
+  cid=getattr(process,'itop_cid',None)
+  if cid and pathlib.Path(cid).exists():
+   try:value=pathlib.Path(cid).read_text().strip()
+   except FileNotFoundError:value=''
+   if len(value)==64 and all(c in '0123456789abcdef' for c in value):
+    subprocess.run(['podman','rm','--force','--time','0','--ignore',value],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=8)
+  if process.poll() is None:
+   try:os.killpg(process.pid,signal.SIGKILL)
+   except ProcessLookupError:pass
+   process.wait(timeout=3)
  def handle_ssh(self,conn):
   owner=self
   class Server(paramiko.ServerInterface):
@@ -43,8 +60,12 @@ class Fixtures:
    def check_channel_shell_request(self,channel):
     master,slave=pty.openpty();self.master=master;self.resize(*self.size)
     command=['bash','--noprofile','--norc']
-    if image:=os.environ.get('ITOP_TUI_CONTAINER'):command=['podman','run','--rm','--network','none','-it','-e','PS1=itop-vm$ ',image]+command
+    cid=None
+    if image:=os.environ.get('ITOP_TUI_CONTAINER'):
+     cid=str(pathlib.Path(owner.container_dir.name)/(os.urandom(12).hex()+'.cid'))
+     command=['podman','run','--rm','--cidfile',cid,'--network','none','-it','-e','PS1=itop-vm$ ',image]+command
     self.process=subprocess.Popen(command,stdin=slave,stdout=slave,stderr=slave,start_new_session=True,env=dict(os.environ,TERM='xterm-256color',PS1='itop-vm$ '));owner.processes.append(self.process);os.close(slave)
+    self.process.itop_cid=cid
     def copy():
      try:
       while not channel.closed and self.process.poll() is None:
@@ -60,9 +81,7 @@ class Fixtures:
      except (OSError,EOFError):pass
      finally:
       channel.close();os.close(master)
-      if self.process.poll() is None:
-       try:os.killpg(self.process.pid,signal.SIGTERM)
-       except ProcessLookupError:pass
+      owner.stop_process(self.process)
     threading.Thread(target=copy,daemon=True).start();return True
   transport=paramiko.Transport(conn);transport.add_server_key(self.key);server=Server()
   try:
@@ -109,10 +128,8 @@ class Fixtures:
    try:conn.shutdown(2)
    except OSError:pass
    conn.close()
-  for process in self.processes:
-   if process.poll() is None:
-    try:os.killpg(process.pid,signal.SIGTERM)
-    except ProcessLookupError:pass
+  for process in self.processes:self.stop_process(process)
+  self.container_dir.cleanup()
 
 if __name__=='__main__':
  parser=argparse.ArgumentParser();parser.add_argument('--frontend',required=True);parser.add_argument('--backend',required=True);parser.add_argument('--output',required=True);args=parser.parse_args()
