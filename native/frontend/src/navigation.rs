@@ -374,6 +374,14 @@ impl App {
     }
 }
 
+pub(super) fn search_shortcut(events: &[egui::Event], remote: bool) -> bool {
+    events.iter().any(|event| {
+        matches!(event,
+        egui::Event::Key { key: egui::Key::K, pressed: true, modifiers, .. }
+        if modifiers.command && (!remote || modifiers.shift))
+    })
+}
+
 // Compare digit runs without parsing integers, including arbitrarily long server numbers.
 pub(super) fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     let a = a.to_lowercase();
@@ -417,6 +425,30 @@ pub(super) fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn search_shortcut_keeps_key_event_modifiers_after_release() {
+        let mut key = egui::Event::Key {
+            key: egui::Key::K,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        };
+        assert!(search_shortcut(&[key.clone()], false));
+        assert!(!search_shortcut(&[key.clone()], true));
+        if let egui::Event::Key { modifiers, .. } = &mut key {
+            modifiers.shift = true;
+        }
+        let release = egui::Event::Key {
+            key: egui::Key::K,
+            physical_key: None,
+            pressed: false,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        assert!(search_shortcut(&[key, release.clone()], true));
+        assert!(!search_shortcut(&[release], false));
+    }
     #[test]
     fn natural_server_names() {
         assert!(natural_cmp("apps-2", "apps-10").is_lt());

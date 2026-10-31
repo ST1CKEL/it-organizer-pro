@@ -1493,9 +1493,12 @@ impl eframe::App for App {
         ui_test::drive(self, ui.ctx());
         let ctx = ui.ctx().clone();
         if self.unlocked
-            && (!matches!(self.section, Section::Ssh | Section::Vnc)
-                || ctx.input(|i| i.modifiers.shift))
-            && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::K))
+            && ctx.input(|i| {
+                navigation::search_shortcut(
+                    &i.events,
+                    matches!(self.section, Section::Ssh | Section::Vnc),
+                )
+            })
         {
             self.sidebar_open = true;
             ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique("server-search")));
