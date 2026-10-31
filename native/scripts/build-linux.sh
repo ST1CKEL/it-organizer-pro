@@ -23,6 +23,8 @@ install_binary "$ROOT/native/migration/target/release/itop-legacy-import" itop-l
 install_binary "$ROOT/native/migration/target/release/itop-key-export" itop-key-export
 install -m 644 "$ROOT/assets/stickelbroeck-mark.png" "$OUT/icon.png"
 install -m 644 "$ROOT/native/README.md" "$OUT/LIESMICH.md"
+install -m 644 "$ROOT/native/MANUAL-ACCEPTANCE.md" "$OUT/MANUAL-ACCEPTANCE.md"
+install -m 644 "$ROOT/native/VALIDATION.md" "$OUT/VALIDATION.md"
 mkdir -p "$OUT/licenses"
 cp "$ROOT/assets/fonts/LICENSE" "$OUT/licenses/RedHatText-LICENSE"
 cp "$ROOT/assets/fonts/SourceCodePro-LICENSE.md" "$OUT/licenses/SourceCodePro-LICENSE.md"

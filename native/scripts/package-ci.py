@@ -15,6 +15,7 @@ shutil.copy2(root/f'native/frontend/target/release/it-organizer-native{suffix}',
 shutil.copy2(root/f'native/migration/target/release/itop-legacy-import{suffix}',binaries/f'itop-legacy-import{suffix}')
 shutil.copy2(root/f'native/migration/target/release/itop-key-export{suffix}',binaries/f'itop-key-export{suffix}')
 shutil.copy2(root/'native/README.md',out/'LIESMICH.md')
+for name in ['MANUAL-ACCEPTANCE.md','VALIDATION.md']:shutil.copy2(root/'native'/name,out/name)
 licenses=out/'licenses';licenses.mkdir(exist_ok=True)
 for name in ['LICENSE','SourceCodePro-LICENSE.md']:shutil.copy2(root/'assets/fonts'/name,licenses/name)
 if mac:

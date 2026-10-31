@@ -105,6 +105,8 @@ Die native Ausgabe prüft ausschließlich `https://stickelbroeck.com/updates/it-
 
 Das geprüfte Paket wird an einen gewählten Ort heruntergeladen. Die Installation erfolgt nach Schließen der App. Ein automatischer Austausch einer laufenden Installation ist nicht implementiert.
 
+Die vollständige plattformweise Bedienabnahme steht in der [Abnahmecheckliste](MANUAL-ACCEPTANCE.md).
+
 ## Entwicklung und Prüfungen
 
 - `dotnet run --project native/tests/Organizer.Tests.csproj` – Tresor, CRUD, Backups, Wiederherstellung, Migration, Pfadschutz und unabhängiger Minisign-Testvektor.
