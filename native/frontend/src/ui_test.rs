@@ -147,6 +147,13 @@ fn clipboard_test(app: &mut App) {
     }
 }
 pub fn capture(app: &mut App, ctx: &egui::Context) {
+    let clipboard_mode = std::env::var_os("ITOP_UI_CLIPBOARD_TEST").is_some();
+    if !clipboard_mode
+        && std::env::var("ITOP_UI_VIEW").unwrap_or_default() != "locked"
+        && !app.unlocked
+    {
+        return;
+    }
     if std::env::var_os("ITOP_UI_CLIPBOARD_TEST").is_some() && CLIPBOARD_TEST.lock().unwrap().0 < 3
     {
         return;
@@ -158,6 +165,11 @@ pub fn capture(app: &mut App, ctx: &egui::Context) {
             && app.busy.is_empty()
         {
             app.test_captured = true;
+            if !clipboard_mode {
+                if let Ok(path) = std::env::var("ITOP_UI_REPORT") {
+                    std::fs::write(path,json!({"unlocked":app.unlocked,"section":app.section.as_str(),"servers":list(&app.snapshot,"servers").len()}).to_string()).unwrap();
+                }
+            }
             let ctx = ctx.clone();
             ctx.clone()
                 .send_viewport_cmd(egui::ViewportCommand::Screenshot(

@@ -6,9 +6,10 @@ frontend=str(pathlib.Path(args.frontend).resolve());backend=str(pathlib.Path(arg
 for view,theme,size in [('server','dark',''),('server','light','small'),('credentials','light',''),('keys','dark',''),('vnc-form','dark','small'),('credential-form','light','small'),('ssh','dark','')]:
  with tempfile.TemporaryDirectory(prefix='itop-ui-') as directory:
   shot=output/f'{view}-{theme}{"-small" if size else ""}.png'
-  env=dict(os.environ,ITOP_DATA_DIR=str(pathlib.Path(directory).resolve()),ITOP_BACKEND=backend,ITOP_UI_SHOT=str(shot),ITOP_UI_VIEW=view,ITOP_UI_THEME=theme,ITOP_UI_SIZE=size)
+  env=dict(os.environ,ITOP_DATA_DIR=str(pathlib.Path(directory).resolve()),ITOP_BACKEND=backend,ITOP_UI_SHOT=str(shot),ITOP_UI_VIEW=view,ITOP_UI_THEME=theme,ITOP_UI_SIZE=size,ITOP_UI_REPORT=str(shot.with_suffix('.json')))
   result=subprocess.run([frontend],env=env,capture_output=True,text=True,timeout=35)
   assert result.returncode==0 and shot.exists() and shot.stat().st_size>1000,(view,result.stdout,result.stderr)
+  assert json.loads(shot.with_suffix('.json').read_text())['unlocked'], 'render requires an initialized and unlocked backend'
   print('PASS native VM render',view,theme,size or 'standard',flush=True)
 with tempfile.TemporaryDirectory(prefix='itop-ui-') as directory:
  report=output/'clipboard-report.json';shot=output/'clipboard-lock.png'
