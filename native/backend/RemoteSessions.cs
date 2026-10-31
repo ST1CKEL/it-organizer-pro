@@ -420,6 +420,15 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
         vncSession = "";
     }
 
+    public void ProfileChanged(string serverId)
+    {
+        lock (gate)
+        {
+            if (vncTarget?.Id == serverId)
+                Close("vnc");
+        }
+    }
+
     public void Close(string kind, string? sessionId = null)
     {
         lock (gate)

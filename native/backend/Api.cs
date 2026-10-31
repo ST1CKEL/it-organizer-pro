@@ -278,7 +278,7 @@ public sealed class Api(Workspace workspace)
                     server.Vnc = profile;
                     return true;
                 });
-                Remote.Close("vnc");
+                Remote.ProfileChanged(S(a, "id"));
                 return result;
             }
             case "save-credential":

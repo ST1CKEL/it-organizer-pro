@@ -160,6 +160,9 @@ with tempfile.TemporaryDirectory(prefix='itop-remote-') as directory:
             connection=rpc.call('vnc-open',dict(id=target_id))
             until(lambda:rpc.call('vnc-io',dict(sessionId=connection['sessionId'])).get('width')==2)
             assert rpc.call('ssh-io',dict(sessionId=session))['connected']
+            if not gateway:
+                rpc.call('save-vnc-profile',dict(id=target,profile=dict(transport='direct',host='127.0.0.1',port=5900,credentialId=remote_credential)))
+                assert rpc.call('vnc-io',dict(sessionId=connection['sessionId']))['connected'], 'editing another server must retain active VNC'
             assert not rpc.request('vnc-io',dict(sessionId='stale'))['ok']
             rpc.call('remote-close',dict(kind='vnc',sessionId='stale'))
             assert rpc.call('vnc-io',dict(sessionId=connection['sessionId']))['connected']
