@@ -14,6 +14,7 @@ pub(super) struct Palette {
     pub selected: Color32,
     pub accent: Color32,
     pub danger: Color32,
+    pub warning: Color32,
 }
 impl Palette {
     pub fn new(dark: bool) -> Self {
@@ -29,6 +30,7 @@ impl Palette {
                 selected: Color32::from_rgb(31, 48, 65),
                 accent: Color32::from_rgb(71, 158, 245),
                 danger: Color32::from_rgb(241, 112, 123),
+                warning: Color32::from_rgb(250, 188, 111),
             }
         } else {
             Self {
@@ -42,6 +44,7 @@ impl Palette {
                 selected: Color32::from_rgb(235, 243, 252),
                 accent: Color32::from_rgb(15, 108, 189),
                 danger: Color32::from_rgb(177, 14, 28),
+                warning: Color32::from_rgb(138, 69, 0),
             }
         }
     }
@@ -115,11 +118,7 @@ pub(super) fn apply(ctx: &egui::Context, dark: bool, density: Density, reduce_mo
     style.visuals.code_bg_color = p.navigation;
     style.visuals.hyperlink_color = p.accent;
     style.visuals.error_fg_color = p.danger;
-    style.visuals.warn_fg_color = if dark {
-        Color32::from_rgb(250, 188, 111)
-    } else {
-        Color32::from_rgb(138, 69, 0)
-    };
+    style.visuals.warn_fg_color = p.warning;
     style.visuals.selection.bg_fill = p.selected;
     style.visuals.selection.stroke = Stroke::new(1.5, p.accent);
     style.visuals.window_corner_radius = egui::CornerRadius::same(8);
@@ -146,6 +145,9 @@ pub(super) fn apply(ctx: &egui::Context, dark: bool, density: Density, reduce_mo
     ctx.set_global_style(style);
 }
 pub(super) fn primary(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    primary_sized(ui, label, egui::Vec2::ZERO)
+}
+pub(super) fn primary_sized(ui: &mut egui::Ui, label: &str, size: egui::Vec2) -> egui::Response {
     ui.scope(|ui| {
         let widget = &mut ui.style_mut().visuals.widgets.inactive;
         widget.weak_bg_fill = Color32::from_rgb(15, 108, 189);
@@ -153,9 +155,7 @@ pub(super) fn primary(ui: &mut egui::Ui, label: &str) -> egui::Response {
         widget.bg_stroke = Stroke::NONE;
         ui.style_mut().visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(17, 94, 163);
         ui.style_mut().visuals.widgets.active.weak_bg_fill = Color32::from_rgb(12, 59, 94);
-        ui.add(egui::Button::new(
-            RichText::new(label).color(Color32::WHITE),
-        ))
+        ui.add(egui::Button::new(RichText::new(label).color(Color32::WHITE)).min_size(size))
     })
     .inner
 }
@@ -227,7 +227,7 @@ mod tests {
         for dark in [false, true] {
             let p = Palette::new(dark);
             for bg in [p.canvas, p.navigation, p.surface, p.selected] {
-                for fg in [p.text, p.secondary, p.accent, p.danger] {
+                for fg in [p.text, p.secondary, p.accent, p.danger, p.warning] {
                     assert!(contrast(fg, bg) >= 4.5, "{fg:?} on {bg:?}");
                 }
             }

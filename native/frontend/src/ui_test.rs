@@ -214,7 +214,7 @@ pub fn capture(app: &mut App, ctx: &egui::Context) {
             app.test_captured = true;
             if !clipboard_mode {
                 if let Ok(path) = std::env::var("ITOP_UI_REPORT") {
-                    std::fs::write(path,json!({"unlocked":app.unlocked,"section":app.section.as_str(),"servers":list(&app.snapshot,"servers").len(),"sidebarToolsVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-tools-visible"))),"sidebarSearchVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-search-visible"))),"sidebarSelectionVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-selection-visible")))}).to_string()).unwrap();
+                    std::fs::write(path,json!({"lockFormVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-lock-form-visible"))),"unlocked":app.unlocked,"section":app.section.as_str(),"servers":list(&app.snapshot,"servers").len(),"sidebarToolsVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-tools-visible"))),"sidebarSearchVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-search-visible"))),"sidebarSelectionVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-selection-visible")))}).to_string()).unwrap();
                 }
             }
             let ctx = ctx.clone();

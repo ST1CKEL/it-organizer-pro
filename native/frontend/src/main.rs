@@ -18,7 +18,7 @@ mod ui_live_test;
 #[cfg(feature = "ui-test")]
 mod ui_test;
 use bridge::Bridge;
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use forms::{Form, Kind, list, s};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -657,68 +657,42 @@ impl App {
         let exists = self.status["workspace"]["exists"]
             .as_bool()
             .unwrap_or(false);
-        ui.vertical_centered(|ui|{
-            ui.add_space((ui.available_height()-440.0).max(20.0)/3.0);
-            ui.set_max_width(470.0);
-            self.brand(ui);
-            ui.add_space(22.0);
-            self.theme(ui);
-            ui.add_space(22.0);
-            ui.heading(if exists{
-                "Arbeitsbereich entsperren"
-            }else{
-                "Arbeitsbereich einrichten"
-            });
-            ui.label(if exists{
-                "Deine Daten werden nach Eingabe der Master-Passphrase entschlüsselt."
-            }else{
-                "Lege eine Master-Passphrase fest. Danach fügst du deinen ersten eigenen Server hinzu."
-            });
-            ui.add_space(15.0);
-            ui.label("Master-Passphrase");
-            let response=ui.add(egui::TextEdit::singleline(&mut self.password).password(true).desired_width(420.0));
-            if !exists{
-                ui.label("Passphrase wiederholen");
-                ui.add(egui::TextEdit::singleline(&mut self.confirm).password(true).desired_width(420.0));
-                ui.small("Mindestens 12 Zeichen. Ohne Passphrase ist eine Wiederherstellung nur aus einer lesbaren Sicherung möglich.");
-
-            }let enter=response.lost_focus()&&ui.input(|i|i.key_pressed(egui::Key::Enter));
-            if (ui.add_enabled(!self.busy.contains("unlock")&&self.bridge.is_some()&&self.status.get("workspace").is_some(),egui::Button::new(RichText::new(if exists{
-                "Entsperren"
-            }else{
-                "Arbeitsbereich anlegen"
-            }).color(Color32::WHITE)).fill(Color32::from_rgb(15,108,189)).min_size(egui::vec2(420.0,40.0))).clicked()||enter)&&!self.busy.contains("unlock"){
-                if !exists&&self.password!=self.confirm{
-                    self.error="Die Passphrasen stimmen nicht überein.".into();
-
-                }else{
-                    self.call("unlock",json!({
-                        "password":self.password,"create":!exists
-                    }));
-                    self.password.zeroize();
-                    self.confirm.zeroize();
-
+        let busy = self.busy.contains("unlock");
+        let ready = !busy && self.bridge.is_some() && self.status.get("workspace").is_some();
+        let top_space = (ui.available_height() - 440.0).max(20.0) / 3.0;
+        egui::ScrollArea::vertical().show(ui,|ui| {
+            ui.vertical_centered(|ui| {
+                ui.add_space(top_space);
+                ui.set_max_width(470.0);
+                self.brand(ui);
+                ui.add_space(20.0);
+                self.theme(ui);
+                ui.add_space(20.0);
+                ui.heading(if exists {"Arbeitsbereich entsperren"} else {"Arbeitsbereich einrichten"});
+                ui.label(if exists {"Deine Daten werden nach Eingabe der Master-Passphrase entschlüsselt."} else {"Lege eine Master-Passphrase fest. Danach fügst du deinen ersten eigenen Server hinzu."});
+                ui.add_space(16.0);
+                let label=ui.label("Master-Passphrase");
+                let response=ui.add(egui::TextEdit::singleline(&mut self.password).password(true).desired_width(420.0)).labelled_by(label.id);
+                if ready && ui.memory(|memory|memory.focused().is_none()) {response.request_focus();}
+                if !exists {
+                    let label=ui.label("Passphrase wiederholen");
+                    ui.add(egui::TextEdit::singleline(&mut self.confirm).password(true).desired_width(420.0)).labelled_by(label.id);
+                    ui.small("Mindestens 12 Zeichen. Ohne Passphrase ist eine Wiederherstellung nur aus einer lesbaren Sicherung möglich.");
                 }
-            }
-            if ui.button("Sicherung wiederherstellen").clicked(){
-                self.file_form("Sicherung öffnen","preview-backup",false,"itbackup",json!({
-
-                }));
-
-            }
-            if exists && ui.button("Vorherigen Stand prüfen").clicked(){
-                self.form=Some(Form::new("Vorherigen Stand öffnen","preview-previous").field("password","Master-Passphrase dieses Stands","",Kind::Password));
-
-            }
-            if self.busy.contains("unlock"){
-                ui.spinner();
-                ui.label("Arbeitsbereich wird entschlüsselt …");
-
-            }
-            if !self.error.is_empty(){
-                ui.colored_label(design::Palette::new(self.dark).danger,&self.error);
-
-            }
+                let enter=response.lost_focus() && ui.input(|input|input.key_pressed(egui::Key::Enter));
+                let unlock=ui.add_enabled_ui(ready,|ui|design::primary_sized(ui,if exists {"Entsperren"} else {"Arbeitsbereich anlegen"},egui::vec2(420.0,40.0))).inner;
+                #[cfg(feature="ui-test")]
+                ui.ctx().data_mut(|data| data.insert_temp(egui::Id::unique("test-lock-form-visible"),ui.clip_rect().contains_rect(response.rect) && ui.clip_rect().contains_rect(unlock.rect)));
+                let clicked=unlock.clicked();
+                if ready && (clicked || enter) {
+                    if !exists && self.password!=self.confirm {self.error="Die Passphrasen stimmen nicht überein.".into();}
+                    else {self.call("unlock",json!({"password":self.password,"create":!exists}));self.password.zeroize();self.confirm.zeroize();}
+                }
+                if ui.button("Sicherung wiederherstellen").clicked() {self.file_form("Sicherung öffnen","preview-backup",false,"itbackup",json!({}));}
+                if exists && ui.button("Vorherigen Stand prüfen").clicked() {self.form=Some(Form::new("Vorherigen Stand öffnen","preview-previous").field("password","Master-Passphrase dieses Stands","",Kind::Password));}
+                if busy {ui.spinner();ui.label("Arbeitsbereich wird entschlüsselt …");}
+                if !self.error.is_empty() {ui.colored_label(design::Palette::new(self.dark).danger,&self.error);}
+            });
         });
     }
     fn import_key(&mut self) {
@@ -1219,13 +1193,13 @@ impl App {
         if monitor["supported"] == true
             && (monitor["sessionConnected"] != true || monitor["systemConnected"] != true)
         {
-            ui.colored_label(Color32::from_rgb(200,110,50), "Betriebssystem-Sperrüberwachung ist nicht vollständig verbunden. Die automatische Inaktivitätssperre bleibt aktiv.");
+            ui.colored_label(ui.visuals().warn_fg_color, "Betriebssystem-Sperrüberwachung ist nicht vollständig verbunden. Die automatische Inaktivitätssperre bleibt aktiv.");
         } else if monitor["supported"] != true {
             ui.label("Auf diesem System ist die Desktop-Sperrüberwachung noch nicht verfügbar. Die App sperrt nach Inaktivität.");
         }
         if !s(&self.status, "backupError").is_empty() {
             ui.colored_label(
-                Color32::from_rgb(220, 95, 75),
+                ui.visuals().error_fg_color,
                 format!("Automatische Sicherung: {}", s(&self.status, "backupError")),
             );
         }

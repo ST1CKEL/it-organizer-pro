@@ -61,6 +61,8 @@ def run(name, view, theme, size='', sidebar=False, query='', keyboard=False):
             assert all(report.values()), report
         else:
             assert report['unlocked'] == (view != 'locked'), (name, report)
+            if view == 'locked':
+                assert report['lockFormVisible'], (name, report)
             assert (args.output / (name + '.png')).stat().st_size > 1000
             if sidebar and view == 'server':
                 assert all(report[key] for key in ['sidebarToolsVisible', 'sidebarSearchVisible',
