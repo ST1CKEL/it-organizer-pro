@@ -52,3 +52,9 @@ Für jede Plattform Paket-SHA-256, Betriebssystemversion, Architektur, Datum, Pr
 Der Nutzer hat den Abschluss mit den lokal verfügbaren Prüfungen gewählt. Die offenen Mac-Pakete und manuellen Durchläufe sind zurückgestellt. Die konkreten Quellstände, Nachweise und die GitHub-Abrechnungsblockade stehen in [VALIDATION.md](VALIDATION.md). Automatisierte Desktop-Szenarien und durchgesehene Aufnahmen werden nicht als vollständig handbedienter Durchlauf aller zehn Szenarien ausgegeben.
 
 Windows-Herausgebersignatur und Apple-Notarisierung sind separate Veröffentlichungsschritte. Die bestehende fehlende System-Sperrereignisüberwachung auf Windows/macOS bleibt in den Einstellungen dokumentiert; manuelle App-Sperre und Inaktivitätssperre werden hier geprüft.
+
+## Weiterer Ausbau 2026
+
+Die getrennte Fluent-Vorschau ist ein Entwicklungsstand. 18 Linux-Ansichten, Befehlsnavigation und Einrichten/Entsperren mit egui-Tastaturereignissen sowie reale SSH-/VNC-Szenarien sind automatisiert geprüft. Das ist keine vollständige manuelle Plattformabnahme.
+
+Noch auszuführen: vollständige reale Tastatur- und Bedienhilfenbedienung aller Formulare, Auswahl-/Fehler-/Bestätigungsabläufe, tatsächlicher Systemfarbschemawechsel, erneute Windows-/Mac-Prüfung des neuen Gestaltungsstands sowie sämtliche Rollen-/Mehrclient-/Konfliktprüfungen nach Implementierung der gemeinsamen Bestände. Gesamtziel und weiter offene Funktionen: `DESIGN-2026.md`.

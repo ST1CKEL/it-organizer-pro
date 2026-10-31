@@ -53,6 +53,7 @@ LAUNCHER
 chmod 755 "$OUT/install-launcher.sh"
 python3 "$ROOT/native/scripts/collect-licenses.py" "$OUT/licenses/THIRD-PARTY-NOTICES.txt"
 install -m 644 "$ROOT/native/DESIGN-2026.md" "$OUT/DESIGN-2026.md"
+install -m 644 "$ROOT/native/TEAM-ARCHITECTURE-2026.md" "$OUT/TEAM-ARCHITECTURE-2026.md"
 python3 - "$ROOT" "$OUT" <<'PYINFO'
 import pathlib,sys,json,subprocess
 root=pathlib.Path(sys.argv[1]);out=pathlib.Path(sys.argv[2])

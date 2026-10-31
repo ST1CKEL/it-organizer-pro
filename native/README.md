@@ -130,7 +130,7 @@ Die vollständige plattformweise Bedienabnahme steht in der [Abnahmecheckliste](
 - Die Python-Netzwerktests verwenden `native/tests/requirements.txt` und unterstützen `ITOP_TEST_BACKEND` für Paketprüfungen.
 - `native/scripts/build-linux.sh` – eigenständiges Linux-x64-Paket; benötigt .NET SDK 10 und Rust 1.98.1 oder neuer.
 - `ITOP_OUTPUT_ROOT=/absoluter/vorschauordner ITOP_ARCHIVE_NAME=fluent-preview.tar.gz native/scripts/build-linux.sh` baut eine getrennte Linux-Vorschau. Die Ausgabe enthält Quellstand und Entwicklungsstatus in `BUILD-INFO.json`; der Produktions-Build enthält keinen UI-Testtreiber.
-- `python3 native/tests/gui_fluent_test.py --frontend /pfad/zum/ui-test-frontend --backend /pfad/zum/backend --output /pfad/zu/nachweisen` prüft 18 native Ansichten und die Befehlsübersicht mit echten egui-Tastaturereignissen. In einem getrennten Grafikdesktop ausführen; sämtliche Bestände werden temporär angelegt.
+- `python3 native/tests/gui_fluent_test.py --frontend /pfad/zum/ui-test-frontend --backend /pfad/zum/backend --output /pfad/zu/nachweisen` prüft 18 native Ansichten sowie Befehls- und Passphraseneingaben mit egui-Tastaturereignissen. `--only szenario-name` führt einzelne Szenarien aus. In einem getrennten Grafikdesktop ausführen; sämtliche Bestände werden temporär angelegt.
 - `ui-test` ist ein ausdrücklich aktiviertes Rust-Testfeature für Bildschirmaufnahmen. Veröffentlichte Builds enthalten es nicht. Testdaten werden nie in einen Produktiv-Arbeitsbereich eingefügt.
 
 Lokale Prüfungen ersetzen keine unabhängige Sicherheitsprüfung. Windows- und macOS-Builds sowie deren Signierung/Notarisierung müssen separat geprüft werden. Der bisherige stabile Download wird durch diesen Arbeitsstand nicht ersetzt.

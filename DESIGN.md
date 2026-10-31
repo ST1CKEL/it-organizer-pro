@@ -36,3 +36,7 @@ Die Serverliste bleibt eine flache, nach Sammlung gruppierte Liste. Serverbereic
 Eine veränderbare, einklappbare Serverliste führt zur Arbeitsfläche des ausgewählten Servers. Adresse und Verbindungsaktionen stehen im Kopf; fünf Hauptreiter ordnen Übersicht, Verbindungen, Zugänge, Schlüssel und Dokumentation. Globale Tresoransichten sind eigenständige Arbeitsbereiche. Treffermengen und Filterzustände sind sichtbar; Daten und bestätigte Verbindungen werden sprachlich unterschieden.
 
 Die bestehende native Farb- und Schriftgestaltung bleibt erhalten. Das Terminal verwendet einen ruhigen dunklen Hintergrund, Source Code Pro, native Zellendarstellung und die vom entfernten Programm gelieferten ANSI-Farben. Kleine Fenster klappen die Serverliste zunächst ein; Terminal und VNC nutzen die verbleibende Arbeitsfläche. Generator und Zuordnungen bleiben direkt in den betreffenden Formularen und Detailansichten.
+
+## Nativer Ausbau 2026 in Richtung Fluent 2
+
+Der neue Entwicklungsstand verwendet neutrale Flächen, blaue Hauptaktionen, klare Auswahlindikatoren und einheitliche Dialoge. Red Hat Text und Source Code Pro bleiben lokal eingebunden. Die Befehlsübersicht ergänzt die serverzentrierte Navigation; persönliche Darstellungseinstellungen berücksichtigen Systemfarbschema, Dichte und reduzierte Bewegung. Der vollständige Ausbau mit weiteren Verwaltungsabläufen und Zusammenarbeit wird anhand von [native/DESIGN-2026.md](native/DESIGN-2026.md) verfolgt.

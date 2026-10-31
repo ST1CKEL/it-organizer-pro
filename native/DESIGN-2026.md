@@ -37,3 +37,9 @@ Der Stand wird anhand der Implementierung und ausgeführter Prüfungen fortgesch
 ## Ausgangsbasis
 
 Quellstand `76ad499`: native Serverarbeitsfläche, Schlüssel-/Passworttresor, vt100-Terminal, direkte/getunnelte VNC-Verbindungen und verschlüsselte Migration/Sicherungen vorhanden. 14 Frontendprüfungen und zusätzliche aktuelle Linux-/Windows-Ansichten belegt in `VALIDATION.md`. Der gemeinsame Bestand existiert noch nicht; `Workspace` schützt den Einzeltresor absichtlich mit exklusiver Dateisperre.
+
+## Nachgewiesener Zwischenstand
+
+Produktcode `afb3f8c`: gemeinsame Gestaltung und Komponenten, persönliche Darstellung und Befehlsübersicht implementiert; 19 Frontendprüfungen, 18 Linux-Ansichten, Befehls- und Passphrasen-Ereignisabläufe sowie echte SSH-/VNC-/Restore-Szenarien erfolgreich. Die getrennte Linux-Vorschau ist unter `native/output/fluent-preview/` erzeugt. Die oben genannten vollständigen Abnahmepunkte bleiben bis zur jeweiligen Funktions- und Plattformprüfung offen. Details: `VALIDATION.md`.
+
+Nächste Arbeit: weitere Verwaltungs-/Verbindungsbedienung und Umsetzung des gemeinsamen Bestands. Der [Team-Entwurf](TEAM-ARCHITECTURE-2026.md) hält Rollen, Einladungen, Konfliktbehandlung und erforderliche Mehrclientprüfungen fest; er bezeichnet keine bereits vorhandene Funktion.
