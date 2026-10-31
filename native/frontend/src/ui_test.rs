@@ -93,6 +93,18 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
             _ => {}
         }
     }
+    if app.unlocked && std::env::var_os("ITOP_UI_SHOW_SIDEBAR").is_some() {
+        app.sidebar_open = true;
+        app.sidebar_initialized = true;
+    }
+    if app.unlocked && std::env::var_os("ITOP_UI_ACTIVE_SESSIONS").is_some() {
+        app.ssh_connected = true;
+        app.ssh_server = "visual-1".into();
+        app.vnc_connected = true;
+        app.vnc_server = "visual-3".into();
+        // These are static rendering fixtures, never backend sessions.
+        app.remote_poll = Instant::now();
+    }
     clipboard_test(app);
 }
 static CLIPBOARD_TEST: std::sync::Mutex<(u8, Option<Instant>)> = std::sync::Mutex::new((0, None));
@@ -178,7 +190,7 @@ pub fn capture(app: &mut App, ctx: &egui::Context) {
             app.test_captured = true;
             if !clipboard_mode {
                 if let Ok(path) = std::env::var("ITOP_UI_REPORT") {
-                    std::fs::write(path,json!({"unlocked":app.unlocked,"section":app.section.as_str(),"servers":list(&app.snapshot,"servers").len()}).to_string()).unwrap();
+                    std::fs::write(path,json!({"unlocked":app.unlocked,"section":app.section.as_str(),"servers":list(&app.snapshot,"servers").len(),"sidebarToolsVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-tools-visible"))),"sidebarSearchVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-search-visible"))),"sidebarSelectionVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-selection-visible")))}).to_string()).unwrap();
                 }
             }
             let ctx = ctx.clone();

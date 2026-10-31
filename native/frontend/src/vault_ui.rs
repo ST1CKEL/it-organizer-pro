@@ -25,12 +25,12 @@ impl App {
         );
         let keyids = list(&self.snapshot, "privateKeyIds");
         let keys = list(&self.snapshot, "keys");
+        let query = search::Query::new(&self.search.keys);
         for key in keys {
-            if !key
-                .to_string()
-                .to_lowercase()
-                .contains(&self.search.keys.to_lowercase())
-            {
+            if !query.fields(
+                &key,
+                &["name", "fingerprint", "purpose", "type", "publicKey"],
+            ) {
                 continue;
             }
             if !server.is_null()
@@ -221,7 +221,7 @@ impl App {
                 self.credential_server.clear();
             }
         });
-        let query = self.search.credentials.to_lowercase();
+        let query = search::Query::new(&self.search.credentials);
         let mut entries = list(&self.snapshot, "credentials");
         entries.sort_by(|a, b| navigation::natural_cmp(&s(a, "name"), &s(b, "name")));
         let mut visible = 0;
@@ -238,7 +238,7 @@ impl App {
                 server.map(|v| s(v, "name")).unwrap_or_default(),
                 repository.map(|v| s(v, "name")).unwrap_or_default()
             );
-            if !label.to_lowercase().contains(&query)
+            if !query.matches(&label)
                 || !server_id.is_empty() && s(&c, "serverId") != server_id
                 || !self.credential_kind.is_empty() && s(&c, "kind") != self.credential_kind
                 || server_id.is_empty()

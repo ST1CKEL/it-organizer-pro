@@ -2,6 +2,7 @@
 mod bridge;
 mod forms;
 mod navigation;
+mod search;
 mod terminal;
 mod vault_ui;
 mod workspace_ui;
@@ -773,12 +774,9 @@ impl App {
             egui::TextEdit::singleline(&mut self.search.notes)
                 .hint_text("Dokumentation durchsuchen"),
         );
+        let query = search::Query::new(&self.search.notes);
         for n in list(server, "notes") {
-            if !n
-                .to_string()
-                .to_lowercase()
-                .contains(&self.search.notes.to_lowercase())
-            {
+            if !query.note(&n) {
                 continue;
             }
             if n["archived"] == true && !self.show_archived_notes {
@@ -1503,6 +1501,8 @@ impl eframe::App for App {
             })
         {
             self.sidebar_open = true;
+            self.sidebar_initialized = true;
+            self.search.focus_requested = true;
             ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique("server-search")));
         }
         if self.last_poll.elapsed() > Duration::from_secs(2) {
@@ -1538,11 +1538,15 @@ impl eframe::App for App {
                                 "Lokaler verschlüsselter Arbeitsbereich"
                             },
                         );
-                        ui.small(format!(
-                            "{} Server · {} Schlüssel",
-                            list(&self.snapshot, "servers").len(),
-                            list(&self.snapshot, "keys").len()
-                        ));
+                        if self.ssh_connected || self.vnc_connected {
+                            self.session_shortcuts(ui);
+                        } else {
+                            ui.small(format!(
+                                "{} Server · {} Schlüssel",
+                                list(&self.snapshot, "servers").len(),
+                                list(&self.snapshot, "keys").len()
+                            ));
+                        }
                         if self.busy.iter().any(|m| {
                             !matches!(
                                 m.as_str(),
@@ -1564,9 +1568,7 @@ impl eframe::App for App {
                     .default_size(280.0)
                     .size_range(220.0..=420.0)
                     .show(ui, |ui| {
-                        egui::ScrollArea::vertical()
-                            .id_salt("sidebar-all")
-                            .show(ui, |ui| self.sidebar(ui));
+                        self.sidebar(ui);
                     });
             }
             egui::Panel::top("toolbar")

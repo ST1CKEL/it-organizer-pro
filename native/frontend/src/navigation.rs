@@ -88,10 +88,18 @@ pub(super) struct SearchState {
     pub notes: String,
     pub row_focus: Option<egui::Id>,
     pub last_selected: String,
+    pub focus_requested: bool,
+    pub list_height: f32,
 }
 
 impl App {
     pub(super) fn sidebar(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::bottom("sidebar-tools")
+            .resizable(false)
+            .show(ui, |ui| self.sidebar_tools(ui));
+        self.sidebar_body(ui);
+    }
+    fn sidebar_body(&mut self, ui: &mut egui::Ui) {
         self.brand(ui);
         ui.add_space(16.0);
         ui.horizontal(|ui| {
@@ -106,9 +114,22 @@ impl App {
                 .hint_text("Server, Adresse, Dokumentation …")
                 .desired_width(f32::INFINITY),
         );
+        #[cfg(feature = "ui-test")]
+        ui.ctx().data_mut(|data| {
+            data.insert_temp(
+                egui::Id::unique("test-sidebar-search-visible"),
+                ui.clip_rect().contains_rect(search.rect),
+            )
+        });
+        if search.gained_focus() || self.search.focus_requested {
+            search.request_focus();
+            search.scroll_to_me(Some(egui::Align::Min));
+            self.search.focus_requested = false;
+        }
         let servers = list(&self.snapshot, "servers");
         let mut groups = servers.iter().map(|v| s(v, "project")).collect::<Vec<_>>();
-        groups.sort();
+        groups.retain(|value| !value.is_empty());
+        groups.sort_by(|a, b| natural_cmp(a, b));
         groups.dedup();
         egui::ComboBox::from_id_salt("collection")
             .width(ui.available_width())
@@ -139,6 +160,7 @@ impl App {
                     let mut environments = servers
                         .iter()
                         .map(|v| s(v, "environment"))
+                        .filter(|value| !value.is_empty())
                         .collect::<Vec<_>>();
                     environments.sort();
                     environments.dedup();
@@ -152,14 +174,10 @@ impl App {
                 },
             );
             if ui.small_button("Zurücksetzen").clicked() {
-                self.search.servers.clear();
-                self.collection.clear();
-                self.environment.clear();
-                self.favorites = false;
-                self.archived = false;
+                self.reset_server_filters();
             }
         });
-        let query = self.search.servers.to_lowercase();
+        let query = search::Query::new(&self.search.servers);
         let mut visible = servers
             .iter()
             .filter(|server| {
@@ -167,7 +185,7 @@ impl App {
                     && (!self.favorites || server["favorite"] == true)
                     && (self.collection.is_empty() || s(server, "project") == self.collection)
                     && (self.environment.is_empty() || s(server, "environment") == self.environment)
-                    && server.to_string().to_lowercase().contains(&query)
+                    && query.server(server)
             })
             .cloned()
             .collect::<Vec<_>>();
@@ -210,14 +228,26 @@ impl App {
                 self.section = Section::Overview;
             }
         }
-        let button_height = (ui.text_style_height(&egui::TextStyle::Button)
-            + 2.0 * ui.spacing().button_padding.y)
-            .max(34.0);
-        let tools_height = 5.0 * button_height + 7.0 * ui.spacing().item_spacing.y + 12.0;
-        let height = (ui.available_height() - tools_height).max(90.0);
+        let hidden_selection = !self.selected.is_empty()
+            && !self.section.starts_with("Alle ")
+            && !matches!(self.section, Section::Settings | Section::Templates)
+            && servers.iter().any(|server| server["id"] == self.selected)
+            && !visible.iter().any(|server| server["id"] == self.selected);
+        if hidden_selection {
+            ui.weak("Die Auswahl liegt außerhalb der Filter.");
+            if ui.small_button("Auswahl zeigen").clicked() {
+                self.reset_server_filters();
+                self.archived = self.server()["archived"] == true;
+                self.search.last_selected.clear();
+            }
+        }
+        let list_height = ui.available_height().max(0.0);
+        let reveal_selection = self.search.last_selected != self.selected
+            || (self.search.list_height - list_height).abs() > 1.0;
+        self.search.list_height = list_height;
         egui::ScrollArea::vertical()
             .id_salt("server-list")
-            .max_height(height)
+            .auto_shrink([false, false])
             .show(ui, |ui| {
                 if visible.is_empty() {
                     ui.label(if servers.is_empty() {
@@ -255,7 +285,16 @@ impl App {
                         if response.has_focus() {
                             self.search.row_focus = Some(response.id);
                         }
-                        if selected && self.search.last_selected != self.selected {
+                        #[cfg(feature = "ui-test")]
+                        if selected {
+                            ui.ctx().data_mut(|data| {
+                                data.insert_temp(
+                                    egui::Id::unique("test-sidebar-selection-visible"),
+                                    ui.clip_rect().contains_rect(response.rect),
+                                )
+                            });
+                        }
+                        if selected && reveal_selection {
                             response.scroll_to_me(Some(egui::Align::Center));
                         }
                         if response.clicked() {
@@ -268,11 +307,19 @@ impl App {
                 }
             });
         self.search.last_selected = self.selected.clone();
+    }
+    pub(super) fn reset_server_filters(&mut self) {
+        self.search.servers.clear();
+        self.collection.clear();
+        self.environment.clear();
+        self.favorites = false;
+        self.archived = false;
+    }
+    fn sidebar_tools(&mut self, ui: &mut egui::Ui) {
         ui.separator();
         for (section, label) in [
             (Section::AllCredentials, "Passwortmanager"),
             (Section::AllKeys, "SSH-Schlüssel"),
-            (Section::Settings, "Einstellungen"),
         ] {
             if ui
                 .add_sized(
@@ -284,26 +331,91 @@ impl App {
                 self.section = section;
             }
         }
-        ui.menu_button("Weitere Werkzeuge", |ui| {
-            for section in [Section::AllMaintenance, Section::AllAi, Section::Templates] {
-                if ui
-                    .selectable_label(self.section == section, section.as_str())
-                    .clicked()
-                {
-                    self.section = section;
-                    ui.close();
-                }
+        ui.horizontal_wrapped(|ui| {
+            if ui.small_button("Einstellungen").clicked() {
+                self.section = Section::Settings;
             }
+            ui.menu_button("Weitere", |ui| {
+                for section in [Section::AllMaintenance, Section::AllAi, Section::Templates] {
+                    if ui
+                        .selectable_label(self.section == section, section.as_str())
+                        .clicked()
+                    {
+                        self.section = section;
+                        ui.close();
+                    }
+                }
+            });
         });
-        if ui
-            .add_sized(
-                [ui.available_width(), 34.0],
-                egui::Button::new("App sperren"),
+        let lock = ui.add_sized(
+            [ui.available_width(), 34.0],
+            egui::Button::new("App sperren"),
+        );
+        #[cfg(feature = "ui-test")]
+        ui.ctx().data_mut(|data| {
+            data.insert_temp(
+                egui::Id::unique("test-sidebar-tools-visible"),
+                ui.clip_rect().contains_rect(lock.rect),
             )
-            .clicked()
-        {
+        });
+        if lock.clicked() {
             self.clear();
             self.call("lock", json!({}));
+        }
+    }
+    pub(super) fn show_session(&mut self, section: Section) {
+        let id = match section {
+            Section::Ssh if self.ssh_connected => &self.ssh_server,
+            Section::Vnc if self.vnc_connected => &self.vnc_server,
+            _ => return,
+        };
+        if list(&self.snapshot, "servers")
+            .iter()
+            .any(|server| server["id"] == *id)
+        {
+            self.selected = id.clone();
+            self.section = section;
+        }
+    }
+    pub(super) fn session_shortcuts(&mut self, ui: &mut egui::Ui) {
+        for (section, label, id, connected) in [
+            (
+                Section::Ssh,
+                "SSH",
+                self.ssh_server.clone(),
+                self.ssh_connected,
+            ),
+            (
+                Section::Vnc,
+                "VNC",
+                self.vnc_server.clone(),
+                self.vnc_connected,
+            ),
+        ] {
+            if !connected {
+                continue;
+            }
+            let name = list(&self.snapshot, "servers")
+                .iter()
+                .find(|server| server["id"] == id)
+                .map(|server| s(server, "name"));
+            let title = name
+                .as_ref()
+                .map(|name| format!("{label}: {name}"))
+                .unwrap_or_else(|| format!("{label} verbunden"));
+            let width = ui.available_width().clamp(80.0, 210.0);
+            let response = ui
+                .add_enabled_ui(name.is_some(), |ui| {
+                    ui.add_sized(
+                        [width, 24.0],
+                        egui::Button::new(title.clone()).small().truncate(),
+                    )
+                })
+                .inner
+                .on_hover_text(format!("{title} – zur laufenden Sitzung wechseln"));
+            if response.clicked() {
+                self.show_session(section);
+            }
         }
     }
     pub(super) fn header(&mut self, ui: &mut egui::Ui) {

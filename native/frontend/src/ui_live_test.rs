@@ -126,6 +126,21 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                 app.ssh_connected && app.vnc_connected,
                 "selection preserves sessions"
             );
+            let ssh_session = app.ssh_session.clone();
+            let vnc_session = app.vnc_session.clone();
+            let vnc_server = app.vnc_server.clone();
+            app.show_session(Section::Ssh);
+            assert_eq!(app.selected, s(&config, "ssh"));
+            assert_eq!(app.section, Section::Ssh);
+            app.show_session(Section::Vnc);
+            assert_eq!(app.selected, vnc_server);
+            assert_eq!(app.section, Section::Vnc);
+            assert_eq!(app.ssh_session, ssh_session);
+            assert_eq!(app.vnc_session, vnc_session);
+            assert!(
+                !app.busy.contains("ssh-open") && !app.busy.contains("vnc-open"),
+                "returning to a session must not reconnect"
+            );
             let id = if state.0 == 11 {
                 s(&config, "target")
             } else {
@@ -142,11 +157,14 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
             state.0 += 1;
         }
         17 if state.2.unwrap().elapsed() > Duration::from_millis(500) => {
-            app.call(
-                "remote-close",
-                json!({"kind":"vnc","sessionId":app.vnc_session}),
+            assert!(app.busy.insert("remote-close".into()));
+            assert!(!app.disconnect_remote(Section::Vnc));
+            assert!(
+                app.vnc_connected && app.ssh_connected,
+                "busy disconnect must not hide a live backend session"
             );
-            app.vnc_connected = false;
+            app.busy.remove("remote-close");
+            assert!(app.disconnect_remote(Section::Vnc));
             assert!(app.ssh_connected);
             app.selected = s(&config, "ssh");
             app.section = Section::Ssh;
@@ -169,7 +187,7 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
         20 if !app.unlocked => {
             assert!(!app.ssh_connected && !app.vnc_connected);
             assert!(app.terminal.test_state().0.is_empty());
-            std::fs::write(PathBuf::from(s(&config,"output")).join("live-result.json"), json!({"realSsh":true,"bash":true,"vimInsertSaveResize":true,"htop":true,"vncSameServer":true,"vncGateway":true,"vncDirect":true,"selectionPreservesSessions":true,"independentDisconnect":true,"normalExit":true,"lockClearsUi":true}).to_string()).unwrap();
+            std::fs::write(PathBuf::from(s(&config,"output")).join("live-result.json"), json!({"realSsh":true,"bash":true,"vimInsertSaveResize":true,"htop":true,"vncSameServer":true,"vncGateway":true,"vncDirect":true,"selectionPreservesSessions":true,"independentDisconnect":true,"normalExit":true,"lockClearsUi":true,"sessionNavigationWithoutReconnect":true,"disconnectBusyGuard":true}).to_string()).unwrap();
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             state.0 = 21;
         }

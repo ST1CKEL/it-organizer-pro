@@ -205,6 +205,36 @@ impl App {
             self.call("ssh-open", json!({"id":server["id"]}));
         }
     }
+    pub(super) fn disconnect_remote(&mut self, section: Section) -> bool {
+        let kind = match section {
+            Section::Ssh => "ssh",
+            Section::Vnc => "vnc",
+            _ => return false,
+        };
+        if self.busy.contains("remote-close") {
+            return false;
+        }
+        self.call("remote-close", json!({"kind":kind}));
+        match section {
+            Section::Ssh => {
+                self.ssh_connected = false;
+                self.ssh_session.clear();
+                self.terminal = terminal::Terminal::default();
+                self.ssh_pending.zeroize();
+            }
+            Section::Vnc => {
+                self.vnc_connected = false;
+                self.vnc_session.clear();
+                self.vnc_texture = None;
+                self.vnc_pending = None;
+                self.vnc_input = json!({});
+                self.vnc_keys.clear();
+                self.vnc_modifiers = 0;
+            }
+            _ => unreachable!(),
+        }
+        true
+    }
     pub(super) fn ssh_console(&mut self, ui: &mut egui::Ui, server: &Value) {
         let here = self.ssh_connected && self.ssh_server == s(server, "id");
         ui.horizontal_wrapped(|ui| {
@@ -220,16 +250,12 @@ impl App {
             }
             if ui
                 .add_enabled(
-                    here || self.busy.contains("ssh-open"),
+                    (here || self.busy.contains("ssh-open")) && !self.busy.contains("remote-close"),
                     egui::Button::new("Trennen / Abbrechen"),
                 )
                 .clicked()
             {
-                self.call("remote-close", json!({"kind":"ssh"}));
-                self.ssh_connected = false;
-                self.ssh_session.clear();
-                self.terminal = terminal::Terminal::default();
-                self.ssh_pending.zeroize();
+                self.disconnect_remote(Section::Ssh);
             }
             if ui.button("Zugang einrichten").clicked() {
                 self.section = Section::Connections;
@@ -426,16 +452,12 @@ impl App {
             }
             if ui
                 .add_enabled(
-                    here || self.busy.contains("vnc-open"),
+                    (here || self.busy.contains("vnc-open")) && !self.busy.contains("remote-close"),
                     egui::Button::new("Trennen / Abbrechen"),
                 )
                 .clicked()
             {
-                self.call("remote-close", json!({"kind":"vnc"}));
-                self.vnc_connected = false;
-                self.vnc_session.clear();
-                self.vnc_texture = None;
-                self.vnc_pending = None;
+                self.disconnect_remote(Section::Vnc);
             }
             ui.label(if here { "Verbunden" } else { "Nicht verbunden" });
         });
