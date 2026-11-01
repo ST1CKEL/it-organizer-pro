@@ -137,13 +137,20 @@ impl Form {
         ui.heading(&self.title);
         ui.add_space(12.0);
         let max = (ui.ctx().content_rect().height() - 230.0).max(200.0);
-        egui::ScrollArea::vertical().max_height(max).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt(self.id).max_height(max).show(ui, |ui| {
             if let Some(notice) = &self.notice {
                 ui.label(notice);
                 ui.separator();
             }
             let mut show_advanced = self.advanced;
+            let mut advanced_switch_shown = false;
             for field in &mut self.fields {
+                if field.advanced && !advanced_switch_shown {
+                    ui.push_id("advanced-fields-toggle", |ui| {
+                        ui.checkbox(&mut show_advanced, if self.method=="save-credential"{"Repository und Dienst-URL"}else{"Zugang und weitere Angaben"});
+                    });
+                    advanced_switch_shown = true;
+                }
                 if field.advanced && !show_advanced {
                     continue;
                 }
@@ -198,6 +205,7 @@ impl Form {
                     ui.add_space(4.0);
                 });
             }
+            self.advanced = show_advanced;
             if let Some(generator) = &mut self.generator {
                 egui::CollapsingHeader::new("Passwort erzeugen").default_open(true).show(ui, |ui| {
                     ui.checkbox(&mut generator.vnc, "Klassisches VNC: 8 ASCII-Zeichen");
@@ -216,10 +224,6 @@ impl Form {
                     ui.small("Wird erst mit Zugang speichern übernommen. Ändert kein Passwort auf dem Server.");
                 });
             }
-            if self.fields.iter().any(|f| f.advanced) {
-                ui.checkbox(&mut show_advanced, if self.method=="save-credential"{"Repository und Dienst-URL"}else{"Zugang und weitere Angaben"});
-                self.advanced = show_advanced;
-            }
             if let Some(text) = &self.confirmation {
                 if self.method=="team-join" {
                     let code=self.fields.iter().find(|f|f.name=="invitation").map(|f|f.value.as_str()).unwrap_or_default();
@@ -233,6 +237,15 @@ impl Form {
                 }
                 ui.add_space(10.0);
                 ui.checkbox(&mut self.confirmed, text);
+            }
+            if let Some(id) = ui.memory(|memory| memory.focused())
+                && let Some(response) = ui.ctx().read_response(id)
+                && response.layer_id == ui.layer_id()
+                && response.gained_focus()
+            {
+                // TextEdit only scrolls its cursor when already visible. Tab
+                // must also reveal fully clipped fields, choices and controls.
+                ui.scroll_to_rect(response.rect.expand2(egui::vec2(0.0,28.0)),None);
             }
         });
         if !self.error.is_empty() {

@@ -10,6 +10,7 @@ import functools
 import hashlib
 import http.server
 import json
+import re
 from pathlib import Path
 import shutil
 import sys
@@ -109,7 +110,9 @@ try:
                 f'{sum(p.poll() is None for p in fixtures.processes)} fixture shell processes')
             assert fixtures.authenticated >= int('Team' in args.phases) + 4*int('Live' in args.phases)
             (output/'result.json').write_text(json.dumps(dict(actualWindowsVm=True, phases=args.phases,
-                frontendChecks=20 if 'Tests' in args.phases else 0, nativeViews=len(cases) if 'Views' in args.phases else 0,
+                frontendChecks=int(re.search(r'test result: ok\. (\d+) passed; 0 failed',
+                    (output/'frontend-tests.exe.log').read_text())[1]) if 'Tests' in args.phases else 0,
+                nativeViews=len(cases) if 'Views' in args.phases else 0,
                 keyboardFlows=2 if 'Views' in args.phases else 0, twoFrontendTeam=reports,
                 production=json.loads((output/'production-result.json').read_text()) if 'Production' in args.phases else None,
                 loopbackEndpointsClosed=True, vncAuthentications=fixtures.authenticated,

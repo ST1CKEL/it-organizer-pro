@@ -1,5 +1,11 @@
 # Prüfstand – native Ausgaben
 
+## Sichtbare Tastaturführung in Formularen (1. November 2026)
+
+Zusatzfelder stehen unmittelbar hinter ihrem stabilen Aufklappschalter. Neue Formulare besitzen einen eigenen Scrollzustand; beim Fokuswechsel wird auch ein vollständig verdecktes Feld einschließlich Beschriftung sichtbar. Der reguläre Linux-Release-Build wurde ohne UI-Testfunktion auf einem eigenen authentifizierten Xvfb-Display mit echten X11-Tastaturereignissen geprüft: Einrichtung, zwei Server bei 1280×860 und 820×620, Protokoll-/Port-/Benutzer-/Sammlungs-/Umgebungsfelder, sichtbares aktives Feld per Screenshot/OCR, Speichern und verschlüsselte Wiederöffnung mit vollständigem Werteabgleich. Reguläres Fensterschließen beendet Frontend und genau sein Backend erfolgreich. Alle neun Prüfungen bestehen; produktiver Desktop, Tresor und laufende ältere App bleiben unberührt.
+
+25 Rust-Prüfungen und 29 native Ansichten mit zwei Tastaturabläufen bestehen weiterhin. Die echte Formularbearbeitung eines Bestands mit einer Ansicht über 40 MB und einer Anfrage über 5 MB bewahrt sämtliche Dokumentation einschließlich Prüfsumme und verschlüsselter Wiederöffnung. Nachweise: `native/output/admin-ui-evidence/` mit `keyboard-regression/result.json`, Screenshots/OCR, `frontend-final-tests.log`, `visual/result.json` und `large-rpc/result.json`. Wiederholbarer Produktionsprogrammtest: `native/tests/gui_admin_test.py`. Dies ergänzt die vorhandenen Tests; eine vollständige handbediente Bedienhilfenabnahme wird nicht behauptet.
+
 Ausgangsstand: 23. Oktober 2026; die Ergänzung zu 1.1.0 steht am Ende. Lokal geprüft auf Fedora 44, x86_64, grafische KDE-Sitzung. Die Tests arbeiten mit künstlichen Schlüsseln und temporären Verzeichnissen. Der vorhandene produktive Tauri-Tresor wurde nicht geöffnet oder verändert.
 
 ## Ergebnisse

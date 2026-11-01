@@ -162,7 +162,7 @@ if($Mode -eq 'Encoding') {
  foreach($name in @('frontend-tests.exe','Organizer.Tests.exe')) {
   $file=if($name -eq 'frontend-tests.exe'){Join-Path $state.root 'payload\frontend-tests.exe'}else{Join-Path $state.root ('backend-tests\'+$name)}
   $child=Start-Child $file '';Finish-Child $child $name 90000
-  if($name -eq 'frontend-tests.exe' -and $child.Out.Result -notmatch '20 passed; 0 failed'){throw 'Expected all 20 frontend checks'}
+  if($name -eq 'frontend-tests.exe' -and $child.Out.Result -notmatch 'test result: ok\. ([1-9][0-9]*) passed; 0 failed'){throw 'Expected successful frontend test summary'}
   $child.Out.Result
  }
 }elseif($Mode -eq 'Views') {

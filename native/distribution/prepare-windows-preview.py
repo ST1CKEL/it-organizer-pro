@@ -13,7 +13,8 @@ evidence = root/windows['evidenceDirectory']
 report = json.loads((evidence/'result.json').read_text())
 assert report['actualWindowsVm'] and report['loopbackEndpointsClosed']
 assert set(report['phases']) == {'Encoding', 'Tests', 'Production', 'Views', 'Team', 'Live'}
-assert report['frontendChecks'] == 20 and report['nativeViews'] == 26 and report['keyboardFlows'] == 2
+assert report['frontendChecks'] == windows.get('frontendChecks', 20)
+assert report['nativeViews'] == windows.get('nativeViews', 26) and report['keyboardFlows'] == 2
 assert report['vncAuthentications'] >= 5
 assert all(all(part.values()) for part in report['twoFrontendTeam'].values())
 assert all(json.loads((evidence/'encoding-result.json').read_text()).values())
