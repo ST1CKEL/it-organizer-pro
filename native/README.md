@@ -4,7 +4,7 @@ C#/.NET 10 enthält die Daten- und Sicherheitslogik. Rust/egui stellt die native
 
 ## Entwicklungsstand 2026
 
-Die geprüfte Linux-Fluent-/Team-Vorschau vom 1. November ist auf [stickelbroeck.com](https://stickelbroeck.com/#it-organizer-pro) mit Prüfsummen und Prüfbericht erhältlich. Für gemeinsame Bestände steht dort zusätzlich der separat startbare Linux-Teamdienst bereit. [Download-Bereitstellung](distribution/README.md).
+Die geprüften Linux-/Windows-Fluent-/Team-Vorschauen vom 1. November sind auf [stickelbroeck.com](https://stickelbroeck.com/#it-organizer-pro) mit Prüfsummen und Prüfbericht erhältlich. Für gemeinsame Bestände steht dort zusätzlich der separat startbare Linux-Teamdienst bereit. [Download-Bereitstellung](distribution/README.md).
 
 Die native Oberfläche wird an Fluent 2 ausgerichtet: neutrale helle/dunkle Flächen, blaue Hauptaktionen, erkennbare Navigation und einheitliche Dialoge. Red Hat Text und Source Code Pro werden weiterhin lokal mitgeliefert. Unter **Einstellungen → Darstellung und Bedienung** lassen sich System/Hell/Dunkel, komfortable oder kompakte Abstände und reduzierte Bewegung auswählen. Die Gerätepräferenzen werden in `preferences.json` gespeichert; eine bisherige `appearance`-Datei wird beim Lesen berücksichtigt. Dort stehen keine Tresordaten oder Geheimnisse.
 

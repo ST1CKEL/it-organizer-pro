@@ -55,6 +55,8 @@ Windows-Herausgebersignatur und Apple-Notarisierung sind separate Veröffentlich
 
 ## Weiterer Ausbau 2026
 
-Die getrennte Fluent-Vorschau ist ein Entwicklungsstand. 18 Linux-Ansichten, Befehlsnavigation und Einrichten/Entsperren mit egui-Tastaturereignissen sowie reale SSH-/VNC-Szenarien sind automatisiert geprüft. Das ist keine vollständige manuelle Plattformabnahme.
+Die getrennte Fluent-Vorschau ist ein Entwicklungsstand. 26 Linux-/Windows-Ansichten, Befehlsnavigation und Einrichten/Entsperren mit egui-Tastaturereignissen sowie reale SSH-/VNC-Szenarien sind automatisiert geprüft. Das ist keine vollständige manuelle Plattformabnahme.
 
-Noch auszuführen: vollständige reale Tastatur- und Bedienhilfenbedienung aller Formulare, Auswahl-/Fehler-/Bestätigungsabläufe, tatsächlicher Systemfarbschemawechsel, erneute Windows-/Mac-Prüfung des neuen Gestaltungsstands sowie sämtliche Rollen-/Mehrclient-/Konfliktprüfungen nach Implementierung der gemeinsamen Bestände. Gesamtziel und weiter offene Funktionen: `DESIGN-2026.md`.
+Noch auszuführen: vollständige reale Tastatur- und Bedienhilfenbedienung aller Formulare, Auswahl-/Fehler-/Bestätigungsabläufe, tatsächlicher Systemfarbschemawechsel, die zurückgestellte Mac-Prüfung des neuen Gestaltungsstands. Zwei tatsächlich ausgeführte Windows- und Linux-Teamfrontends bestehen Rollen-/Mehrclient-/Konfliktabläufe; vollständige manuelle Bedienhilfen- und Systemfarbschema-Prüfung bleiben offen. Gesamtziel und weiter offene Funktionen: `DESIGN-2026.md`.
+
+Aktueller Windows-Fluent-/Teamstand (1. November, `28757a8`): 20 Frontendtests, 63 Windows-Backend-/Arbeitsbereichstests, 26 Ansichten, zwei Tastaturabläufe, Produktionsfenster mit Backend und regulärem Schließen sowie Team-/SSH-/VNC-/Restore-Abläufe tatsächlich bestanden. Die VM nutzt einen separaten Software-Grafiktreiber; das Paket enthält ihn nicht. Unicode wird über rohe UTF-8-stdiorundläufe einschließlich Geheimnis/Passphrase geprüft. Das öffentliche Windows-Vorschaupaket ist im [Distributionsstand](distribution/README.md) dokumentiert.

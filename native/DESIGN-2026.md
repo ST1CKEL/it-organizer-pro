@@ -32,7 +32,7 @@ Der Stand wird anhand der Implementierung und ausgeführter Prüfungen fortgesch
 - [ ] Erweiterte Verbindungs-/Verwaltungsabläufe: gut sichtbare Voraussetzungen und Sitzungszustände, Profilpflege, SSH/VNC/Gateway, Wiederverbindung und nachvollziehbarer Abbau; echte Shell/vim/htop-Prüfung bleibt erforderlich.
 - [ ] Zusammenarbeit und gemeinsame Bestände: explizite Arbeitsbereichsauswahl, Benutzer/Rollen/Rechte, Einladungen und Entzug, gemeinsamer Änderungsstand, Konflikterkennung und Prüfung gleichzeitiger Änderungen. Ein Dateiexport ersetzt keinen gemeinsamen Bestand. Lokale Einzeltresore müssen ohne Teamdienst weiter funktionieren. Zugangsdaten dürfen nicht in normale Ansichts- oder MCP-Daten gelangen.
 - [ ] Tastatur, Fokus, Kontrast, kleine Fenster, lange Inhalte sowie helle/dunkle Darstellung tatsächlich prüfen; bestehende native Tests und Migration dürfen nicht regressieren.
-- [x] Öffentliche Linux-Fluent-Vorschau auf stickelbroeck.com mit Archiv, Prüfsummen, Prüfbericht und aktuellen Bildern; tatsächlicher Browserdownload verifiziert. Die endgültige App-Veröffentlichung folgt dem noch offenen Gesamtumfang.
+- [x] Öffentliche Linux-/Windows-Fluent-Vorschauen auf stickelbroeck.com mit Archiven, Prüfsummen, Prüfberichten und aktuellen Bildern; tatsächlicher Browserdownload verifiziert. Die endgültige App-Veröffentlichung folgt dem noch offenen Gesamtumfang.
 - [ ] Versions- und Updatekennung des nativen Backends vereinheitlichen; Vorschau- und stabile Updatekanäle passend zum veröffentlichten Paket prüfen.
 - [ ] Nutzbare lokale Pakete, aktualisierte Bedien-/Prüfdokumentation und nachvollziehbare verbleibende Plattformgrenzen. Die vollständige aktuelle Mac-Abnahme bleibt bis zu verfügbaren Testmitteln offen und darf nicht aus alten Ergebnissen abgeleitet werden.
 
@@ -62,3 +62,5 @@ Serverliste                Arbeitsbereiche
 ```
 
 Listen und Aktionen sind links ausgerichtet. Der Vergleich stellt vorherigen, eigenen und gemeinsamen Wert nebeneinander dar, bei kleinen Fenstern untereinander. Widersprüche verlangen eine ausdrückliche Auswahl; Geheimnisse bleiben verborgen. Einladungen erklären den Lesezugriff auf sämtliche Geheimnisse und privaten Schlüssel vor dem Erstellen. Der Wechsel des Arbeitsbereichs schließt Sitzungen und bereinigt Clipboard/Geheimnisanzeigen; Bearbeitungsformulare erhalten ihre ursprüngliche Basis vor der ersten Eingabe. Diese Entscheidungen sind auf Serververwaltung und gemeinsames Arbeiten bezogen und erweitern die vorhandene native Gestaltung.
+
+Windows ergänzt seit Produktcode `28757a8` die öffentliche Linux-Vorschau: tatsächliche Windows-11-VM, 20 Frontend- und 63 Backend-/Arbeitsbereichsprüfungen, 26 Ansichten, zwei Tastaturabläufe, zwei Teamfrontends sowie echte SSH-/VNC-/Restore-Szenarien. Der gefundene stdio-Codepagefehler ist mit UTF-8 korrigiert. Die vollständige Bedienabnahme bleibt offen; Details und Grenzen stehen im Prüfbericht.

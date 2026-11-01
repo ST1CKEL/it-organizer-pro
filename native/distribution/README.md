@@ -28,3 +28,9 @@ Vor dem Umschalten: Website-Build und Typprüfung; Prüfung von Deutsch/Englisch
 Gesunder Website-Container; öffentliche Downloadlinks über HTTPS; tatsächlicher Browserdownload mit anschließendem Größen-/SHA-256-Abgleich sowie Vergleich aller fünf App-Programme und der ausführbaren Dateirechte. Die sichtbaren Website-Texte außerhalb des Organizer-Bereichs wurden vor der Bereitstellung mit der Live-Seite verglichen. Auch die lokale Website-Arbeitskopie wurde bei unverändertem Ausgangsstand aktualisiert.
 
 Nachweise: `native/output/team-ui-evidence/` (neuer Stand) und `native/output/website-evidence/` (vorige Veröffentlichung). Die bisherigen Tauri-Downloads sind auf der Website in einem eigenen Abschnitt erreichbar. Die bestehenden Update-Manifeste wurden bei dieser Vorschauveröffentlichung nicht ersetzt.
+
+## Windows-Fluent-/Teamvorschau
+
+Zusätzliches öffentliches Paket: `2026-11-01-fluent-teams/windows/IT-Organizer-Pro-2026-Fluent-preview-windows-x64.zip`, Produktcode `28757a8`. Größe 40.580.645 Bytes, SHA-256 `96efafe224b23023b8671254a4b3cf9d0ca80ec55d9dfc23ec2c5a6a261a9c0f`. Im selben Ordner stehen `SHA256SUMS` und `VALIDATION.txt`. Alle fünf Programme sind identisch mit dem tatsächlich geprüften Windows-VM-Paket; der Download enthält keinen UI-Testtreiber oder Mesa.
+
+`prepare-windows-preview.py` verlangt die tatsächlichen Ergebnisse aller sechs Windows-Prüfphasen, geschlossene Endpunkte, die erwarteten Programmkennungen und den passenden Quell-ZIP-Hash. Es erzeugt ein unveränderliches öffentliches ZIP mit eigenem Hinweis/Prüfbericht; bereits erzeugte Kandidaten werden ausschließlich geprüft. Website-Texte unterscheiden Linux, Windows und den optionalen Linux-Teamdienst. Der Windows-Download wurde zusätzlich im Browser heruntergeladen und in Größe, SHA-256 und allen fünf Programmen abgeglichen. Nur die Organizer-Inhaltsdatei wurde bei dieser Website-Aktualisierung aktiviert; Nachweise unter `native/output/windows-team-evidence/`.
