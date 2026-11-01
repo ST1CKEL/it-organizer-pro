@@ -2,7 +2,26 @@
 
 Ziel: https://stickelbroeck.com/#it-organizer-pro
 
-## Aktuelle native Vorschau vom 1. November 2026
+## Aktuelle Icon- und App-Info-Vorschau vom 1. November 2026
+
+`2026-11-01-fluent-icon`, Produktcode `b8bfa23`, ist auf [stickelbroeck.com](https://stickelbroeck.com/#it-organizer-pro) veröffentlicht. Die App besitzt ein eigenes Serverregister-Icon für Fenster und Pakete; das originale Stickelbroeck-Labs-Logo steht in der App-Info. Die Produktseite enthält die Icon-Vorschau und zwei neue App-Info-Aufnahmen.
+
+| Paket | Bytes | SHA-256 |
+|---|---:|---|
+| Linux x64 | 54.587.154 | `9ab6393b415cfff74d79b85f5bc349b2a72485dc943b2edb06e3d40078e33d76` |
+| Windows x64 | 51.610.102 | `e85fa58cad3c94b375bff7d5652d2ef7b73b8f9c016a31734996226eabe9543e` |
+
+- [Linux-App](https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-icon/linux/IT-Organizer-Pro-2026-Fluent-preview-linux-x64.tar.gz)
+- [Windows-App](https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-icon/windows/IT-Organizer-Pro-2026-Fluent-preview-windows-x64.zip)
+- [Linux-Prüfbericht](https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-icon/linux/VALIDATION.txt), [Windows-Prüfbericht](https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-icon/windows/VALIDATION.txt)
+
+Erneut geprüft: 28 Rust-Frontend- und 77 Backend-/Arbeitsbereichs-/Protokollprüfungen auf Linux, je vier tatsächliche App-Info-Darstellungen auf Linux und Windows, echter Tastaturfokus auf den Website-Link und Start/Schließen beider Produktionspakete mit gebündeltem Backend. Linux-Fenster-Icon, sieben eingebettete Windows-Icon-Größen und die Windows-Icon-Extraktion sind geprüft. Die weitergehende vorherige Funktionsabnahme steht getrennt in den unten verlinkten Berichten; sie wurde für diese visuelle Änderung nicht vollständig wiederholt. Aktuelle Mac-Pakete werden weiterhin nicht angeboten.
+
+`website-release.json` kennzeichnet diese Ausgabe mit `validationScope: native-branding`. `prepare-branding-preview.py` verlangt die frischen Plattformnachweise, Quellarchiv-Hashes und alle fünf tatsächlich geprüften Programmdateien. Es erzeugt neue, unveränderliche Archive und kontrolliert die Programmdateien auch nach dem Verpacken. Die bisherigen vollständigen Vorbereitungspfade werden für diesen Prüfungsumfang ausdrücklich abgewiesen.
+
+Veröffentlichung: vier Website-Dateien geändert, Build und separate Container-Vorprüfung erfolgreich, Live-Container gesund. Deutsch/Englisch, neue Galerie, mobile Downloadansicht und echter Tastaturfokus im Browser geprüft. Die tatsächlichen öffentlichen HTTPS-Downloads einschließlich aller fünf Programme stimmen mit den lokalen Paketen überein. Frühere Downloadpfade, optionaler Teamdienst und beide Updatekanäle bleiben erhalten. Nachweise: `native/output/icon-publication/`.
+
+## Vorherige native Funktionsabnahme vom 1. November 2026
 
 `2026-11-01-fluent-native`, Produktcode `c4e85e5`, ist auf [stickelbroeck.com](https://stickelbroeck.com/#it-organizer-pro) öffentlich angeboten. Linux und Windows bestehen je 26 Frontendprüfungen und 29 Darstellungsfälle mit zwei Tastaturabläufen. Das tatsächliche Linux-Paket besteht zehn zusätzliche X11-Tastaturprüfungen. Die Windows-VM besteht alle acht Phasen einschließlich großer Formulare und sechs echter Systemfarbschemawechsel. Der vereinbarte lokale Prüfumfang ist abgeschlossen; aktuelle Mac-Pakete, vollständig handbediente Abnahme und Herausgebersignaturen bleiben zurückgestellt.
 
@@ -31,6 +50,8 @@ Die native Linux-Vorschau `2026-11-01-fluent-teams` ist als öffentliche Entwick
 Das App-Archiv ist 43.386.471 Bytes groß; SHA-256: `072a74b6c88813d5368e41dcc249bc80ed81bb369f334a96b31a6451ebf19620`. Gemeinsame Bestände benötigen einen separat betriebenen Teamdienst; es wird kein öffentlicher Dienst eingerichtet. Die vorherige Vorschau bleibt unter ihrer bisherigen unveränderlichen Adresse erhalten.
 
 ## Wiederholbare Vorbereitung
+
+Für die aktuelle, auf Icon/App-Info begrenzte Ausgabe ist `prepare-branding-preview.py` der im Release-Datensatz ausgewiesene Einstieg. Die folgenden bisherigen Werkzeuge dienen weiterhin den Ausgaben mit vollständiger Plattformabnahme.
 
 `website-release.json` hält die deutsch/englischen Produkttexte, Downloadpfade und erwarteten Ausgangsdateien der Website fest. `apply-website-release.py <website-source>` wendet die begrenzte Änderung auf einen separaten, aktuellen Quellabzug an und bricht bei veränderten Ausgangsdateien ab. Weitere Produkte werden dabei nicht bearbeitet.
 

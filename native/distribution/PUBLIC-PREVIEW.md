@@ -2,6 +2,8 @@
 
 1. November 2026 · Linux x64
 
+Diese Ausgabe ergänzt ein eigenständiges blaues Serverregister-Icon und die App-Info mit dem originalen Stickelbroeck-Labs-Herausgeberlogo. Die dafür erneut geprüften Pakete und der Umfang der gezielten Prüfungen stehen im beiliegenden Prüfbericht; die frühere weitergehende Funktionsabnahme ist dort separat verlinkt.
+
 Die native App enthält die Fluent-orientierte Oberfläche, persönliche Anzeigeeinstellungen, Befehlsübersicht, SSH-Terminal, direkte und getunnelte VNC-Verbindungen sowie den verschlüsselten Passwort-/Schlüsseltresor. Gemeinsame Bestände unterstützen Rollen, Einladungen und den ausdrücklichen Vergleich konkurrierender Änderungen. Große Unicode-Dokumente, begrenzte Konfliktvergleiche, Systemdarstellung und Tastaturbedienung in kleinen Fenstern sind überarbeitet. Die verbleibenden Abnahmegrenzen stehen im Prüfbericht. Linux- und Windows-Pakete werden getrennt angeboten. macOS ist für diesen Stand noch nicht freigegeben.
 
 App-Archiv entpacken und `IT-Organizer-Pro` starten. Optional legt `install-launcher.sh` einen Menüeintrag an. Benötigt X11 oder Wayland, OpenGL 2.0 oder neuer und ein Desktop-Portal für Dateidialoge. Die .NET-Laufzeit ist enthalten. Vor dem Wechsel eine verschlüsselte Komplettsicherung erstellen und die bisherige App schließen. Die App startet ohne Beispieldaten; Website-Bilder zeigen künstliche Daten.
@@ -11,6 +13,8 @@ Der lokale Bestand benötigt keinen Dienst. Gemeinsame Bestände benötigen eine
 Die neue App liest bisherige native Bestände. Vor der ersten Speicherung des erweiterten Tresorformats wird eine verschlüsselte Rückfallkopie angelegt. Vollständige Sicherungen gemeinsamer Bestände enthalten Daten und Zuordnungen, aber keine Teamidentitäten oder Zugriffstoken; Wiederherstellen erzeugt einen lokalen Bestand.
 
 ## English
+
+This build adds a distinct blue server-register app icon and App-Info with the original Stickelbroeck Labs publisher logo. The included report separates fresh visual, keyboard and production checks from the previous broader functional acceptance.
 
 Linux development preview from November 1, 2026. Includes Fluent-inspired native UI, SSH terminals, direct/tunneled VNC, encrypted credentials and shared workspaces with roles, invitations and conflict comparison. Includes improvements to large Unicode documents, bounded conflict comparison, system appearance and keyboard use in small windows. See the validation report for acceptance limits; Linux and Windows packages are offered separately; macOS is not released for this build.
 

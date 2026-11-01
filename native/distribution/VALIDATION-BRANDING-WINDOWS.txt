@@ -1,0 +1,34 @@
+IT-Organizer Pro — Produkt-Icon und App-Info
+1. November 2026 · Windows x64 · Produktcode: {codeCommit}
+
+Änderung: eigenes Serverregister-Icon in Fenster und EXE, optisch angepasste kleine
+Größen sowie originales Stickelbroeck-Labs-Logo in Einstellungen → App-Info.
+
+Tatsächlich in einer Windows-11-x64-VM mit ausschließlich temporären Testdaten geprüft:
+- Vier App-Info-Ansichten in Hell/Dunkel, einschließlich 820×620. Der ganze Infobereich bleibt sichtbar.
+- Shift+Tab fokussiert den Website-Link, ohne ihn zu öffnen.
+- Windows extrahiert das neue 32-Pixel-Icon aus der EXE. Alle sieben eingebetteten ICO-Größen entsprechen den Exportdateien.
+- Das tatsächliche Produktionsprogramm startet genau sein gebündeltes Backend. Reguläres Schließen beendet beide Programme.
+- Alle vier Rust-Programme bestehen die Prüfung auf ungebündelte Visual-C++-Laufzeitimporte.
+- Alle fünf veröffentlichten EXE-Dateien stimmen mit den in dieser VM-Prüfung festgehaltenen Hashes überein.
+
+Der separate Mesa-Softwaretreiber mit GALLIUM_DRIVER=llvmpipe dient ausschließlich
+dem virtuellen Grafikadapter und gehört nicht zum Download. Das ist keine Hardware-GPU-Abnahme.
+
+Die weitergehende Funktionsabnahme der vorherigen Windows-Ausgabe steht separat unter:
+https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/windows/VALIDATION.txt
+Backend und die drei Rust-Helfer sind gegenüber dieser Ausgabe bytegleich. Die
+vollständigen SSH-/VNC-, Team-, großen Dokument-, Systemfarbschema- und UTF-8-Szenarien
+wurden für diese visuelle Änderung nicht erneut ausgeführt.
+
+Entwicklungsvorschau ohne Herausgebersignatur. Vollständige handbediente
+Bedienhilfenabnahme, Hardware-GPU- und aktuelle macOS-Abnahme bleiben offen. Kein
+öffentlicher Teamdienst. Windows besitzt manuelle App- und Inaktivitätssperre;
+OS-Sperrereignisüberwachung ist nicht enthalten. Der stabile Update-Feed bleibt unverändert.
+
+English: Actually checked in Windows 11: four App-Info views, keyboard hyperlink
+focus, executable icon extraction, seven exact embedded icon frames, bundled
+production startup and regular close. All five released executables match the
+tested package. Backend and Rust helpers match the previous accepted release.
+Broader previous functional acceptance is linked separately and was not rerun.
+Unsigned preview; software graphics fixture only, not included in the download.

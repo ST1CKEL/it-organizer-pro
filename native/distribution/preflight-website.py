@@ -10,6 +10,7 @@ import uuid
 parser = argparse.ArgumentParser()
 parser.add_argument('--stage', type=Path, required=True)
 parser.add_argument('--release-id', required=True)
+parser.add_argument('--image-path', action='append', default=[], help='Additional image paths changed by this release')
 args = parser.parse_args()
 build = json.loads((args.stage/'build-result.json').read_text())
 assert build['exitCode'] == 0
@@ -38,12 +39,12 @@ try:
     for path in ['/imprint', '/privacy',
         '/assets/projects/it-organizer/fluent-2026-overview-dark.png',
         '/assets/projects/it-organizer/fluent-2026-overview-light.png',
-        '/assets/projects/it-organizer/fluent-team-members-dark.png']:
+        '/assets/projects/it-organizer/fluent-team-members-dark.png', *args.image_path]:
         with urllib.request.urlopen(base+path, timeout=10) as response:
             assert response.status == 200
     result = dict(success=True, releaseId=args.release_id, image=info['Image'],
                   linuxAndWindowsLinks=True, healthAndLegalPages=True, images=True,
-                  isolatedContainer=True)
+                  isolatedContainer=True, additionalImages=args.image_path)
     (args.stage/'preflight.json').write_text(json.dumps(result, indent=2)+'\n')
     print(json.dumps(result))
 finally:

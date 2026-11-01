@@ -7,6 +7,7 @@ import zipfile
 
 root = Path(__file__).resolve().parents[2]
 record = json.loads(Path(__file__).with_name('website-release.json').read_text())
+assert record.get('validationScope') != 'native-branding', 'Use prepare-branding-preview.py for this explicitly scoped release'
 windows = record['windows']
 source = root/windows['sourcePackage']
 evidence = root/windows['evidenceDirectory']

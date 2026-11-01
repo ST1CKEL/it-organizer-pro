@@ -12,7 +12,9 @@ Die native App verwendet ein eigenes blaues Serverregister. Das unveränderte St
 
 Nachweise: `native/output/icon-evidence/` mit Rust-/Buildprotokollen, `linux/branding-result.json`, vier Linux-Aufnahmen, `windows-resource.json`, `windows/result.json`, vier tatsächlichen Windows-Aufnahmen und `macos-structure.json`. Die SVG-Quellen, plattformbezogenen Icon-Container, PNG-Größen und Vorschautafel stehen versioniert unter [`assets/app-icon/`](../assets/app-icon/README.md). Die App lädt Logo und Icon lokal; Backend-Schnittstellen und Datenformate bleiben erhalten.
 
-## Lokaler Abschluss und aktuelle Downloadausgabe (1. November 2026)
+Die anschließend erneut paketierten Quellen aus `b8bfa23` sind als `2026-11-01-fluent-icon` auf stickelbroeck.com veröffentlicht. 28 Frontend- und 77 Backend-/Arbeitsbereichs-/Protokollprüfungen sowie die gezielten Linux-/Windows-Paketprüfungen bestehen erneut. Die öffentlichen HTTPS-Downloads sind in Größe, SHA-256 und allen fünf Programmdateien abgeglichen. Build, separate Website-Containerprüfung, gesunder Live-Container, neue Bilder, Deutsch/Englisch, mobile Darstellung und Linkfokus sind geprüft. Die aktuelle Veröffentlichung ersetzt keine unveränderlichen früheren Archive; weitergehende Funktionsnachweise bleiben als frühere Abnahme separat verlinkt. Details: [Website-Downloads](distribution/README.md).
+
+## Vorheriger lokaler Abschluss und Downloadausgabe (1. November 2026)
 
 Produktcode `c4e85e5`; Abschluss entsprechend der Nutzerentscheidung mit den lokal verfügbaren Prüfungen. Je 26 Rust-Prüfungen und 29 Darstellungen mit zwei Tastaturabläufen auf Linux und Windows. Das reguläre, tatsächlich gebündelte Linux-Programm besteht zehn Prüfungen mit echten X11-Tastaturereignissen: Einrichtung, breite/kleine Formulare, richtige Tab-Reihenfolge, sichtbare Zusatzfelder und Serverauswahl, verschlüsselte Wiederöffnung mit vollständigem Werteabgleich sowie reguläres Schließen beider Programme. Der zeitweise verlorene Scrollauftrag bei frisch geladener Liste wird bis zur sichtbaren Auswahl wiederholt; bewusstes Scrollen/Zeigen beendet die Nachführung.
 

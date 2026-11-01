@@ -7,6 +7,7 @@ import tarfile
 
 root = pathlib.Path(__file__).resolve().parents[2]
 record = json.loads(pathlib.Path(__file__).with_name('website-release.json').read_text())
+assert record.get('validationScope') != 'native-branding', 'Use prepare-branding-preview.py for this explicitly scoped release'
 base = root / record.get('sourceDirectory', 'native/output/fluent-preview')
 source = json.loads((base / 'preview.json').read_text())
 assert source['codeCommit'] == record['productCodeCommit'] and source['checks']['productionFrontendStart']

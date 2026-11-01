@@ -1,14 +1,14 @@
 {
-  "releaseId": "2026-11-01-fluent-native",
-  "productCodeCommit": "c4e85e58d4cfb83c4a008db32a6272cb9a0e28d6",
+  "releaseId": "2026-11-01-fluent-icon",
+  "productCodeCommit": "b8bfa233be64abe0de3dc40be86f57c09a813b6c",
   "project": {
     "slug": "it-organizer-pro",
     "name": "IT-Organizer Pro",
     "tagline": "A native workspace for servers, SSH, VNC and encrypted credentials.",
-    "description": "Manage servers, credentials, SSH keys and documentation in a native encrypted workspace. The Linux and Windows previews include a Fluent-inspired interface, command search, SSH terminals, direct or tunneled VNC and shared encrypted workspaces with roles, invitations and conflict comparison. This build improves large Unicode documents, bounded conflict comparisons, system appearance and keyboard use in small windows. Shared workspaces require a separately operated team service, also available for Linux.",
+    "description": "Manage servers, credentials, SSH keys and documentation in a native encrypted workspace. This preview adds a distinct blue server-register app icon, optically sized platform icons and App-Info with the original Stickelbroeck Labs publisher logo. It includes the existing Fluent-inspired interface, command search, SSH terminals, direct or tunneled VNC and shared encrypted workspaces with roles, invitations and conflict comparison. Shared workspaces require a separately operated team service, also available for Linux.",
     "category": "Infrastructure · DevOps",
     "status": "Beta",
-    "version": "2026 · Fluent workspace preview",
+    "version": "2026 · Fluent icon preview",
     "technologies": [
       "C# / .NET 10",
       "Rust",
@@ -17,6 +17,7 @@
       "MCP"
     ],
     "features": [
+      "Distinct native app icon and App-Info with the original publisher logo",
       "Fluent-inspired native workspace with light, dark and system appearance",
       "Searchable command palette and keyboard navigation",
       "Encrypted password, token and SSH key vaults with a password generator",
@@ -48,6 +49,18 @@
       {
         "url": "/assets/projects/it-organizer/fluent-team-members-dark.png",
         "caption": "Shared workspace members and invitations – synthetic test data"
+      },
+      {
+        "url": "/assets/projects/it-organizer/app-info-light.png",
+        "caption": "App-Info with original publisher logo – light mode, synthetic workspace"
+      },
+      {
+        "url": "/assets/projects/it-organizer/app-info-dark.png",
+        "caption": "App-Info with original publisher logo – dark mode, synthetic workspace"
+      },
+      {
+        "url": "/assets/projects/it-organizer/server-register-preview.png",
+        "caption": "Distinct server-register icon at desktop sizes"
       }
     ],
     "downloads": [
@@ -55,13 +68,13 @@
         "type": "tar.gz",
         "label": "Linux x64 · App herunterladen",
         "labelEn": "Linux x64 · Download app",
-        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/linux/IT-Organizer-Pro-2026-Fluent-preview-linux-x64.tar.gz"
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-icon/linux/IT-Organizer-Pro-2026-Fluent-preview-linux-x64.tar.gz"
       },
       {
         "type": "zip",
         "label": "Windows x64 · App herunterladen",
         "labelEn": "Windows x64 · Download app",
-        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/windows/IT-Organizer-Pro-2026-Fluent-preview-windows-x64.zip"
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-icon/windows/IT-Organizer-Pro-2026-Fluent-preview-windows-x64.zip"
       },
       {
         "type": "tar.gz",
@@ -72,29 +85,29 @@
       {
         "type": "sha256",
         "label": "Linux · SHA-256",
-        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/linux/SHA256SUMS"
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-icon/linux/SHA256SUMS"
       },
       {
         "type": "validation",
         "label": "Linux · Prüfbericht",
         "labelEn": "Linux · Validation report",
-        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/linux/VALIDATION.txt"
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-icon/linux/VALIDATION.txt"
       },
       {
         "type": "sha256",
         "label": "Windows · SHA-256",
-        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/windows/SHA256SUMS"
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-icon/windows/SHA256SUMS"
       },
       {
         "type": "validation",
         "label": "Windows · Prüfbericht",
         "labelEn": "Windows · Validation report",
-        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/windows/VALIDATION.txt"
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-icon/windows/VALIDATION.txt"
       }
     ],
     "downloadNotice": {
-      "de": "Entwicklungsvorschauen vom 1. November 2026 für Linux x64 und Windows x64, tatsächlich auf Fedora 44 und in einer Windows-11-VM geprüft. .NET ist enthalten; OpenGL 2.0 oder neuer wird benötigt. Linux braucht X11/Wayland und ein Desktop-Portal für Dateidialoge. Windows-Paket ohne Herausgebersignatur; VM-Prüfung mit separatem Software-Grafiktreiber. Gemeinsame Bestände benötigen einen selbst gehosteten Teamdienst (optionales Linux-Paket). Kein öffentlicher Teamdienst. macOS ist für diesen Stand noch nicht freigegeben.",
-      "en": "Development previews from November 1, 2026 for Linux x64 and Windows x64, actually checked on Fedora 44 and in a Windows 11 VM. .NET is bundled; OpenGL 2.0 or newer is required. Linux needs X11/Wayland and a desktop portal for file dialogs. Windows package is unsigned; VM testing used a separate software graphics fixture. Shared workspaces require a self-hosted team service (optional Linux package). No public team service is provided. macOS is not released for this build."
+      "de": "Entwicklungsvorschauen vom 1. November 2026 für Linux x64 und Windows x64 mit neuem Produkt-Icon und App-Info. Genau diese Pakete wurden mit Darstellungs-, Tastatur- und Produktionsstartprüfungen auf Linux und in einer Windows-11-VM geprüft; die weitergehende Funktionsabnahme der vorherigen Ausgabe ist im Prüfbericht separat verlinkt. .NET ist enthalten; OpenGL 2.0 oder neuer wird benötigt. Linux benötigt X11/Wayland und ein Desktop-Portal. Windows ohne Herausgebersignatur; VM-Prüfung mit separatem Software-Grafiktreiber. Gemeinsame Bestände benötigen einen selbst betriebenen Teamdienst. macOS ist für diesen Stand noch nicht freigegeben.",
+      "en": "Development previews from November 1, 2026 for Linux x64 and Windows x64 with a distinct app icon and publisher App-Info. These exact packages passed visual, keyboard and production-start checks on Linux and in a Windows 11 VM; broader previous functional acceptance is linked separately in each report. .NET is bundled; OpenGL 2.0 or newer is required. Linux needs X11/Wayland and a desktop portal. Windows is unsigned; VM testing used a separate software graphics fixture. Shared workspaces require a self-hosted team service. macOS is not released for this build."
     },
     "legacyDownloads": [
       {
@@ -116,8 +129,9 @@
   },
   "german": {
     "tagline": "Eine native Arbeitsfläche für Server, SSH, VNC und verschlüsselte Zugänge.",
-    "description": "Server, Zugänge, SSH-Schlüssel und Dokumentation in einer nativen App mit verschlüsseltem Datenbestand verwalten. Die Linux- und Windows-Vorschauen enthalten die Fluent-orientierte Oberfläche, Befehlsübersicht, SSH-Terminal, direkte oder getunnelte VNC-Verbindungen sowie gemeinsame verschlüsselte Bestände mit Rollen, Einladungen und Konfliktvergleich. Dieser Stand verbessert große Unicode-Dokumente, begrenzte Konfliktvergleiche, Systemdarstellung und Tastaturbedienung in kleinen Fenstern. Für gemeinsame Bestände wird ein separat betriebener Teamdienst benötigt, ebenfalls als Linux-Paket verfügbar.",
+    "description": "Server, Zugänge, SSH-Schlüssel und Dokumentation in einer nativen App mit verschlüsseltem Datenbestand verwalten. Diese Vorschau ergänzt ein eigenständiges blaues Serverregister-Icon, angepasste Plattform-Icons und die App-Info mit dem originalen Stickelbroeck-Labs-Herausgeberlogo. Enthalten sind die bisherige Fluent-Oberfläche, Befehlsübersicht, SSH-Terminal, direkte oder getunnelte VNC-Verbindungen und gemeinsame verschlüsselte Bestände mit Rollen, Einladungen und Konfliktvergleich. Für gemeinsame Bestände wird ein separat betriebener Teamdienst benötigt, ebenfalls als Linux-Paket verfügbar.",
     "features": [
+      "Eigenständiges App-Icon und App-Info mit originalem Herausgeberlogo",
       "Native Arbeitsfläche mit Fluent-orientierter Gestaltung und System/Hell/Dunkel",
       "Durchsuchbare Befehlsübersicht und Tastaturnavigation",
       "Verschlüsselter Passwort-, Token- und SSH-Schlüsseltresor mit Passwortgenerator",
@@ -142,6 +156,18 @@
       {
         "url": "/assets/projects/it-organizer/fluent-team-members-dark.png",
         "caption": "Mitglieder und Einladungen im gemeinsamen Bestand – künstliche Testdaten"
+      },
+      {
+        "url": "/assets/projects/it-organizer/app-info-light.png",
+        "caption": "App-Info mit originalem Herausgeberlogo – heller Modus, Testbestand"
+      },
+      {
+        "url": "/assets/projects/it-organizer/app-info-dark.png",
+        "caption": "App-Info mit originalem Herausgeberlogo – dunkler Modus, Testbestand"
+      },
+      {
+        "url": "/assets/projects/it-organizer/server-register-preview.png",
+        "caption": "Eigenständiges Serverregister-Icon in Desktop-Größen"
       }
     ]
   },
@@ -149,25 +175,31 @@
     "src/content/projects/index.ts": "0d9587fa0ae3c2bb59046a0c454b3013e796eb462d44648e57c869094743c5ab",
     "src/components/projects/ProjectsSection.tsx": "5796a94e011c94e680b6b3a1eed5a3426b9c94a717f687e8e28a1e77ea72b15e",
     "src/types/project.ts": "228656559d4df3eaeec560478270be3e658fdcbddca36251fcdc216b2cd5eb2c",
-    "src/content/projects/it-organizer-release.ts": "3eefce61c104c481891c6e3f0043e4660d3e68cfe9d58f241b2ad5dc2923c5d3"
+    "src/content/projects/it-organizer-release.ts": "1895f49f22e4a829b31e83b49e7c48d5c9375bed6a4c2bdcaccc7f61c70faa90"
   },
-  "sourceDirectory": "native/output/final-desktop-preview",
+  "sourceDirectory": "native/output/icon-release-source",
   "windows": {
-    "sourcePackage": "native/output/final-desktop-preview/windows-x64.zip",
-    "evidenceDirectory": "native/output/final-desktop-windows-evidence",
-    "codeCommit": "c4e85e58d4cfb83c4a008db32a6272cb9a0e28d6",
+    "sourcePackage": "native/output/icon-release-source/windows-x64.zip",
+    "evidenceDirectory": "native/output/icon-publication/windows",
+    "codeCommit": "b8bfa233be64abe0de3dc40be86f57c09a813b6c",
     "file": "IT-Organizer-Pro-2026-Fluent-preview-windows-x64.zip",
-    "frontendChecks": 26,
-    "nativeViews": 29,
-    "requiredPhases": [
-      "Encoding",
-      "Tests",
-      "Production",
-      "Views",
-      "Team",
-      "Live",
-      "LargeRpc",
-      "SystemTheme"
-    ]
+    "validationScope": "native-branding"
+  },
+  "validationScope": "native-branding",
+  "preparationScript": "native/distribution/prepare-branding-preview.py",
+  "previousFunctionalAcceptance": "2026-11-01-fluent-native",
+  "brandingPackages": {
+    "linux": {
+      "sourcePackage": "native/output/icon-release-source/IT-Organizer-Pro-2026-Fluent-preview-linux-x64.tar.gz",
+      "evidence": "native/output/icon-publication/linux-checks/publication-checks.json",
+      "file": "IT-Organizer-Pro-2026-Fluent-preview-linux-x64.tar.gz",
+      "validation": "VALIDATION-BRANDING-LINUX.txt"
+    },
+    "windows": {
+      "sourcePackage": "native/output/icon-release-source/windows-x64.zip",
+      "evidence": "native/output/icon-publication/windows/publication-checks.json",
+      "file": "IT-Organizer-Pro-2026-Fluent-preview-windows-x64.zip",
+      "validation": "VALIDATION-BRANDING-WINDOWS.txt"
+    }
   }
 }

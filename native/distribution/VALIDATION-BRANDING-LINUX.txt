@@ -1,0 +1,29 @@
+IT-Organizer Pro — Produkt-Icon und App-Info
+1. November 2026 · Linux x64 · Produktcode: {codeCommit}
+
+Änderung: eigenständiges Serverregister-Icon mit optisch angepassten kleinen Größen,
+nativen Paket-Icons und dem originalen Stickelbroeck-Labs-Logo in Einstellungen → App-Info.
+
+Prüfungen an dieser Ausgabe auf Fedora 44 mit ausschließlich temporären Testdaten:
+- 28 Rust-Frontendprüfungen und 77 Backend-/Arbeitsbereichs-/Protokollprüfungen erfolgreich.
+- Vier tatsächliche App-Info-Ansichten: Hell/Dunkel, 1280×860 und 820×620. Der gesamte Infobereich ist sichtbar.
+- Ein echtes Shift+Tab-Ereignis fokussiert den Website-Link, ohne ihn zu öffnen.
+- Tatsächliches X11-Fenster-Icon des paketierten Produktionsfrontends entspricht exakt dem neuen 256-Pixel-Asset.
+- Selbstständiges Produktionspaket startet sein gebündeltes Backend. Reguläres Fensterschließen beendet beide Prozesse.
+- SVG-/PNG-/ICO-/ICNS-Exporte und unverändertes Herausgeberlogo kontrolliert.
+- Alle fünf veröffentlichten Programmdateien sind bytegleich mit dem nach diesen Prüfungen festgehaltenen Paketstand.
+
+Die weitergehende Funktionsabnahme der vorherigen Ausgabe ist separat dokumentiert:
+https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/linux/VALIDATION.txt
+SSH-/VNC-, Team-, große Dokument- und Systemfarbschema-Prüfungen wurden für die reine
+Icon-/App-Info-Änderung nicht erneut vollständig ausgeführt. Backend-Quellen und Datenformate sind unverändert.
+
+Entwicklungsvorschau. Vollständige handbediente Bedienhilfenabnahme, aktuelle macOS-
+Darstellungsabnahme und eine externe Sicherheitsprüfung bleiben offen. Gemeinsame
+Bestände benötigen einen selbst betriebenen Teamdienst. Der stabile Update-Feed bleibt unverändert.
+
+English: Native branding update. Passed 28 Rust tests, 77 backend/workspace/protocol checks,
+four real Linux App-Info views, keyboard link focus, exact production window icon,
+bundled backend startup and regular close. All five released executables match the
+checked package. Broader historical functional acceptance is linked separately;
+the full SSH/VNC/team/large-document/system-theme suite was not rerun for this visual update.
