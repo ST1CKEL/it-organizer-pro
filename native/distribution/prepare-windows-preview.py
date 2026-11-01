@@ -12,13 +12,16 @@ source = root/windows['sourcePackage']
 evidence = root/windows['evidenceDirectory']
 report = json.loads((evidence/'result.json').read_text())
 assert report['actualWindowsVm'] and report['loopbackEndpointsClosed']
-assert set(report['phases']) == {'Encoding', 'Tests', 'Production', 'Views', 'Team', 'Live'}
+assert set(report['phases']) == set(windows.get('requiredPhases', ['Encoding', 'Tests', 'Production', 'Views', 'Team', 'Live']))
 assert report['frontendChecks'] == windows.get('frontendChecks', 20)
 assert report['nativeViews'] == windows.get('nativeViews', 26) and report['keyboardFlows'] == 2
 assert report['vncAuthentications'] >= 5
 assert all(all(part.values()) for part in report['twoFrontendTeam'].values())
 assert all(json.loads((evidence/'encoding-result.json').read_text()).values())
 assert all(json.loads((evidence/'live-result.json').read_text()).values())
+if 'LargeRpc' in report['phases']:
+    assert all(json.loads((evidence/'large-rpc-result.json').read_text()).values())
+    assert all(json.loads((evidence/'fault-result.json').read_text()).values())
 for key in ['started', 'bundledBackendChild', 'gracefulClose', 'backendExited', 'noUiHarness']:
     assert report['production'][key]
 assert report['production']['systemVisualCppRuntimePresent'] is False

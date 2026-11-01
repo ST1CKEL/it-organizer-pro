@@ -142,6 +142,91 @@ if($Mode -eq 'Encoding') {
   $report|Add-Member -NotePropertyName fullBackupRestored -NotePropertyValue $true;Save-Json (Join-Path $state.output 'live-result.json') $report
   'PASS Windows real Bash, vim, htop, three VNC transports, input, resize, lifecycle and full backup restoration'
  }finally{if(!$child.Process.HasExited){$child.Process.Kill()}}
+}elseif($Mode -eq 'ThemePrepare') {
+ $folder=Join-Path ([IO.Path]::GetTempPath()) ('itop-ui-system-theme-'+[guid]::NewGuid().ToString('N'));New-Item -ItemType Directory $folder|Out-Null
+ try {
+  Start-Rpc $folder;Call-Rpc unlock @{password='ui-test-passphrase-only';create=$true}|Out-Null
+  $server=Call-Rpc save-server @{server=@{name='Farbschema-Prüfung';host='10.0.2.2';port=$state.info.sshPort;user='test';protocol='SSH'}}
+  Call-Rpc generate-key @{name='Farbschema-Test';serverId=$server}|Out-Null;$key=(Call-Rpc snapshot).keys[0]
+  $scan=Call-Rpc host-scan @{id=$server}
+  if($scan.fingerprint -ne $state.info.fingerprint){throw 'Theme SSH fingerprint mismatch'}
+  Call-Rpc host-confirm @{scanId=$scan.scanId;fingerprint=$scan.fingerprint;confirmed=$true}|Out-Null
+  $credential=Call-Rpc save-credential @{credential=@{name='Farbschema VNC';serverId=$server;secret='vnc-pass'}}
+  Call-Rpc save-vnc-profile @{id=$server;profile=@{transport='direct';host='10.0.2.2';port=$state.info.vncPort;gatewayId='';credentialId=$credential}}|Out-Null
+ }finally{if($rpc){Stop-Rpc}}
+ $state|Add-Member -NotePropertyName themeFolder -NotePropertyValue $folder -Force
+ $state|Add-Member -NotePropertyName themeServer -NotePropertyValue $server -Force
+ Save-Json $StateFile $state
+ @{publicKey=$key.publicKey}|ConvertTo-Json -Compress
+}elseif($Mode -eq 'SystemTheme') {
+ $registry='HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+ $original=(Get-ItemProperty $registry -Name AppsUseLightTheme -ErrorAction SilentlyContinue).AppsUseLightTheme
+ Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class ITOPThemeBroadcast{[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr SendMessageTimeout(IntPtr hwnd,uint msg,IntPtr wp,string lp,uint flags,uint timeout,out IntPtr result);}'
+ function Apply-Theme($Dark) {
+  Set-ItemProperty $registry -Name AppsUseLightTheme -Type DWord -Value ([int](!$Dark))
+  $ignored=[IntPtr]::Zero;[ITOPThemeBroadcast]::SendMessageTimeout([IntPtr]0xffff,0x1a,[IntPtr]::Zero,'ImmersiveColorSet',2,3000,[ref]$ignored)|Out-Null
+ }
+ function Wait-ThemeFile($Path) {
+  $deadline=[DateTime]::UtcNow.AddSeconds(25)
+  while(!(Test-Path $Path)){if($child.Process.HasExited -or [DateTime]::UtcNow -gt $deadline){throw ('Theme result timeout: '+[IO.Path]::GetFileName($Path))};Start-Sleep -Milliseconds 50}
+ }
+ $cases=@(@('system',$false,2),@('system',$true,1),@('dark',$true,2),@('light',$false,1),@('system',$true,1),@('system',$false,2))
+ $config=Join-Path $state.themeFolder 'scenario.json'
+ function Write-ThemeStep($Step) {
+  $case=$cases[$Step]
+  Save-Json ($config+'.next') @{mode='desktop';output=$state.output;server=$state.themeServer;step=$Step;preference=$case[0];dark=$case[1];portal=$case[2];openConnections=$true;last=($Step -eq ($cases.Count-1))}
+  Move-Item ($config+'.next') $config -Force
+ }
+ try {
+  Apply-Theme $false;Write-ThemeStep 0
+  $environment=Test-Environment $state.themeFolder 'system-theme-live' 'system'
+  $environment.ITOP_UI_SYSTEM_THEME_CONFIG=$config
+  $child=Start-Child $state.frontend '' $environment;$reports=@()
+  foreach($step in 0..($cases.Count-1)) {
+   Write-ThemeStep $step;Wait-ThemeFile (Join-Path $state.output ('preference-'+$step+'.json'))
+   Apply-Theme ($cases[$step][2] -eq 1)
+   New-Item -ItemType File (Join-Path $state.output ('go-'+$step))|Out-Null
+   $observed=Join-Path $state.output ('observed-'+$step+'.json');Wait-ThemeFile $observed
+   if($step -le 1){Wait-ThemeFile (Join-Path $state.output ('theme-'+$step+'.png'))}
+   $report=Get-Content $observed -Raw|ConvertFrom-Json
+   if(@($report.psobject.Properties|Where-Object {$_.Value -ne $true}).Count){throw 'System theme assertion failed'}
+   $reports+=,$report
+  }
+  Finish-Child $child 'system-theme-frontend' 15000
+  Save-Json (Join-Path $state.output 'system-theme-result.json') $reports
+  'PASS actual Windows system light/dark, personal overrides, retained draft and active SSH/VNC'
+ }finally{
+  if($child){
+   if(!$child.Process.HasExited){$child.Process.Kill();$child.Process.WaitForExit()}
+   [IO.File]::WriteAllText((Join-Path $state.output 'system-theme-frontend.log'),$child.Out.Result+$child.Err.Result)
+  }
+  if($null -eq $original){Remove-ItemProperty $registry -Name AppsUseLightTheme -ErrorAction SilentlyContinue}else{Apply-Theme ($original -eq 0)}
+  if(Test-Path $state.themeFolder){Remove-Item $state.themeFolder -Recurse -Force}
+ }
+}elseif($Mode -eq 'LargeRpc') {
+ $folder=Join-Path ([IO.Path]::GetTempPath()) ('itop-ui-large-rpc-'+[guid]::NewGuid().ToString('N'))
+ $tests=Join-Path $state.root 'backend-tests\Organizer.Tests.exe'
+ try {
+  $child=Start-Child $tests ('--large-rpc-fixture "'+$folder+'"');Finish-Child $child 'large-rpc-fixture' 90000
+  $seed=$child.Out.Result|ConvertFrom-Json
+  if($seed.snapshotBytes -le 40000000 -or $seed.plaintextBytes -gt 40000000){throw 'Expected valid large fixture'}
+  $environment=Test-Environment $folder 'large-rpc-live' 'light'
+  $environment.ITOP_UI_LARGE_RPC_REPORT=Join-Path $state.output 'large-rpc-result.json'
+  $child=Start-Child $state.frontend '' $environment;Finish-Child $child 'large-rpc-frontend' 160000
+  $report=Get-Content $environment.ITOP_UI_LARGE_RPC_REPORT -Raw|ConvertFrom-Json
+  if(@($report.psobject.Properties|Where-Object {$_.Value -ne $true}).Count){throw 'Large RPC acceptance failed'}
+ }finally{if($child -and !$child.Process.HasExited){$child.Process.Kill()};if(Test-Path $folder){Remove-Item $folder -Recurse -Force}}
+ $folder=Join-Path ([IO.Path]::GetTempPath()) ('itop-ui-rpc-fault-'+[guid]::NewGuid().ToString('N'))
+ try {
+  New-Item -ItemType Directory $folder|Out-Null
+  $environment=Test-Environment $folder 'rpc-fault-live' 'dark'
+  $environment.ITOP_BACKEND=$tests;$environment.ITOP_TEST_PROTOCOL_FAILURE='1'
+  $environment.ITOP_UI_LARGE_RPC_REPORT=Join-Path $state.output 'fault-result.json'
+  $child=Start-Child $state.frontend '' $environment;Finish-Child $child 'rpc-fault-frontend' 40000
+  $report=Get-Content $environment.ITOP_UI_LARGE_RPC_REPORT -Raw|ConvertFrom-Json
+  if(@($report.psobject.Properties|Where-Object {$_.Value -ne $true}).Count){throw 'RPC fault acceptance failed'}
+ }finally{if($child -and !$child.Process.HasExited){$child.Process.Kill()};if(Test-Path $folder){Remove-Item $folder -Recurse -Force}}
+ 'PASS Windows large view, keyboard save, encrypted reopen and fatal reply cleanup'
 }elseif($Mode -eq 'Team') {
  $children=@()
  try {
@@ -208,6 +293,6 @@ if($Mode -eq 'Encoding') {
 }elseif($Mode -eq 'Finish') {
  $p=Get-Process -Id $state.servicePid -ErrorAction SilentlyContinue
  if($p -and $p.Path -eq (Join-Path $state.root 'payload\team-service.exe')){Stop-Process -Id $p.Id -Force}
- foreach($folder in @($state.owner,$state.member,$state.liveFolder)){if($folder -and (Split-Path $folder -Leaf) -match '^itop-ui-(team-|live-)'){Remove-Item $folder -Recurse -Force}}
+ foreach($folder in @($state.owner,$state.member,$state.liveFolder,$state.themeFolder)){if($folder -and (Split-Path $folder -Leaf) -match '^itop-ui-(team-|live-|system-theme-)' -and (Test-Path $folder)){Remove-Item $folder -Recurse -Force}}
  'Test service and temporary team vaults removed'
 }else{throw 'Unknown phase'}

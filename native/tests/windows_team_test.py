@@ -9,6 +9,7 @@ import base64
 import functools
 import hashlib
 import http.server
+import io
 import json
 import re
 from pathlib import Path
@@ -26,7 +27,7 @@ parser.add_argument('--build-dir', type=Path, required=True)
 parser.add_argument('--package', type=Path, required=True)
 parser.add_argument('--mesa', type=Path, required=True)
 parser.add_argument('--output', type=Path, required=True)
-parser.add_argument('--phases', nargs='+', choices=['Encoding', 'Tests', 'Production', 'Views', 'Team', 'Live'], default=['Encoding', 'Tests', 'Production', 'Views', 'Team', 'Live'])
+parser.add_argument('--phases', nargs='+', choices=['Encoding', 'Tests', 'Production', 'Views', 'Team', 'Live', 'LargeRpc', 'SystemTheme'], default=['Encoding', 'Tests', 'Production', 'Views', 'Team', 'Live', 'LargeRpc', 'SystemTheme'])
 args = parser.parse_args()
 sys.path.insert(0, str(args.control_dir.resolve()))
 from control import ps, interactive
@@ -51,7 +52,12 @@ try:
                              (build/'frontend-tests.exe', 'frontend-tests.exe'), (args.mesa, 'mesa.zip'),
                              (build/'service/Organizer.Team.Service.exe', 'team-service.exe'),
                              (Path(__file__).with_name('windows_team_lab.ps1'), 'lab.ps1')]:
-            shutil.copy2(source, payload/name)
+            if name == 'lab.ps1':
+                # Windows PowerShell 5 reads scripts without a BOM using the
+                # legacy system code page, even when HTTP supplied UTF-8.
+                (payload/name).write_text(source.read_text(encoding='utf-8-sig'), encoding='utf-8-sig')
+            else:
+                shutil.copy2(source, payload/name)
         with zipfile.ZipFile(payload/'backend-tests.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
             for path in (build/'backend-tests').iterdir():
                 if path.is_file() and path.suffix != '.pdb':
@@ -89,18 +95,44 @@ try:
                 if mode == 'Live':
                     seed = interactive('& '+quote(guest_script)+' -Mode LivePrepare -StateFile '+quote(state['stateFile']), timeout=90)
                     fixtures.allowed = json.loads(seed)['publicKey'].split()[1]
+                if mode == 'SystemTheme':
+                    seed = interactive('& '+quote(guest_script)+' -Mode ThemePrepare -StateFile '+quote(state['stateFile']), timeout=90)
+                    fixtures.allowed = json.loads(seed)['publicKey'].split()[1]
                 result = interactive('& '+quote(guest_script)+' -Mode '+mode+' -StateFile '+quote(state['stateFile']), timeout=300)
                 (output/(mode.lower()+'.log')).write_text(result+'\n')
                 print('PASS Windows phase', mode, flush=True)
-            names = json.loads(ps('@(Get-ChildItem '+quote(state['output'])+' -File|Select-Object -ExpandProperty Name)|ConvertTo-Json -Compress'))
-            for name in names:
-                if Path(name).suffix == '.progress':
-                    continue
-                assert Path(name).name == name and Path(name).suffix in ['.png', '.json', '.log'], name
-                encoded = ps('[Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path '+quote(state['output'])+' '+quote(name)+')))')
-                (output/name).write_bytes(base64.b64decode(encoded))
+            export = state['root'] + '\\evidence-export.zip'
+            size = int(ps("Add-Type -AssemblyName System.IO.Compression.FileSystem;"
+                '[IO.Compression.ZipFile]::CreateFromDirectory('+quote(state['output'])+','+quote(export)+');'
+                '(Get-Item -LiteralPath '+quote(export)+').Length'))
+            assert 0 < size <= 64_000_000
+            data = bytearray()
+            for offset in range(0, size, 96_000):
+                count = min(96_000, size-offset)
+                encoded = ps('$stream=[IO.File]::OpenRead('+quote(export)+');try{'
+                    '$null=$stream.Seek('+str(offset)+',[IO.SeekOrigin]::Begin);'
+                    '$buffer=New-Object byte[] '+str(count)+';$done=0;while($done -lt $buffer.Length){'
+                    '$read=$stream.Read($buffer,$done,$buffer.Length-$done);if(!$read){throw "Short evidence read"};$done+=$read};'
+                    '[Convert]::ToBase64String($buffer)}finally{$stream.Dispose()}')
+                chunk = base64.b64decode(encoded, validate=True)
+                assert len(chunk) == count
+                data.extend(chunk)
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                assert sum(item.file_size for item in archive.infolist()) <= 64_000_000
+                names = archive.namelist()
+                assert len(names) == len(set(names))
+                for name in names:
+                    if Path(name).suffix == '.progress' or name.startswith('go-'):
+                        continue
+                    assert Path(name).name == name and Path(name).suffix in ['.png', '.json', '.log'], name
+                    (output/name).write_bytes(archive.read(name))
             reports = json.loads((output/'team-result.json').read_text(encoding='utf-8-sig')) if 'Team' in args.phases else {}
             assert all(all(report.values()) for report in reports.values())
+            if 'LargeRpc' in args.phases:
+                assert all(json.loads((output/'large-rpc-result.json').read_text()).values())
+                assert all(json.loads((output/'fault-result.json').read_text()).values())
+            if 'SystemTheme' in args.phases:
+                assert all(all(part.values()) for part in json.loads((output/'system-theme-result.json').read_text()))
             for _ in range(60):
                 if not fixtures.clients and all(p.poll() is not None for p in fixtures.processes):
                     break
@@ -108,7 +140,7 @@ try:
             assert not fixtures.clients and all(p.poll() is not None for p in fixtures.processes), (
                 f'Windows teardown left {len(fixtures.clients)} SSH/VNC sockets and '
                 f'{sum(p.poll() is None for p in fixtures.processes)} fixture shell processes')
-            assert fixtures.authenticated >= int('Team' in args.phases) + 4*int('Live' in args.phases)
+            assert fixtures.authenticated >= int('Team' in args.phases) + 4*int('Live' in args.phases) + int('SystemTheme' in args.phases)
             (output/'result.json').write_text(json.dumps(dict(actualWindowsVm=True, phases=args.phases,
                 frontendChecks=int(re.search(r'test result: ok\. (\d+) passed; 0 failed',
                     (output/'frontend-tests.exe.log').read_text())[1]) if 'Tests' in args.phases else 0,

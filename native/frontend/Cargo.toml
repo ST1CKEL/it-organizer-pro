@@ -26,6 +26,9 @@ async-channel = "2.5"
 async-io = "2.6"
 futures-lite = "2.6"
 
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "=0.62.2", features = ["UI_ViewManagement", "Win32_System_WinRT"] }
+
 [profile.release]
 strip = true
 lto = "thin"

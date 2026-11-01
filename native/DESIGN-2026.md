@@ -82,3 +82,7 @@ Die bestehenden hellen und dunklen Fluent-Tokens und beide primären Schriften b
 Die bestehenden Fluent-Farben und Schriften bleiben erhalten. Basisfelder stehen zuerst; der Schalter für weitere Angaben folgt unmittelbar vor den zugehörigen Zusatzfeldern. Sein Ort und seine Kennung bleiben beim Öffnen und Schließen stabil. Tab führt vom Schalter in die eingeblendeten Felder, anschließend zum übrigen Formular. Bei kleinen Fenstern bleibt die vertikale Formularrolle zuständig. Diese Anordnung verbessert den vorhandenen Server- und Zugangsablauf, ohne weitere Navigation oder Flächen einzuführen.
 
 Ein neu fokussiertes Steuerelement wird mit Abstand für seine Beschriftung in den sichtbaren Ausschnitt gerollt. Neue Formulare besitzen einen eigenen Scrollzustand; beim Blättern innerhalb desselben Formulars bleibt er erhalten. Tastaturnavigation darf Eingaben nicht in vollständig verdeckten Feldern belassen.
+
+## Automatisches Farbschema unter Windows
+
+Dieselben Fluent-Tokens und die vorhandene Auswahl System/Hell/Dunkel bleiben erhalten. System liest die tatsächliche App-Farbvorgabe über die dokumentierte Windows-UISettings-Schnittstelle; die Vordergrundhelligkeit bestimmt die passende Fläche. Die Abfrage erfolgt außerhalb des UI-Threads und beendet sich beim Schließen. Persönliche Vorgaben haben weiterhin Vorrang; Entwürfe und Sitzungen bleiben erhalten. Grundlage: [Microsofts Win32-Empfehlung](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-windows-themes).
