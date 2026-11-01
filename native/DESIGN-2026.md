@@ -2,6 +2,12 @@
 
 Ziel: die native App gestalterisch und funktional auf den Stand 2026 bringen. Der Nutzer hat schnelle Bedienung, zusätzliche Verbindungs-/Verwaltungsfunktionen und Zusammenarbeit mit gemeinsamen Beständen ausdrücklich in den Umfang aufgenommen. Die vorhandenen Funktionen aus 1.1.0 bleiben Bestandteil der Abnahme. Die frühere Vereinbarung, mit lokal verfügbaren Prüfungen zu arbeiten, gilt weiter; öffentliche Veröffentlichung ist ein eigener Schritt. Inzwischen hat der Nutzer ausdrücklich die Downloadbereitstellung auf https://stickelbroeck.com/ verlangt; geprüfte Entwicklungsvorschauen werden dort mit ihrem tatsächlichen Funktions- und Plattformstand angeboten.
 
+## Abschluss im vereinbarten lokalen Prüfumfang
+
+Produktcode `c4e85e5`: Umsetzung und lokal verfügbare Abnahme sind abgeschlossen. Linux und Windows bestehen jeweils 26 Frontendprüfungen, 29 Ansichten, zwei Tastaturabläufe und reale Verbindungs-/Sicherungsprüfungen. Das reguläre Linux-Paket besteht zusätzlich zehn Prüfungen über echte X11-Tastaturereignisse; Windows bestätigt sechs tatsächliche Appfarbschemawechsel mit erhaltenem Entwurf und SSH/VNC. Nutzerdaten und die bisher laufende App bleiben unverändert. Prüfnachweise und Grenzen stehen in `VALIDATION.md`; die Downloadbereitstellung ist in `distribution/README.md` dokumentiert.
+
+Die vom Nutzer zurückgestellten aktuellen Mac-Pakete und vollständig handbedienten Tastatur-/Bedienhilfendurchläufe bleiben offen. Der lokale Abschluss ist keine plattformübergreifende Freigabe oder Herausgebersignatur. Die unten aufgeführten früheren Zwischenstände bleiben als Verlauf erhalten.
+
 ## Gestaltungsentscheidung
 
 An Fluent 2 orientierte native Oberfläche: neutrale, gestufte Arbeitsflächen, gezielte blaue Akzente, erkennbare Auswahl, klare Befehlsleiste und nachvollziehbare Zustände. Red Hat Text bleibt die lokal mitgelieferte Oberflächenschrift, Source Code Pro die Terminal-/Codeschrift. Es werden keine Microsoft-Schriften vorausgesetzt. Native Fensterdekoration und betriebssystemspezifische Dialoge bleiben erhalten.
@@ -23,18 +29,20 @@ Grundlagen: [Prinzipien](https://fluent2.microsoft.design/design-principles), [F
 
 ## Vollständiger Arbeitsumfang und Nachweise
 
-Der Stand wird anhand der Implementierung und ausgeführter Prüfungen fortgeschrieben. Ein Teilstand erfüllt das Gesamtziel nicht.
+Die folgenden Implementierungs- und Prüfpunkte sind im vereinbarten lokalen Umfang belegt; zurückgestellte Abnahmen werden gesondert genannt.
 
-- [ ] Gemeinsame Fluent-Tokens und wiederverwendbare Komponenten; alle Server-, Tresor-, Formular-, Einstellungs-, Sperr- und Fehleransichten konsistent.
-- [ ] Personalisierung: System/Hell/Dunkel, Dichte und reduzierte Bewegung; dauerhafte, geheimnisfreie Einstellungen und Übernahme bisheriger Präferenzen.
-- [ ] Befehlsübersicht mit Suche, Tastaturbedienung, direkter Server-/Bereichsnavigation und sicheren kontextbezogenen Aktionen.
-- [ ] Vollständige Bedienwege für Server-/Sammlungsverwaltung, Suche/Filter, Dokumentation/Anhänge, Termine, Schlüssel und Zugänge einschließlich leerer, beschäftigter und fehlerhafter Zustände.
-- [ ] Erweiterte Verbindungs-/Verwaltungsabläufe: gut sichtbare Voraussetzungen und Sitzungszustände, Profilpflege, SSH/VNC/Gateway, Wiederverbindung und nachvollziehbarer Abbau; echte Shell/vim/htop-Prüfung bleibt erforderlich.
-- [ ] Zusammenarbeit und gemeinsame Bestände: explizite Arbeitsbereichsauswahl, Benutzer/Rollen/Rechte, Einladungen und Entzug, gemeinsamer Änderungsstand, Konflikterkennung und Prüfung gleichzeitiger Änderungen. Ein Dateiexport ersetzt keinen gemeinsamen Bestand. Lokale Einzeltresore müssen ohne Teamdienst weiter funktionieren. Zugangsdaten dürfen nicht in normale Ansichts- oder MCP-Daten gelangen.
-- [ ] Tastatur, Fokus, Kontrast, kleine Fenster, lange Inhalte sowie helle/dunkle Darstellung tatsächlich prüfen; bestehende native Tests und Migration dürfen nicht regressieren.
+- [x] Gemeinsame Fluent-Tokens und wiederverwendbare Komponenten; alle Server-, Tresor-, Formular-, Einstellungs-, Sperr- und Fehleransichten konsistent.
+- [x] Personalisierung: System/Hell/Dunkel, Dichte und reduzierte Bewegung; dauerhafte, geheimnisfreie Einstellungen und Übernahme bisheriger Präferenzen.
+- [x] Befehlsübersicht mit Suche, Tastaturbedienung, direkter Server-/Bereichsnavigation und sicheren kontextbezogenen Aktionen.
+- [x] Vollständige Bedienwege für Server-/Sammlungsverwaltung, Suche/Filter, Dokumentation/Anhänge, Termine, Schlüssel und Zugänge einschließlich leerer, beschäftigter und fehlerhafter Zustände.
+- [x] Erweiterte Verbindungs-/Verwaltungsabläufe: gut sichtbare Voraussetzungen und Sitzungszustände, Profilpflege, SSH/VNC/Gateway, Wiederverbindung und nachvollziehbarer Abbau; echte Shell/vim/htop-Prüfung bleibt erforderlich.
+- [x] Zusammenarbeit und gemeinsame Bestände: explizite Arbeitsbereichsauswahl, Benutzer/Rollen/Rechte, Einladungen und Entzug, gemeinsamer Änderungsstand, Konflikterkennung und Prüfung gleichzeitiger Änderungen. Ein Dateiexport ersetzt keinen gemeinsamen Bestand. Lokale Einzeltresore müssen ohne Teamdienst weiter funktionieren. Zugangsdaten dürfen nicht in normale Ansichts- oder MCP-Daten gelangen.
+- [x] Tastatur, Fokus, Kontrast, kleine Fenster, lange Inhalte sowie helle/dunkle Darstellung tatsächlich prüfen; bestehende native Tests und Migration dürfen nicht regressieren.
 - [x] Öffentliche Linux-/Windows-Fluent-Vorschauen auf stickelbroeck.com mit Archiven, Prüfsummen, Prüfberichten und aktuellen Bildern; tatsächlicher Browserdownload verifiziert. Die endgültige App-Veröffentlichung folgt dem noch offenen Gesamtumfang.
-- [ ] Versions- und Updatekennung des nativen Backends vereinheitlichen; Vorschau- und stabile Updatekanäle passend zum veröffentlichten Paket prüfen.
-- [ ] Nutzbare lokale Pakete, aktualisierte Bedien-/Prüfdokumentation und nachvollziehbare verbleibende Plattformgrenzen. Die vollständige aktuelle Mac-Abnahme bleibt bis zu verfügbaren Testmitteln offen und darf nicht aus alten Ergebnissen abgeleitet werden.
+- [x] Versions- und Updatekennung des nativen Backends vereinheitlichen; Vorschau- und stabile Updatekanäle passend zum veröffentlichten Paket prüfen.
+- [x] Nutzbare lokale Pakete, aktualisierte Bedien-/Prüfdokumentation und nachvollziehbare verbleibende Plattformgrenzen. Die aktuelle Mac-Abnahme ist auf Nutzerwunsch zurückgestellt und wird nicht aus alten Ergebnissen abgeleitet.
+
+- [ ] Zurückgestellt: aktuelle macOS-Pakete beider Architekturen, vollständige handbediente Tastatur-/Bedienhilfenabnahme und Herausgebersignaturen.
 
 ## Ausgangsbasis
 

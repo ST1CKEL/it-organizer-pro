@@ -4,7 +4,7 @@
 
 Archiv vollständig entpacken. Im Ordner `windows-x64/IT-Organizer-Pro` die Datei `IT-Organizer-Pro.exe` starten. Die .NET-Laufzeit und die benötigte C-Laufzeit der Rust-Programme sind enthalten. Die Oberfläche benötigt einen Grafiktreiber mit OpenGL 2.0 oder neuer. Das Paket ist nicht mit einer Windows-Herausgebersignatur versehen.
 
-Enthalten sind die Fluent-orientierte Oberfläche, Befehlsübersicht, SSH-Terminal, direkte oder getunnelte VNC-Verbindungen, verschlüsselte Zugänge/Schlüssel und gemeinsame Bestände mit Rollen, Einladungen und Konfliktvergleich. Der vollständige Ausbau und die Bedien-/Plattformabnahme laufen weiter; dies ist eine Entwicklungsvorschau. macOS ist für diesen Stand noch nicht freigegeben.
+Enthalten sind die Fluent-orientierte Oberfläche, Befehlsübersicht, SSH-Terminal, direkte oder getunnelte VNC-Verbindungen, verschlüsselte Zugänge/Schlüssel und gemeinsame Bestände mit Rollen, Einladungen und Konfliktvergleich. Große Unicode-Dokumente, begrenzte Konfliktvergleiche und Tastaturbedienung in kleinen Fenstern sind überarbeitet; dies ist eine Entwicklungsvorschau. Die Abnahmegrenzen stehen im Prüfbericht. macOS ist für diesen Stand noch nicht freigegeben.
 
 Die Prüfung erfolgte tatsächlich in einer Windows-11-x64-VM. Für deren virtuellen Grafikadapter wurde ein separater Mesa-Softwaretreiber verwendet; er gehört nicht zum Download. Das ersetzt keine Hardware-GPU-Abnahme. Shell, vim und htop laufen auf der isolierten Linux-SSH-Gegenstelle; VNC verwendet authentisierte RFB-Testgegenstellen.
 

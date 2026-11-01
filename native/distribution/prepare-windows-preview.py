@@ -22,6 +22,9 @@ assert all(json.loads((evidence/'live-result.json').read_text()).values())
 if 'LargeRpc' in report['phases']:
     assert all(json.loads((evidence/'large-rpc-result.json').read_text()).values())
     assert all(json.loads((evidence/'fault-result.json').read_text()).values())
+if 'SystemTheme' in report['phases']:
+    theme = json.loads((evidence/'system-theme-result.json').read_text())
+    assert len(theme) == 6 and all(all(step.values()) for step in theme)
 for key in ['started', 'bundledBackendChild', 'gracefulClose', 'backendExited', 'noUiHarness']:
     assert report['production'][key]
 assert report['production']['systemVisualCppRuntimePresent'] is False
@@ -54,7 +57,7 @@ with zipfile.ZipFile(source) as archive:
         notice = Path(__file__).with_name('PUBLIC-PREVIEW-WINDOWS.md').read_text()
         validation = Path(__file__).with_name('VALIDATION-WINDOWS.txt').read_text().replace('{codeCommit}', windows['codeCommit'])
         (app/'PUBLIC-PREVIEW.md').write_text(notice)
-        (app/'LIESMICH.md').write_text('Öffentliche Windows-Entwicklungsvorschau: siehe PUBLIC-PREVIEW.md für Stand und Start.\n\n'+(app/'LIESMICH.md').read_text())
+        (app/'LIESMICH.md').write_text('Öffentliche Windows-Entwicklungsvorschau: siehe PUBLIC-PREVIEW.md für Stand und Start.\n\n'+(root/'native/README.md').read_text())
         (app/'VALIDATION.md').write_text(validation)
         info.update(publiclyPublished=True, distributionChannel='public-preview', releaseId=record['releaseId'], full2026GoalComplete=False)
         (app/'BUILD-INFO.json').write_text(json.dumps(info, indent=2)+'\n')

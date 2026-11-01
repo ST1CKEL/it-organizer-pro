@@ -2,6 +2,25 @@
 
 Ziel: https://stickelbroeck.com/#it-organizer-pro
 
+## Aktuelle native Vorschau vom 1. November 2026
+
+`2026-11-01-fluent-native`, Produktcode `c4e85e5`, ist auf [stickelbroeck.com](https://stickelbroeck.com/#it-organizer-pro) öffentlich angeboten. Linux und Windows bestehen je 26 Frontendprüfungen und 29 Darstellungsfälle mit zwei Tastaturabläufen. Das tatsächliche Linux-Paket besteht zehn zusätzliche X11-Tastaturprüfungen. Die Windows-VM besteht alle acht Phasen einschließlich großer Formulare und sechs echter Systemfarbschemawechsel. Der vereinbarte lokale Prüfumfang ist abgeschlossen; aktuelle Mac-Pakete, vollständig handbediente Abnahme und Herausgebersignaturen bleiben zurückgestellt.
+
+| Paket | Bytes | SHA-256 |
+|---|---:|---|
+| Linux x64 | 54.527.503 | `ae3dfdd45b06e057adbee5e683e43d64a65efb1aa4447fe9ba21d27e43a9aa76` |
+| Windows x64 | 51.526.592 | `77d25f8553ee02a7232acc7d18dcca8145f18fef4e222a0c73e330ed4cc60f5d` |
+
+- [Linux-App](https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/linux/IT-Organizer-Pro-2026-Fluent-preview-linux-x64.tar.gz)
+- [Windows-App](https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/windows/IT-Organizer-Pro-2026-Fluent-preview-windows-x64.zip)
+- [Linux-Prüfbericht](https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/linux/VALIDATION.txt), [Windows-Prüfbericht](https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/windows/VALIDATION.txt)
+
+Beide Browserdownloads stimmen in Größe, SHA-256 und allen fünf Programmdateien mit den tatsächlich geprüften Paketen überein. Der optionale Linux-Teamdienst ist weiter separat erhältlich; elf stdio-/Teamprüfungen mit dem neuen gebündelten Backend erfolgreich. Frühere Downloads und beide Updatekanäle bleiben unverändert. Neue Pakete werden unter einer neuen Adresse atomar bereitgestellt, niemals über bestehende öffentliche Dateien geschrieben. Die lokalen Kandidaten `fluent-workspace` und `fluent-desktop` wurden nicht veröffentlicht.
+
+Website: ausschließlich die Organizer-Inhaltsdatei geändert; erfolgreicher Build, eigener Loopback-Prüfcontainer, gesunder Live-Container und öffentlicher Downloadinhalt verifiziert. `preflight-website.py --stage <stage> --release-id <id>` prüft das konkrete Image einschließlich Links, Bildern und Rechtstextseiten. Die Aktivierung verlangt diesen passenden Image-Nachweis und erhält den vorherigen Stand zur Rücknahme. Aktuelle Nachweise: `native/output/workspace-release-evidence/`, `native/output/final-desktop-windows-evidence/` und `native/output/admin-ui-evidence/`.
+
+## Frühere Fluent-/Team-Veröffentlichungen
+
 Die native Linux-Vorschau `2026-11-01-fluent-teams` ist als öffentliche Entwicklungsvorschau angeboten. Produktcode und die fünf App-Programme entsprechen dem geprüften Stand `13de383`; die Veröffentlichungsdokumentation kennzeichnet die offenen Funktionen und Plattformprüfungen ausdrücklich. Das 2026-Gesamtziel bleibt offen.
 
 - Download: https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-teams/linux/IT-Organizer-Pro-2026-Fluent-preview-linux-x64.tar.gz

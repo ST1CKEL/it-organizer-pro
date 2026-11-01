@@ -9,6 +9,7 @@ import errno
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import shutil
@@ -157,12 +158,13 @@ def run(args):
                 chord('Control_L', 'a')
                 text(value)
 
-            def capture(label):
+            def capture(label, sidebar=False):
                 time.sleep(.4)
                 g = window.get_geometry()
-                pixels = window.get_image(0, 0, g.width, g.height, X.ZPixmap, 0xffffffff)
+                width = min(280, g.width) if sidebar else g.width
+                pixels = window.get_image(0, 0, width, g.height, X.ZPixmap, 0xffffffff)
                 path = args.output / (label + '.png')
-                Image.frombytes('RGB', (g.width, g.height), pixels.data, 'raw', 'BGRX').save(path)
+                Image.frombytes('RGB', (width, g.height), pixels.data, 'raw', 'BGRX').save(path)
                 return subprocess.run(['tesseract', str(path), 'stdout', '--psm', '11'],
                     check=True, capture_output=True, text=True, timeout=15).stdout
 
@@ -207,6 +209,12 @@ def run(args):
                 key('Tab', 7)
                 key('Return')
                 time.sleep(.4)
+            chord('Control_L', 'k')
+            replace('apps')
+            key('Down', 2)
+            ocr = capture('selected-server-small', sidebar=True)
+            check('apps10' in re.sub('[^a-z0-9]', '', ocr.lower()),
+                  'Keyboard-selected server is visible inside the small sidebar')
             close()
             check(app.wait(timeout=10) == 0, 'Regular window close returns success')
             deadline = time.monotonic() + 5

@@ -8,11 +8,11 @@ Die geprüften Linux-/Windows-Fluent-/Team-Vorschauen vom 1. November sind auf [
 
 Die native Oberfläche wird an Fluent 2 ausgerichtet: neutrale helle/dunkle Flächen, blaue Hauptaktionen, erkennbare Navigation und einheitliche Dialoge. Red Hat Text und Source Code Pro werden weiterhin lokal mitgeliefert. Unter **Einstellungen → Darstellung und Bedienung** lassen sich System/Hell/Dunkel, komfortable oder kompakte Abstände und reduzierte Bewegung auswählen. Die Gerätepräferenzen werden in `preferences.json` gespeichert; eine bisherige `appearance`-Datei wird beim Lesen berücksichtigt. Dort stehen keine Tresordaten oder Geheimnisse.
 
-Der neue lokale Linux-Stand folgt bei **System** dem Farbschema des Desktop-Portals und übernimmt Änderungen während der Nutzung. **Hell** und **Dunkel** bleiben feste Vorgaben. Ein fehlendes Portal blockiert weder den Start noch die manuelle Auswahl; nach Rückkehr des Dienstes wird wieder aktualisiert. Formularinhalte und laufende Sitzungen bleiben beim Wechsel erhalten. Die bislang öffentlichen Vorschauen enthalten diese Ergänzung noch nicht.
+Unter Linux folgt **System** dem Farbschema des Desktop-Portals, unter Windows der App-Farbvorgabe aus UISettings. Änderungen werden während der Nutzung übernommen. **Hell** und **Dunkel** bleiben feste Vorgaben. Ein fehlender Einstellungsdienst blockiert weder den Start noch die manuelle Auswahl; nach Rückkehr des Dienstes wird wieder aktualisiert. Formularinhalte und laufende Sitzungen bleiben beim Wechsel erhalten.
 
 **Befehle** in der App-Leiste oder **Strg/Cmd+Umschalt+P** öffnet die Befehlsübersicht. Sie durchsucht sichtbare Servernamen, Adressen, Sammlungen und Aktionen. Pfeile und Eingabe öffnen einen Treffer, Escape schließt die Übersicht. Laufende Sitzungen lassen sich ohne Neuverbindung aufrufen. Geheime Werte sind nicht Teil dieser Suche. Bei geöffneten Formularen, Geheimnisanzeigen und Bestätigungsdialogen bleibt die Übersicht geschlossen.
 
-Gemeinsame Bestände mit Rollen, Einladungen und Konfliktvergleich sind im Linux-Vorschaupaket enthalten. Der vollständige Ausbau einschließlich weiterer Verwaltungsabläufe und Plattformabnahme läuft weiter. Umfang und Abnahmestand: [Ausbau 2026](DESIGN-2026.md). Der lokale Einzelbestand funktioniert ohne Teamdienst.
+Gemeinsame Bestände mit Rollen, Einladungen und Konfliktvergleich sind in beiden Vorschaupaketen enthalten. Umfang und Abnahmegrenzen: [Ausbau 2026](DESIGN-2026.md). Der lokale Einzelbestand funktioniert ohne Teamdienst.
 
 ## Start unter Linux
 

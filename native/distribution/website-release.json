@@ -1,14 +1,14 @@
 {
-  "releaseId": "2026-11-01-fluent-teams",
-  "productCodeCommit": "13de3835e17a2e5a5fb37d203adc436a7c0e4c13",
+  "releaseId": "2026-11-01-fluent-native",
+  "productCodeCommit": "c4e85e58d4cfb83c4a008db32a6272cb9a0e28d6",
   "project": {
     "slug": "it-organizer-pro",
     "name": "IT-Organizer Pro",
     "tagline": "A native workspace for servers, SSH, VNC and encrypted credentials.",
-    "description": "Manage servers, credentials, SSH keys and documentation in a native encrypted workspace. The Linux and Windows previews include a Fluent-inspired interface, command search, SSH terminals, direct or tunneled VNC and shared encrypted workspaces with roles, invitations and conflict comparison. Shared workspaces require a separately operated team service, also available for Linux. Further 2026 improvements and platform acceptance remain in progress.",
+    "description": "Manage servers, credentials, SSH keys and documentation in a native encrypted workspace. The Linux and Windows previews include a Fluent-inspired interface, command search, SSH terminals, direct or tunneled VNC and shared encrypted workspaces with roles, invitations and conflict comparison. This build improves large Unicode documents, bounded conflict comparisons, system appearance and keyboard use in small windows. Shared workspaces require a separately operated team service, also available for Linux.",
     "category": "Infrastructure · DevOps",
     "status": "Beta",
-    "version": "2026 · Fluent & Teams preview",
+    "version": "2026 · Fluent workspace preview",
     "technologies": [
       "C# / .NET 10",
       "Rust",
@@ -55,41 +55,41 @@
         "type": "tar.gz",
         "label": "Linux x64 · App herunterladen",
         "labelEn": "Linux x64 · Download app",
-        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-teams/linux/IT-Organizer-Pro-2026-Fluent-preview-linux-x64.tar.gz"
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/linux/IT-Organizer-Pro-2026-Fluent-preview-linux-x64.tar.gz"
       },
       {
         "type": "zip",
         "label": "Windows x64 · App herunterladen",
         "labelEn": "Windows x64 · Download app",
-        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-teams/windows/IT-Organizer-Pro-2026-Fluent-preview-windows-x64.zip"
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/windows/IT-Organizer-Pro-2026-Fluent-preview-windows-x64.zip"
       },
       {
         "type": "tar.gz",
         "label": "Linux x64 · Optionaler Teamdienst",
         "labelEn": "Linux x64 · Optional team service",
-        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-teams/linux/IT-Organizer-Team-Service-preview-linux-x64.tar.gz"
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/linux/IT-Organizer-Team-Service-preview-linux-x64.tar.gz"
       },
       {
         "type": "sha256",
         "label": "Linux · SHA-256",
-        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-teams/linux/SHA256SUMS"
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/linux/SHA256SUMS"
       },
       {
         "type": "validation",
         "label": "Linux · Prüfbericht",
         "labelEn": "Linux · Validation report",
-        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-teams/linux/VALIDATION.txt"
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/linux/VALIDATION.txt"
       },
       {
         "type": "sha256",
         "label": "Windows · SHA-256",
-        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-teams/windows/SHA256SUMS"
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/windows/SHA256SUMS"
       },
       {
         "type": "validation",
         "label": "Windows · Prüfbericht",
         "labelEn": "Windows · Validation report",
-        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-teams/windows/VALIDATION.txt"
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/windows/VALIDATION.txt"
       }
     ],
     "downloadNotice": {
@@ -116,7 +116,7 @@
   },
   "german": {
     "tagline": "Eine native Arbeitsfläche für Server, SSH, VNC und verschlüsselte Zugänge.",
-    "description": "Server, Zugänge, SSH-Schlüssel und Dokumentation in einer nativen App mit verschlüsseltem Datenbestand verwalten. Die Linux- und Windows-Vorschauen enthalten die Fluent-orientierte Oberfläche, Befehlsübersicht, SSH-Terminal, direkte oder getunnelte VNC-Verbindungen sowie gemeinsame verschlüsselte Bestände mit Rollen, Einladungen und Konfliktvergleich. Für gemeinsame Bestände wird ein separat betriebener Teamdienst benötigt, ebenfalls als Linux-Paket verfügbar. Weitere 2026-Verbesserungen und die Plattformabnahme laufen weiter.",
+    "description": "Server, Zugänge, SSH-Schlüssel und Dokumentation in einer nativen App mit verschlüsseltem Datenbestand verwalten. Die Linux- und Windows-Vorschauen enthalten die Fluent-orientierte Oberfläche, Befehlsübersicht, SSH-Terminal, direkte oder getunnelte VNC-Verbindungen sowie gemeinsame verschlüsselte Bestände mit Rollen, Einladungen und Konfliktvergleich. Dieser Stand verbessert große Unicode-Dokumente, begrenzte Konfliktvergleiche, Systemdarstellung und Tastaturbedienung in kleinen Fenstern. Für gemeinsame Bestände wird ein separat betriebener Teamdienst benötigt, ebenfalls als Linux-Paket verfügbar.",
     "features": [
       "Native Arbeitsfläche mit Fluent-orientierter Gestaltung und System/Hell/Dunkel",
       "Durchsuchbare Befehlsübersicht und Tastaturnavigation",
@@ -149,13 +149,25 @@
     "src/content/projects/index.ts": "0d9587fa0ae3c2bb59046a0c454b3013e796eb462d44648e57c869094743c5ab",
     "src/components/projects/ProjectsSection.tsx": "5796a94e011c94e680b6b3a1eed5a3426b9c94a717f687e8e28a1e77ea72b15e",
     "src/types/project.ts": "228656559d4df3eaeec560478270be3e658fdcbddca36251fcdc216b2cd5eb2c",
-    "src/content/projects/it-organizer-release.ts": "dd5856ff2bbe6c295390867c2268cf3efee81f5e00c6236194ab6a9ba804a12e"
+    "src/content/projects/it-organizer-release.ts": "3eefce61c104c481891c6e3f0043e4660d3e68cfe9d58f241b2ad5dc2923c5d3"
   },
-  "sourceDirectory": "native/output/team-ui-dev",
+  "sourceDirectory": "native/output/final-desktop-preview",
   "windows": {
-    "sourcePackage": "native/output/windows-team-utf8-preview/windows-x64.zip",
-    "evidenceDirectory": "native/output/windows-team-evidence/utf8-desktop",
-    "codeCommit": "28757a89c26c830b95d3d028c344f9fb585067fa",
-    "file": "IT-Organizer-Pro-2026-Fluent-preview-windows-x64.zip"
+    "sourcePackage": "native/output/final-desktop-preview/windows-x64.zip",
+    "evidenceDirectory": "native/output/final-desktop-windows-evidence",
+    "codeCommit": "c4e85e58d4cfb83c4a008db32a6272cb9a0e28d6",
+    "file": "IT-Organizer-Pro-2026-Fluent-preview-windows-x64.zip",
+    "frontendChecks": 26,
+    "nativeViews": 29,
+    "requiredPhases": [
+      "Encoding",
+      "Tests",
+      "Production",
+      "Views",
+      "Team",
+      "Live",
+      "LargeRpc",
+      "SystemTheme"
+    ]
   }
 }

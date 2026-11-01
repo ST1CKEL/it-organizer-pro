@@ -37,7 +37,7 @@ info.update(publiclyPublished=True, distributionChannel='public-preview', releas
 notice = (root / 'native/distribution/PUBLIC-PREVIEW.md').read_text()
 (app / 'PUBLIC-PREVIEW.md').write_text(notice)
 readme = app / 'LIESMICH.md'
-readme.write_text('Öffentliche Entwicklungsvorschau: siehe PUBLIC-PREVIEW.md für Veröffentlichungsstand und Installation.\n\n' + readme.read_text())
+readme.write_text('Öffentliche Entwicklungsvorschau: siehe PUBLIC-PREVIEW.md für Veröffentlichungsstand und Installation.\n\n' + (root/'native/README.md').read_text())
 validation = (root / 'native/distribution/VALIDATION-PREVIEW.txt').read_text().replace('{codeCommit}', source['codeCommit'])
 (output / report_name).write_text(validation)
 (app / 'VALIDATION.md').write_text(validation)

@@ -27,6 +27,8 @@ source = stage / 'source'
 baseline = json.loads((stage / 'baseline.json').read_text())
 build = json.loads((stage / 'build-result.json').read_text())
 assert build['exitCode'] == 0, 'Image build did not finish successfully'
+preflight = json.loads((stage / 'preflight.json').read_text())
+assert preflight['success'] and preflight['image'] == run(['docker', 'image', 'inspect', build['image'], '--format', '{{.Id}}']), 'This exact image must pass isolated preflight'
 inspect = json.loads(run(['docker', 'inspect', 'stickelbroeck-labs']))[0]
 assert inspect['Image'] == args.expected_image, 'Website image changed during preparation'
 for relative, digest in baseline.items():
