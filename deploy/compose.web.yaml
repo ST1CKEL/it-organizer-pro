@@ -1,0 +1,38 @@
+name: it-organizer
+services:
+  web:
+    container_name: it-organizer-web
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.web
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      IT_ORGANIZER_ORIGIN: https://kico-dev.de
+      IT_ORGANIZER_SETUP_SHA256: ${IT_ORGANIZER_SETUP_SHA256:?setup digest missing}
+    volumes:
+      - ./data:/data
+      - ./ssh:/home/organizer/.ssh:ro
+    tmpfs:
+      - /run/organizer:size=128m,mode=700,uid=10001,gid=10001
+      - /tmp:size=16m,mode=1777
+    expose: ["8080"]
+    networks: [edge]
+    mem_limit: 768m
+    cpus: 2
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "curl", "-f", "-s", "http://127.0.0.1:8080/api/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 4
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+networks:
+  edge:
+    external: true
+    name: kico-dev_edge

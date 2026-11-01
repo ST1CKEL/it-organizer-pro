@@ -1,0 +1,14 @@
+FROM rust:1-bookworm AS build
+WORKDIR /build
+COPY web/Cargo.toml web/Cargo.lock ./web/
+COPY web/src ./web/src
+COPY src-tauri/src ./src-tauri/src
+RUN cargo build --release --locked --manifest-path web/Cargo.toml
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssh-client curl && rm -rf /var/lib/apt/lists/* && useradd --uid 10001 --create-home organizer
+COPY --from=build /build/web/target/release/it-organizer-web /usr/local/bin/it-organizer-web
+COPY web/public /app/public
+USER 10001:10001
+ENV IT_ORGANIZER_DATA=/data IT_ORGANIZER_RUNTIME=/run/organizer IT_ORGANIZER_BIND=0.0.0.0:8080
+EXPOSE 8080
+CMD ["/usr/local/bin/it-organizer-web"]
