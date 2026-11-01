@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod bridge;
+mod branding;
 mod commands;
 mod comparison_ui;
 mod design;
@@ -46,6 +47,7 @@ use std::{
 };
 use zeroize::Zeroize;
 struct App {
+    branding: branding::Branding,
     ssh_connected: bool,
     ssh_server: String,
     ssh_pending: Vec<u8>,
@@ -118,6 +120,7 @@ impl App {
         let dark = preferences.theme.dark(cc.egui_ctx.system_theme());
         cc.egui_ctx.set_fonts(fonts::definitions());
         let mut app = Self {
+            branding: branding::Branding::new(&cc.egui_ctx),
             ssh_connected: false,
             ssh_server: String::new(),
             ssh_pending: Vec::new(),
@@ -1397,11 +1400,8 @@ impl App {
             );
         }
         ui.add_space(25.0);
-        ui.strong("IT-Organizer Pro · Stickelbroeck Labs");
-        ui.label(format!(
-            "Version {} · Native Desktop-Ausgabe",
-            env!("CARGO_PKG_VERSION")
-        ));
+        self.branding.info(ui);
+        ui.add_space(12.0);
         ui.weak(format!(
             "Datenverzeichnis: {}",
             s(&self.status["workspace"], "directory")
@@ -1950,16 +1950,7 @@ fn main() -> eframe::Result {
         .with_title("IT-Organizer Pro")
         .with_inner_size([1280.0, 860.0])
         .with_min_inner_size([820.0, 620.0]);
-    if let Ok(image) =
-        image::load_from_memory(include_bytes!("../../../assets/stickelbroeck-mark.png"))
-    {
-        let rgba = image.to_rgba8();
-        viewport = viewport.with_icon(egui::IconData {
-            width: rgba.width(),
-            height: rgba.height(),
-            rgba: rgba.into_raw(),
-        });
-    }
+    viewport = viewport.with_icon(branding::app_icon());
     #[cfg(feature = "ui-test")]
     if std::env::var("ITOP_UI_SIZE").unwrap_or_default() == "small" {
         viewport = viewport.with_inner_size([820.0, 620.0]);

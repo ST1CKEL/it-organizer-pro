@@ -42,6 +42,10 @@ cases = [
     ('vnc-form-dark', 'vnc-form', 'dark', '', True, ''),
     ('settings-small-light', 'settings', 'light', 'small', False, ''),
     ('settings-small-dark', 'settings', 'dark', 'small', False, ''),
+    ('app-info-light', 'app-info', 'light', '', False, ''),
+    ('app-info-dark', 'app-info', 'dark', '', False, ''),
+    ('app-info-small-light', 'app-info', 'light', 'small', False, ''),
+    ('app-info-small-dark', 'app-info', 'dark', 'small', False, ''),
     ('commands-small-light', 'commands', 'light', 'small', False, ''),
     ('commands-small-dark', 'commands', 'dark', 'small', False, ''),
     ('commands-filtered-dark', 'commands', 'dark', '', False, 'berlin'),
@@ -76,6 +80,8 @@ def run(name, view, theme, size='', sidebar=False, query='', keyboard=False):
             if view!='locked':assert report['workspacePickerVisible'],(name,report)
             if view == 'locked':
                 assert report['lockFormVisible'], (name, report)
+            if view == 'app-info':
+                assert report['appInfoVisible'], (name, report)
             assert (args.output / (name + '.png')).stat().st_size > 1000
             if sidebar and view == 'server':
                 assert all(report[key] for key in ['sidebarToolsVisible', 'sidebarSearchVisible',

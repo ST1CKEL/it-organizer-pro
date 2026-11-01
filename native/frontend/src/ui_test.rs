@@ -62,7 +62,7 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
     if app.unlocked {
         match std::env::var("ITOP_UI_VIEW").unwrap_or_default().as_str() {
             "server" | "ssh" | "vnc" | "credentials" | "keys" | "credential-form" | "vnc-form"
-            | "settings" | "commands" => {
+            | "settings" | "app-info" | "commands" => {
                 if list(&app.snapshot, "servers").is_empty() {
                     app.snapshot["servers"] = json!([
                         {"id":"visual-1", "name":"Produktionsserver Berlin", "host":"192.0.2.10", "port":22, "user":"deploy", "protocol":"SSH", "project":"Produktion", "purpose":"Webanwendungen und zentrale Dienste", "notes":[], "repositories":[], "reminders":[]},
@@ -95,7 +95,7 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                     "vnc" => "VNC Viewer",
                     "credentials" => "Alle Zugänge",
                     "keys" => "Alle Schlüssel",
-                    "settings" => "Einstellungen",
+                    "settings" | "app-info" => "Einstellungen",
                     _ => "Übersicht",
                 }
                 .into();
@@ -234,6 +234,14 @@ pub fn capture(app: &mut App, ctx: &egui::Context) {
         return;
     }
     if let Ok(path) = std::env::var("ITOP_UI_SHOT") {
+        if std::env::var("ITOP_UI_VIEW").as_deref() == Ok("app-info")
+            && ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("test-app-info-visible"))) == Some(true)
+        {
+            let ready = PathBuf::from(&path).with_extension("ready");
+            if !ready.exists() {
+                std::fs::write(ready, "App-Info is fully visible").unwrap();
+            }
+        }
         if app.test_frames > 20
             && app.last_activity.elapsed() > Duration::from_secs(3)
             && !app.test_captured
@@ -242,7 +250,7 @@ pub fn capture(app: &mut App, ctx: &egui::Context) {
             app.test_captured = true;
             if !clipboard_mode {
                 if let Ok(path) = std::env::var("ITOP_UI_REPORT") {
-                    std::fs::write(path,json!({"lockFormVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-lock-form-visible"))),"unlocked":app.unlocked,"workspacePickerVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-workspace-picker-visible"))),"section":app.section.as_str(),"servers":list(&app.snapshot,"servers").len(),"sidebarToolsVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-tools-visible"))),"sidebarSearchVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-search-visible"))),"sidebarSelectionVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-selection-visible")))}).to_string()).unwrap();
+                    std::fs::write(path,json!({"lockFormVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-lock-form-visible"))),"unlocked":app.unlocked,"workspacePickerVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-workspace-picker-visible"))),"section":app.section.as_str(),"servers":list(&app.snapshot,"servers").len(),"sidebarToolsVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-tools-visible"))),"sidebarSearchVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-search-visible"))),"sidebarSelectionVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-selection-visible"))),"appInfoVisible":ctx.data(|d|d.get_temp::<bool>(egui::Id::unique("test-app-info-visible"))),"publisherLinkKeyboardFocus":ctx.data(|d|d.get_temp::<bool>(egui::Id::unique("test-publisher-link-focus")))}).to_string()).unwrap();
                 }
             }
             let ctx = ctx.clone();

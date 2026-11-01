@@ -23,7 +23,7 @@ install_binary "$ROOT/native/frontend/target/release/it-organizer-native" IT-Org
 install_binary "$ROOT/native/migration/target/release/itop-legacy-import" itop-legacy-import
 install_binary "$ROOT/native/migration/target/release/itop-key-export" itop-key-export
 install_binary "$ROOT/native/migration/target/release/itop-team-crypto" itop-team-crypto
-install -m 644 "$ROOT/assets/stickelbroeck-mark.png" "$OUT/icon.png"
+install -m 644 "$ROOT/assets/app-icon/icon-256.png" "$OUT/icon.png"
 install -m 644 "$ROOT/native/README.md" "$OUT/LIESMICH.md"
 install -m 644 "$ROOT/native/MANUAL-ACCEPTANCE.md" "$OUT/MANUAL-ACCEPTANCE.md"
 install -m 644 "$ROOT/native/VALIDATION.md" "$OUT/VALIDATION.md"

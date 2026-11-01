@@ -91,6 +91,12 @@ Die bestehenden Fluent-Farben und Schriften bleiben erhalten. Basisfelder stehen
 
 Ein neu fokussiertes Steuerelement wird mit Abstand für seine Beschriftung in den sichtbaren Ausschnitt gerollt. Neue Formulare besitzen einen eigenen Scrollzustand; beim Blättern innerhalb desselben Formulars bleibt er erhalten. Tastaturnavigation darf Eingaben nicht in vollständig verdeckten Feldern belassen.
 
+## Produkt-Icon und App-Info
+
+Das native Produktzeichen ist ein blaues Serverregister aus drei versetzten Elementen mit zwei abstrahierten Servereinschüben. Tiefblau `#0B3B66`, App-Blau `#0F6CBD`, Hellblau `#479EF5` und Lichtkanten `#D9EFFF` verbinden die Silhouette mit der Fluent-Oberfläche. Die Größen 16–32 Pixel verwenden eine vereinfachte, kräftigere Zeichnung; größere Varianten behalten die zurückhaltende räumliche Staffelung. SVG-Master, Exporte und Vorschautafel liegen unter [`assets/app-icon/`](../assets/app-icon/README.md).
+
+Fenster, Linux-Launcher, Windows-EXE und macOS-Bundle verwenden das Produktzeichen. Das unveränderte Stickelbroeck-Labs-Logo kennzeichnet den Herausgeber im Bereich **App-Info** unten in den Einstellungen. Seine dunkelblaue Logofläche erhält den weißen Bestandteil auch im hellen Farbschema. App-Name und tatsächlich kompilierte Version stehen davor; die Website ist ein per Tastatur erreichbarer Link. Logo und Icon sind lokal eingebunden.
+
 ## Automatisches Farbschema unter Windows
 
 Dieselben Fluent-Tokens und die vorhandene Auswahl System/Hell/Dunkel bleiben erhalten. System liest die tatsächliche App-Farbvorgabe über die dokumentierte Windows-UISettings-Schnittstelle; die Vordergrundhelligkeit bestimmt die passende Fläche. Die Abfrage erfolgt außerhalb des UI-Threads und beendet sich beim Schließen. Persönliche Vorgaben haben weiterhin Vorrang; Entwürfe und Sitzungen bleiben erhalten. Grundlage: [Microsofts Win32-Empfehlung](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-windows-themes).

@@ -27,6 +27,8 @@ binaries.mkdir(parents=True,exist_ok=True)
 for path in args.publish_dir.iterdir():
     if path.is_file() and path.suffix != '.pdb': shutil.copy2(path,binaries/path.name)
 for source,name in zip(rust_binaries,['IT-Organizer-Pro','itop-legacy-import','itop-key-export','itop-team-crypto']):shutil.copy2(source,binaries/(name+suffix))
+if not windows and not mac:
+    shutil.copy2(root/'assets/app-icon/icon-256.png',binaries/'icon.png')
 shutil.copy2(root/'native/README.md',out/'LIESMICH.md')
 for name in ['MANUAL-ACCEPTANCE.md','VALIDATION.md']:shutil.copy2(root/'native'/name,out/name)
 shutil.copy2(root/'docs/NATIVE-1.1.0-TESTLAB.md',out/'TESTLAB.md')
@@ -36,7 +38,7 @@ licenses=out/'licenses';licenses.mkdir(exist_ok=True)
 for name in ['LICENSE','SourceCodePro-LICENSE.md','UnicodeFallback-OFL.txt','NotoEmoji-OFL.txt']:shutil.copy2(root/'assets/fonts'/name,licenses/name)
 if mac:
     resources=app/'Contents/Resources';resources.mkdir(exist_ok=True)
-    shutil.copy2(root/'src-tauri/icons/icon.icns',resources/'icon.icns')
+    shutil.copy2(root/'assets/app-icon/it-organizer.icns',resources/'icon.icns')
     with (app/'Contents/Info.plist').open('wb') as stream:
         plistlib.dump(dict(CFBundleExecutable='IT-Organizer-Pro',CFBundleIdentifier='de.stickelbroeck.itorganizer.native',CFBundleName='IT-Organizer Pro',CFBundleVersion='1.1.0',CFBundleShortVersionString='1.1.0',CFBundlePackageType='APPL',CFBundleIconFile='icon.icns',NSHighResolutionCapable=True,LSMinimumSystemVersion='13.0'),stream)
     for file in binaries.iterdir():
