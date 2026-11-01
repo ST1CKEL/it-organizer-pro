@@ -10,6 +10,12 @@ Der Ausbau **1.1.0** ergänzt die serverzentrierte Arbeitsfläche, ein natives S
 
 Die aktuelle **native Linux-Fluent-Vorschau 2026** steht auf [stickelbroeck.com zum Download](https://stickelbroeck.com/#it-organizer-pro), mit Prüfsummen und Prüfbericht. Sie ist ein Entwicklungsstand; gemeinsame Bestände und der vollständige 2026-Ausbau sind noch in Arbeit. [Bereitstellung und Nachweise](native/distribution/README.md).
 
+## Automatische Prüfungen auf GitHub
+
+Jeder Push auf `main` startet den Workflow **Main checks**, unabhängig von den geänderten Dateien. Er installiert die festgeschriebenen npm-Abhängigkeiten, prüft JavaScript-Syntax und Tests und bereitet die Desktop-Oberfläche vor. Anschließend ruft er den vorhandenen nativen Workflow auf: Backend-, Rust-, Migrations- und Verbindungsprüfungen sowie Paket-Builds und Laufzeitprüfungen für Linux x64, Windows x64 und macOS Intel/ARM. Der Workflow lässt sich auch manuell starten. Ein neuer Push beendet noch laufende Prüfungen des vorherigen Stands desselben Zweigs.
+
+Status und Protokolle stehen unter [GitHub Actions](https://github.com/ST1CKEL/it-organizer-pro/actions/workflows/main-checks.yml). Die bisherigen Auslöser für native Änderungen auf den Entwicklungszweigen gelten weiterhin. Die gesonderten Vorschau- und macOS-GUI-Workflows behalten ihre bisherigen manuellen beziehungsweise gezielten Auslöser.
+
 ## Dokumentation der bisherigen Tauri-Ausgabe 0.6.0
 
 Die folgenden Abschnitte beziehen sich auf die bisherige Architektur und ihre Dateiformate. Diese Installation sowie ihr Datenverzeichnis bleiben bei der nativen Neuentwicklung erhalten.
