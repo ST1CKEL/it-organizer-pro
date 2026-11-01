@@ -11,6 +11,7 @@ mod search;
 mod team_ui;
 mod terminal;
 mod vault_ui;
+mod wire;
 mod workspace_ui;
 use base64::Engine;
 use navigation::{SearchState, Section};
@@ -18,6 +19,8 @@ use navigation::{SearchState, Section};
 mod ui_command_test;
 #[cfg(feature = "ui-test")]
 mod ui_comparison_test;
+#[cfg(feature = "ui-test")]
+mod ui_large_rpc_test;
 #[cfg(feature = "ui-test")]
 mod ui_live_test;
 #[cfg(feature = "ui-test")]
@@ -359,6 +362,10 @@ impl App {
                     }
                     if e.contains("APP_LOCKED") || reply.method == "fatal" {
                         self.clear();
+                        if reply.method == "fatal" {
+                            // Closing stdin revokes backend grants and sessions as well.
+                            self.bridge = None;
+                        }
                     }
                     if reply.method == "ssh-io" {
                         self.ssh_connected = false;

@@ -1,7 +1,8 @@
+use crate::wire;
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
-    io::{BufRead, BufReader, Write},
+    io::{self, BufReader},
     path::PathBuf,
     process::{Child, Command, Stdio},
     sync::{
@@ -75,17 +76,25 @@ impl Bridge {
                             .to_owned(),
                     ),
                 );
-                let mut line = json!({"id":id,"method":method,"args":args}).to_string();
-                let result = writeln!(input, "{line}").and_then(|_| input.flush());
-                line.zeroize();
-                if result.is_err() {
+                let result = wire::write_frame(
+                    &mut input,
+                    &json!({"id":id,"method":method,"args":args}),
+                    wire::MAX_FRAME_BYTES,
+                );
+                if let Err(error) = result {
+                    pending.lock().unwrap().remove(&id);
+                    let too_large = error.kind() == io::ErrorKind::InvalidInput;
                     let _ = errors.send(Reply {
                         method,
                         session: String::new(),
                         epoch,
-                        value: Err("Backend-Verbindung wurde beendet.".into()),
+                        value: Err(if too_large { "Vorgang enthält zu viele Daten. Inhalt verkleinern und erneut speichern." }
+                            else { "Backend-Verbindung wurde beendet." }.into()),
                     });
                     notify.request_repaint();
+                    if too_large {
+                        continue;
+                    }
                     break;
                 }
             }
@@ -93,18 +102,24 @@ impl Bridge {
         thread::spawn(move || {
             let mut reader = BufReader::new(output);
             loop {
-                let mut line = String::new();
-                match reader.read_line(&mut line) {
-                    Ok(0) | Err(_) => {
-                        let _=replies.send(Reply{method:"fatal".into(),session:String::new(),epoch:0,value:Err("Backend wurde beendet. Bitte App neu starten; gespeicherte Daten bleiben erhalten.".into())});
+                let mut line = match wire::read_frame(&mut reader, wire::MAX_FRAME_BYTES) {
+                    Ok(Some(line)) => line,
+                    result => {
+                        let text = if result.is_err() {
+                            "Backend-Antwort ist ungültig oder zu groß. Bitte App neu starten; gespeicherte Daten bleiben erhalten."
+                        } else {
+                            "Backend wurde beendet. Bitte App neu starten; gespeicherte Daten bleiben erhalten."
+                        };
+                        let _ = replies.send(Reply {
+                            method: "fatal".into(),
+                            session: String::new(),
+                            epoch: 0,
+                            value: Err(text.into()),
+                        });
                         ctx.request_repaint();
                         break;
                     }
-                    _ => {}
-                }
-                if line.len() > 40_000_000 {
-                    break;
-                }
+                };
                 if let Ok(v) = serde_json::from_str::<Value>(&line) {
                     if v["notification"] == "locked" || v["notification"] == "workspace-changed" {
                         let _ = replies.send(Reply {
@@ -135,6 +150,11 @@ impl Bridge {
                         });
                         ctx.request_repaint();
                     }
+                } else {
+                    line.zeroize();
+                    let _=replies.send(Reply{method:"fatal".into(),session:String::new(),epoch:0,value:Err("Backend-Antwort ist ungültig. Bitte App neu starten; gespeicherte Daten bleiben erhalten.".into())});
+                    ctx.request_repaint();
+                    break;
                 }
                 line.zeroize();
             }

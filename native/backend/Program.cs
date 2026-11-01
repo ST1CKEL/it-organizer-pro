@@ -120,7 +120,8 @@ try
             writerGate.Release();
         }
     }
-    while (await Protocol.ReadLine(Console.In, 5_000_000, CancellationToken.None) is { } line)
+    using var requests = new BoundedLineReader(Console.In, Protocol.NativeFrameLimit);
+    while (await requests.Read(CancellationToken.None) is { } line)
     {
         using var request = JsonDocument.Parse(line);
         var root = request.RootElement.Clone();
@@ -183,6 +184,9 @@ namespace Organizer
 {
     public static class Protocol
     {
+        // A valid 40 MB vault plus RPC/context/formatted view metadata fits here.
+        // Native input counts UTF-16 characters; serialized backend JSON is ASCII.
+        public const int NativeFrameLimit = 56_000_000;
         public static async Task<string> ReadBounded(
             TextReader reader,
             int max,
@@ -201,31 +205,12 @@ namespace Organizer
             return text.ToString();
         }
 
-        public static async Task<string?> ReadLine(
-            TextReader reader,
-            int max,
-            CancellationToken token
-        )
-        {
-            var result = new StringBuilder();
-            var buffer = new char[1];
-            while (await reader.ReadAsync(buffer, token) > 0)
-            {
-                if (buffer[0] == '\n')
-                    return result.ToString();
-                if (buffer[0] != '\r')
-                    result.Append(buffer[0]);
-                if (result.Length > max)
-                    throw new InvalidDataException("Nachricht ist zu groß.");
-            }
-            return result.Length > 0 ? result.ToString() : null;
-        }
-
         public static async Task McpClient(string path)
         {
             CryptoStore.SafePath(path);
             var profile = JsonDocument.Parse(File.ReadAllText(path)).RootElement;
-            while (await ReadLine(Console.In, 100000, CancellationToken.None) is { } line)
+            using var requests = new BoundedLineReader(Console.In, 100000);
+            while (await requests.Read(CancellationToken.None) is { } line)
             {
                 using var doc = JsonDocument.Parse(line);
                 var r = doc.RootElement;
@@ -251,6 +236,7 @@ namespace Organizer
                         AutoFlush = true,
                     };
                     using var reader = new StreamReader(pipe, Encoding.UTF8, false, 4096, true);
+                    using var responses = new BoundedLineReader(reader, 200000);
                     await writer.WriteLineAsync(
                         Json.Write(
                             new
@@ -263,7 +249,7 @@ namespace Organizer
                     );
                     var response = JsonDocument
                         .Parse(
-                            await ReadLine(reader, 200000, timeout.Token)
+                            await responses.Read(timeout.Token)
                                 ?? throw new IOException("Broker hat die Verbindung beendet.")
                         )
                         .RootElement;

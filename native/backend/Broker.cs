@@ -425,6 +425,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
             AutoFlush = true,
         };
         using var reader = new StreamReader(pipe, Encoding.UTF8, false, 4096, true);
+        using var responses = new BoundedLineReader(reader, 200000);
         await writer.WriteLineAsync(
             Json.Write(
                 new
@@ -441,7 +442,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
             )
         );
         using var response = JsonDocument.Parse(
-            await Protocol.ReadLine(reader, 200000, timeout.Token)
+            await responses.Read(timeout.Token)
                 ?? throw new IOException("MCP-Broker antwortet nicht.")
         );
         if (!Api.B(response.RootElement, "ok"))
@@ -520,7 +521,8 @@ public sealed class Broker(Workspace workspace) : IDisposable
                 };
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
                 timeout.CancelAfter(TimeSpan.FromMinutes(3));
-                var line = await Protocol.ReadLine(reader, 100000, timeout.Token);
+                using var requests = new BoundedLineReader(reader, 100000);
+                var line = await requests.Read(timeout.Token);
                 if (line is null)
                     return;
                 var request = JsonDocument.Parse(line).RootElement;

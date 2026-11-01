@@ -1,7 +1,7 @@
 """Real desktop/SSH/VNC acceptance on an isolated POSIX desktop VM.
 The opt-in frontend harness drives production session code; no real hosts or vaults.
 """
-import argparse,base64,fcntl,hashlib,json,os,pathlib,pty,select,signal,socket,struct,subprocess,tempfile,termios,threading,time
+import argparse,base64,fcntl,hashlib,json,os,pathlib,pty,select,shutil,signal,socket,struct,subprocess,tempfile,termios,threading,time
 import paramiko
 from cryptography.hazmat.primitives.ciphers import Cipher,modes
 from cryptography.hazmat.decrepit.ciphers.algorithms import TripleDES
@@ -133,6 +133,8 @@ class Fixtures:
 
 if __name__=='__main__':
  parser=argparse.ArgumentParser();parser.add_argument('--frontend',required=True);parser.add_argument('--backend',required=True);parser.add_argument('--output',required=True);args=parser.parse_args()
+ if not os.environ.get('ITOP_TUI_CONTAINER'):
+  assert all(shutil.which(tool) for tool in ['bash','vim','htop']), 'Install bash/vim/htop on the test endpoint or set ITOP_TUI_CONTAINER to the prepared test image.'
  output=pathlib.Path(args.output).resolve();output.mkdir(parents=True,exist_ok=True);backend=str(pathlib.Path(args.backend).resolve());frontend=str(pathlib.Path(args.frontend).resolve());fixtures=Fixtures()
  try:
   with tempfile.TemporaryDirectory(prefix='itop-ui-') as directory, tempfile.TemporaryDirectory(prefix='itop-vm-backup-') as backup_directory:
