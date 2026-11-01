@@ -86,3 +86,5 @@ Ein neu fokussiertes Steuerelement wird mit Abstand für seine Beschriftung in d
 ## Automatisches Farbschema unter Windows
 
 Dieselben Fluent-Tokens und die vorhandene Auswahl System/Hell/Dunkel bleiben erhalten. System liest die tatsächliche App-Farbvorgabe über die dokumentierte Windows-UISettings-Schnittstelle; die Vordergrundhelligkeit bestimmt die passende Fläche. Die Abfrage erfolgt außerhalb des UI-Threads und beendet sich beim Schließen. Persönliche Vorgaben haben weiterhin Vorrang; Entwürfe und Sitzungen bleiben erhalten. Grundlage: [Microsofts Win32-Empfehlung](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-windows-themes).
+
+Die vorhandene Serverliste führt eine neue Auswahl oder geänderte Fensterhöhe so lange nach, bis die gewählte Zeile tatsächlich sichtbar ist. Ein früher Layoutdurchlauf darf die Nachführung nicht verbrauchen, bevor die Liste ihren Inhalt kennt. Bewusstes Scrollen oder Ziehen in der Liste beendet die Nachführung; die Liste darf dabei nicht zurückspringen. Gestaltung und Reihenfolge bleiben unverändert.

@@ -93,6 +93,7 @@ pub(super) struct SearchState {
     pub last_selected: String,
     pub focus_requested: bool,
     pub list_height: f32,
+    pub pending_reveal: bool,
 }
 
 impl App {
@@ -251,6 +252,18 @@ impl App {
         let reveal_selection = self.search.last_selected != self.selected
             || (self.search.list_height - list_height).abs() > 1.0;
         self.search.list_height = list_height;
+        self.search.pending_reveal |= reveal_selection;
+        if ui.rect_contains_pointer(ui.available_rect_before_wrap())
+            && ui.input(|i| {
+                i.raw
+                    .events
+                    .iter()
+                    .any(|event| matches!(event, egui::Event::MouseWheel { .. }))
+                    || i.pointer.any_down()
+            })
+        {
+            self.search.pending_reveal = false;
+        }
         egui::ScrollArea::vertical()
             .id_salt("server-list")
             .auto_shrink([false, false])
@@ -306,8 +319,14 @@ impl App {
                                 )
                             });
                         }
-                        if selected && reveal_selection {
-                            response.scroll_to_me(Some(egui::Align::Center));
+                        if selected && self.search.pending_reveal {
+                            if ui.clip_rect().contains_rect(response.rect) {
+                                self.search.pending_reveal = false;
+                            } else {
+                                // A first layout may still clamp against an
+                                // empty list's scroll range. Retry until seen.
+                                response.scroll_to_me(Some(egui::Align::Center));
+                            }
                         }
                         if response.clicked() {
                             self.selected = id.clone();
