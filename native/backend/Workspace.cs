@@ -159,6 +159,7 @@ public sealed partial class Workspace : IDisposable
             store = null;
             selectedTeam = null;
             editBases.Clear();
+            comparisonSession = null;
             Locked?.Invoke();
         }
     }

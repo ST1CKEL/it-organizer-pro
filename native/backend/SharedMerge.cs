@@ -59,8 +59,15 @@ public static class SharedMerge
             var bm = Items(ba); var mm = Items(ma); var tm = Items(ta); var merged = new JsonArray();
             foreach (var id in tm.Keys.Concat(mm.Keys).Concat(bm.Keys).Distinct())
             {
+                var nestedTitle = title;
+                if (collection == "servers" && field is "notes" or "repositories" or "reminders")
+                {
+                    var label = new[] { tm.GetValueOrDefault(id), mm.GetValueOrDefault(id), bm.GetValueOrDefault(id) }
+                        .Select(n => (n?["title"] ?? n?["name"])?.GetValue<string>()).FirstOrDefault(s => !string.IsNullOrEmpty(s));
+                    if (label is not null) nestedTitle += " · " + label;
+                }
                 var value = MergeNode(bm.GetValueOrDefault(id), mm.GetValueOrDefault(id), tm.GetValueOrDefault(id), path + "/" + Escape(id),
-                    collection, title, field + "[" + id + "]", conflicts, choices);
+                    collection, nestedTitle, field + "[" + id + "]", conflicts, choices);
                 if (value is not null) merged.Add(value);
             }
             return merged;

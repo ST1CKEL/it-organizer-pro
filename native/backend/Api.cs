@@ -167,7 +167,14 @@ public sealed class Api(Workspace workspace)
                 return await Workspace.RetryTeam(B(a, "rebaseMembership"), B(a, "confirmed"));
             case "team-compare":
                 return await Workspace.CompareTeamDraft();
+            case "team-comparison-page":
+                return Workspace.TeamComparisonPage(Guid.Parse(S(a, "comparisonId")), a.GetProperty("entryOffset").GetInt32(), a.GetProperty("conflictOffset").GetInt32());
+            case "team-comparison-value":
+                return Workspace.TeamComparisonValue(Guid.Parse(S(a, "comparisonId")), S(a, "kind"), S(a, "key"), S(a, "side"), a.GetProperty("offset").GetInt32());
+            case "team-comparison-choices":
+                return Workspace.TeamComparisonChoices(Guid.Parse(S(a, "comparisonId")), D<Dictionary<string, string>>(a, "choices"));
             case "team-resolve":
+                if (a.TryGetProperty("comparisonId", out _)) return await Workspace.ResolveTeamComparison(Guid.Parse(S(a, "comparisonId")), B(a, "confirmed"));
                 return await Workspace.ResolveTeamDraft(Guid.Parse(S(a, "pendingId")), a.GetProperty("remoteRevision").GetInt64(), D<Dictionary<string, string>>(a, "choices"), B(a, "confirmed"));
             case "team-discard":
                 return await Workspace.DiscardTeamPending(B(a, "confirmed"));

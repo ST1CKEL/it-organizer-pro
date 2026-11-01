@@ -254,14 +254,14 @@ public sealed partial class Workspace
             profile.IssuedInvitations.Add(new() { Id = invitation.TargetId, Token = invitation.InvitationToken });
         }
         profile.IssuedInvitations.RemoveAll(i => !state.Invitations.Any(p => p.Id == i.Id));
-        if (clearPending) profile.Pending = null;
+        if (clearPending) { profile.Pending = null; comparisonSession = null; }
         WriteTeamFile(profileId, ".cache", JsonSerializer.SerializeToUtf8Bytes(state, TeamJson.Options));
         SaveStore(next);
         if (selectedTeam?.Profile == profileId)
         {
             content.HostPins = Json.Clone(profile.HostPins); content.Audit = Json.Clone(profile.Audit);
             content.Settings = Json.Clone(store!.Local.Settings);
-            selectedTeam.State = state; selectedTeam.Connection = "online"; data = content;
+            selectedTeam.State = state; selectedTeam.Connection = "online"; selectedTeam.OfflineOnly = false; data = content;
         }
         catalogRevision++;
         if (clearPending) DropDraftFiles(profileId, priorPending);
@@ -278,7 +278,7 @@ public sealed partial class Workspace
             SaveStore(next);
             if (selectedTeam?.Profile == id) selectedTeam.Connection = revoke ? "revoked" : exception is TeamFailure { Status: 412 } ? "conflict" : "offline";
             catalogRevision++;
-            if (revoke) { generation++; editBases.Clear(); }
+            if (revoke) { generation++; editBases.Clear(); comparisonSession = null; }
         }
         if (revoke) ContextChanged?.Invoke();
     }
@@ -384,7 +384,7 @@ public sealed partial class Workspace
     {
         // Explicit context switches cancel in-flight writes before waiting for serialization.
         workStop.Cancel();
-        lock (gate) { Require(); workStop = new CancellationTokenSource(); generation++; editBases.Clear(); }
+        lock (gate) { Require(); workStop = new CancellationTokenSource(); generation++; editBases.Clear(); comparisonSession = null; }
         ContextChanged?.Invoke();
         var work = BeginWork(); await mutations.WaitAsync(work.Cancel);
         try

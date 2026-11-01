@@ -7,16 +7,16 @@ if ! command -v "$DOTNET_BIN" >/dev/null 2>&1; then
 fi
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 OUTPUT_ROOT="${ITOP_OUTPUT_ROOT:-$ROOT/native/output}"
-OUT="$OUTPUT_ROOT/linux/IT-Organizer-Pro"
-mkdir -p "$OUT"
 STAGING="$(mktemp -d)"
 trap 'rm -rf -- "$STAGING"' EXIT
+OUT="$STAGING/package/IT-Organizer-Pro"
+mkdir -p "$OUT" "$OUTPUT_ROOT"
 install_binary() {
   install -m 755 "$1" "$OUT/.$2.next"
   mv -f -- "$OUT/.$2.next" "$OUT/$2"
 }
-"$DOTNET_BIN" publish "$ROOT/native/backend/Organizer.Backend.csproj" -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o "$STAGING"
-install_binary "$STAGING/Organizer.Backend" Organizer.Backend
+"$DOTNET_BIN" publish "$ROOT/native/backend/Organizer.Backend.csproj" -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o "$STAGING/publish"
+install_binary "$STAGING/publish/Organizer.Backend" Organizer.Backend
 cargo build --locked --release --manifest-path "$ROOT/native/frontend/Cargo.toml"
 cargo build --locked --release --manifest-path "$ROOT/native/migration/Cargo.toml"
 install_binary "$ROOT/native/frontend/target/release/it-organizer-native" IT-Organizer-Pro
@@ -36,6 +36,7 @@ PY
 mkdir -p "$OUT/licenses"
 cp "$ROOT/assets/fonts/LICENSE" "$OUT/licenses/RedHatText-LICENSE"
 cp "$ROOT/assets/fonts/SourceCodePro-LICENSE.md" "$OUT/licenses/SourceCodePro-LICENSE.md"
+cp "$ROOT/assets/fonts/UnicodeFallback-OFL.txt" "$ROOT/assets/fonts/NotoEmoji-OFL.txt" "$OUT/licenses/"
 cat > "$OUT/install-launcher.sh" <<'LAUNCHER'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -59,7 +60,7 @@ python3 - "$ROOT" "$OUT" <<'PYINFO'
 import pathlib,sys,json,subprocess
 root=pathlib.Path(sys.argv[1]);out=pathlib.Path(sys.argv[2])
 frontend=(out/'IT-Organizer-Pro').read_bytes()
-assert not any(marker in frontend for marker in [b'ITOP_UI_CLIPBOARD_TEST',b'ui-test-passphrase-only',b'ITOP_UI_TEAM_CONFIG']), 'UI harness must not be packaged'
+assert not any(marker in frontend for marker in [b'ITOP_UI_CLIPBOARD_TEST',b'ui-test-passphrase-only',b'ITOP_UI_TEAM_CONFIG',b'ITOP_UI_COMPARISON_CONFIG']), 'UI harness must not be packaged'
 commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
 modified=bool(subprocess.check_output(['git','status','--porcelain','--untracked-files=normal','--','native'],cwd=root,text=True).strip())
 (out/'BUILD-INFO.json').write_text(json.dumps(dict(version='1.1.0',codeCommit=commit,sourceModified=modified,platform='linux-x64',completionScope='development-build',completePlatformAcceptance=False,publiclyPublished=False),indent=2)+'\n')
@@ -67,3 +68,19 @@ PYINFO
 ARCHIVE="$OUTPUT_ROOT/${ITOP_ARCHIVE_NAME:-IT-Organizer-Pro-1.1.0-linux-x64.tar.gz}"
 tar -C "$(dirname "$OUT")" -czf "$ARCHIVE" IT-Organizer-Pro
 (cd "$OUTPUT_ROOT" && sha256sum "$(basename "$ARCHIVE")" > "$(basename "$ARCHIVE").sha256")
+# Preserve local files beside an existing installation, but never archive them.
+# Replacing each generated file atomically also permits a running older binary.
+python3 - "$OUT" "$OUTPUT_ROOT/linux/IT-Organizer-Pro" <<'PYCOPY'
+import os,pathlib,shutil,sys,uuid
+source,destination=map(pathlib.Path,sys.argv[1:])
+for file in source.rglob('*'):
+    if not file.is_file():continue
+    target=destination/file.relative_to(source)
+    target.parent.mkdir(parents=True,exist_ok=True)
+    temporary=target.with_name('.'+target.name+'.next-'+uuid.uuid4().hex)
+    try:
+        shutil.copy2(file,temporary)
+        os.replace(temporary,target)
+    finally:
+        temporary.unlink(missing_ok=True)
+PYCOPY

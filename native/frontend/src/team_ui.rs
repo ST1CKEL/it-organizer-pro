@@ -15,6 +15,9 @@ pub(super) struct Teams {
     pub prepare_create: bool,
     pub comparison: Option<Value>,
     pub choices: BTreeMap<String, String>,
+    pub comparison_entries: bool,
+    pub detail: Option<comparison_ui::Detail>,
+    pub submission: Option<std::collections::VecDeque<Value>>,
     pub context_invalid: bool,
     pub page: WorkspacePage,
 }
@@ -27,7 +30,7 @@ pub(super) fn track(ui: &egui::Ui, key: &str, response: &egui::Response) {
     #[cfg(not(feature = "ui-test"))]
     let _ = (ui, key, response);
 }
-fn button(ui: &mut egui::Ui, key: &str, label: &str) -> egui::Response {
+pub(super) fn button(ui: &mut egui::Ui, key: &str, label: &str) -> egui::Response {
     // Keep keyboard focus on the same action when status labels change the row.
     let response = ui
         .scope_builder(
@@ -38,7 +41,7 @@ fn button(ui: &mut egui::Ui, key: &str, label: &str) -> egui::Response {
     track(ui, key, &response);
     response
 }
-fn field_label(field: &str) -> &str {
+pub(super) fn field_label(field: &str) -> &str {
     match field {
         "owner" => "Verantwortlich",
         "host" => "Adresse",
@@ -51,6 +54,17 @@ fn field_label(field: &str) -> &str {
         "keyId" => "Schlüsselzuordnung",
         "content" => "Anhangsinhalt",
         "pem" | "passphrase" => "Privates Schlüsselmaterial",
+        "history" => "Verlauf",
+        "services" => "Dienste",
+        "vnc.host" => "VNC-Zieladresse",
+        "vnc.port" => "VNC-Port",
+        "vnc.gatewayId" => "SSH-Gateway",
+        "vnc.credentialId" => "VNC-Zugang",
+        _ if field.starts_with("notes[") && field.ends_with(".text") => "Notiztext",
+        _ if field.starts_with("notes[") && field.ends_with(".title") => "Notiztitel",
+        _ if field.starts_with("notes[") => "Notiz",
+        _ if field.starts_with("repositories[") => "Git-Repository",
+        _ if field.starts_with("reminders[") => "Termin",
         _ => field,
     }
 }
@@ -108,7 +122,7 @@ fn connection_label(connection: &str) -> &'static str {
         _ => "Verbindung prüfen",
     }
 }
-fn collection_label(collection: &str) -> &'static str {
+pub(super) fn collection_label(collection: &str) -> &'static str {
     match collection {
         "servers" => "Server",
         "keys" => "Schlüssel",
@@ -136,7 +150,23 @@ fn value_text(value: &Value) -> String {
         text
     }
 }
-fn three_values(ui: &mut egui::Ui, value: &Value) {
+pub(super) fn three_values(ui: &mut egui::Ui, value: &Value, kind: &str) -> Option<String> {
+    let mut requested = None;
+    let mut render = |ui: &mut egui::Ui, key: &str| {
+        ui.add(egui::Label::new(value_text(&value[key])).wrap());
+        if value["valueInfo"][key]["truncated"] == true {
+            ui.weak("Vorschau gekürzt");
+            if button(
+                ui,
+                &format!("read-{kind}-{}-{key}", s(value, "key")),
+                "Vollständig lesen",
+            )
+            .clicked()
+            {
+                requested = Some(key.to_owned());
+            }
+        }
+    };
     let values = [
         ("Vorher", "before"),
         ("Mein Entwurf", "mine"),
@@ -145,8 +175,12 @@ fn three_values(ui: &mut egui::Ui, value: &Value) {
     if ui.available_width() >= 850.0 {
         ui.columns(3, |columns| {
             for (column, (label, key)) in columns.iter_mut().zip(values) {
-                column.strong(label);
-                column.add(egui::Label::new(value_text(&value[key])).wrap());
+                // `columns` uses a justified layout. Keep document text left
+                // aligned so long lines never stretch into the adjacent value.
+                column.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.strong(label);
+                    render(ui, key);
+                });
             }
         });
     } else {
@@ -161,15 +195,16 @@ fn three_values(ui: &mut egui::Ui, value: &Value) {
                             ui.strong(label);
                         },
                     );
-                    ui.add(egui::Label::new(value_text(&value[key])).wrap());
+                    ui.vertical(|ui| render(ui, key));
                 });
             } else {
                 ui.strong(label);
-                ui.add(egui::Label::new(value_text(&value[key])).wrap());
+                render(ui, key);
             }
             ui.add_space(6.0);
         }
     }
+    requested
 }
 
 impl App {
@@ -505,12 +540,16 @@ impl App {
             }
         });
     }
-    fn team_comparison(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn team_comparison(&mut self, ui: &mut egui::Ui) {
+        if self.comparison_busy_or_detail(ui) {
+            return;
+        }
         let value = self.teams.comparison.clone().unwrap();
         ui.horizontal_wrapped(|ui| {
             if ui.button("Zurück zu Arbeitsbereichen").clicked() {
                 self.teams.comparison = None;
                 self.teams.choices.clear();
+                self.teams.detail = None;
             }
             if ui.button("Vergleich aktualisieren").clicked() {
                 self.call("team-compare", json!({}));
@@ -518,62 +557,102 @@ impl App {
         });
         ui.heading("Änderungen vergleichen");
         ui.label("Unterschiedliche Felder bleiben gemeinsam erhalten. Bei widersprüchlichen Werten wählst du ausdrücklich aus, welche Fassung übernommen wird.");
-        for entry in list(&value, "entries") {
-            ui.push_id(s(&entry, "key"), |ui| {
-                egui::CollapsingHeader::new(format!(
-                    "{}: {}",
-                    collection_label(&s(&entry, "collection")),
-                    s(&entry, "title")
-                ))
-                .show(ui, |ui| {
-                    three_values(ui, &entry);
-                });
-            });
-        }
         let conflicts = list(&value, "conflicts");
-        if conflicts.is_empty() {
+        let total = value["conflictsTotal"]
+            .as_u64()
+            .map(|n| n as usize)
+            .unwrap_or(conflicts.len());
+        let show_entries = self.teams.comparison_entries || total == 0;
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .selectable_label(show_entries, "Geänderte Einträge")
+                .clicked()
+            {
+                self.teams.comparison_entries = true;
+            }
+            if total > 0
+                && ui
+                    .selectable_label(!show_entries, format!("Widersprüche ({total})"))
+                    .clicked()
+            {
+                self.teams.comparison_entries = false;
+            }
+        });
+        if show_entries {
+            self.comparison_navigation(ui, &value, false);
+            for entry in list(&value, "entries") {
+                let mut read = None;
+                ui.push_id(s(&entry, "key"), |ui| {
+                    egui::CollapsingHeader::new(format!(
+                        "{}: {}",
+                        collection_label(&s(&entry, "collection")),
+                        s(&entry, "title")
+                    ))
+                    .show(ui, |ui| {
+                        read = three_values(ui, &entry, "entry");
+                    });
+                });
+                if let Some(side) = read {
+                    self.open_comparison_value("entry", &entry, &side);
+                }
+            }
+        } else {
+            self.comparison_navigation(ui, &value, true);
+            for conflict in &conflicts {
+                let mut read = None;
+                ui.push_id(s(conflict, "key"), |ui| {
+                    ui.separator();
+                    ui.strong(format!(
+                        "{} · {}",
+                        s(conflict, "title"),
+                        field_label(&s(conflict, "field"))
+                    ));
+                    if conflict["hidden"] == true {
+                        ui.weak("Geheimer Inhalt bleibt verborgen.");
+                    }
+                    read = three_values(ui, conflict, "conflict");
+                    let choice = self.teams.choices.entry(s(conflict, "key")).or_default();
+                    ui.horizontal_wrapped(|ui| {
+                        let mine = ui.radio_value(choice, "mine".into(), "Meinen Wert übernehmen");
+                        track(ui, &format!("mine-{}", s(conflict, "key")), &mine);
+                        let theirs =
+                            ui.radio_value(choice, "theirs".into(), "Gemeinsamen Wert übernehmen");
+                        track(ui, &format!("theirs-{}", s(conflict, "key")), &theirs);
+                    });
+                });
+                if let Some(side) = read {
+                    self.open_comparison_value("conflict", conflict, &side);
+                }
+            }
+        }
+        if total == 0 {
             ui.label("Keine widersprüchlichen Felder. Deine Änderungen können mit dem gemeinsamen Stand zusammengeführt werden.");
         }
-        for conflict in &conflicts {
-            ui.push_id(s(conflict, "key"), |ui| {
-                ui.separator();
-                ui.strong(format!(
-                    "{} · {}",
-                    s(conflict, "title"),
-                    field_label(&s(conflict, "field"))
-                ));
-                if conflict["hidden"] == true {
-                    ui.weak("Geheimer Inhalt bleibt verborgen.");
-                }
-                three_values(ui, conflict);
-                let choice = self.teams.choices.entry(s(conflict, "key")).or_default();
-                ui.horizontal_wrapped(|ui| {
-                    let mine = ui.radio_value(choice, "mine".into(), "Meinen Wert übernehmen");
-                    track(ui, &format!("mine-{}", s(conflict, "key")), &mine);
-                    let theirs =
-                        ui.radio_value(choice, "theirs".into(), "Gemeinsamen Wert übernehmen");
-                    track(ui, &format!("theirs-{}", s(conflict, "key")), &theirs);
-                });
-            });
-        }
         ui.separator();
-        let ready = conflicts.iter().all(|c| {
-            self.teams
-                .choices
-                .get(&s(c, "key"))
-                .is_some_and(|v| v == "mine" || v == "theirs")
-        });
+        let selected = self
+            .teams
+            .choices
+            .values()
+            .filter(|v| v.as_str() == "mine" || v.as_str() == "theirs")
+            .count();
+        let ready = selected == total;
+        if total > 0 {
+            ui.label(format!("{} von {total} Widersprüchen ausgewählt", selected));
+        }
         let allowed = self.snapshot["context"]["role"] != "reader"
             && self.snapshot["context"]["connection"] != "revoked";
         let apply = ui
             .add_enabled_ui(
-                ready && allowed && !self.busy.contains("team-resolve"),
+                ready
+                    && allowed
+                    && !self.busy.contains("team-resolve")
+                    && !self.busy.contains("team-comparison-choices"),
                 |ui| design::primary(ui, "Geprüfte Änderungen übernehmen"),
             )
             .inner;
         track(ui, "apply-merge", &apply);
         if apply.clicked() {
-            self.call("team-resolve",json!({"pendingId":value["pendingId"],"remoteRevision":value["currentRevision"],"choices":self.teams.choices,"confirmed":true}));
+            self.submit_comparison(&value);
         }
         if !ready {
             ui.small("Für jedes widersprüchliche Feld eine Fassung auswählen.");

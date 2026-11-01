@@ -23,10 +23,14 @@ public sealed partial class Workspace
             throw new InvalidDataException("Ausgangsstand passt nicht zum Entwurf.");
         var before = await Decode(profile, original, work);
         var mine = await Decode(profile, original with { Ciphertext = ReadTeamFile(profile.Id, OutboxSuffix(profile.Pending, "draft"), 41_000_000) }, work);
-        using var client = new TeamClient(profile.Address);
-        var latest = await client.Get(profile.TeamId, profile.Token, work.Cancel);
-        var theirs = await Decode(profile, latest, work);
-        return (profile, original, before, mine, latest, theirs);
+        try
+        {
+            using var client = new TeamClient(profile.Address);
+            var latest = await client.Get(profile.TeamId, profile.Token, work.Cancel);
+            var theirs = await Decode(profile, latest, work);
+            return (profile, original, before, mine, latest, theirs);
+        }
+        catch (Exception exception) { RecordTeamFailure(profile.Id, work, exception); throw; }
     }
     public async Task<object> CompareTeamDraft()
     {
@@ -35,21 +39,32 @@ public sealed partial class Workspace
         {
             var conflict = await ConflictData(work);
             var comparison = SharedMerge.Compare(conflict.Before, conflict.Mine, conflict.Theirs);
+            var session = new ComparisonSession(Guid.NewGuid(), conflict.Profile.Id, work.Generation, conflict.Profile.Pending!.OperationId,
+                conflict.Base.Revision, conflict.Latest.Revision, new TeamComparisonView(comparison));
+            var page = ComparisonPage(session, 0, 0);
             lock (gate)
             {
                 Current(work); CommitState(conflict.Profile.Id, conflict.Latest, conflict.Theirs, clearPending: false);
-                return new { pendingId = conflict.Profile.Pending!.OperationId, baseRevision = conflict.Base.Revision,
-                    currentRevision = conflict.Latest.Revision, comparison.Entries, comparison.Conflicts };
+                comparisonSession = session;
+                return page;
             }
         }
         finally { mutations.Release(); }
     }
-    public async Task<object> ResolveTeamDraft(Guid pendingId, long remoteRevision, Dictionary<string, string> choices, bool confirmed)
+    public async Task<object> ResolveTeamDraft(Guid pendingId, long remoteRevision, Dictionary<string, string> choices, bool confirmed, Guid? comparisonId = null)
     {
         if (!confirmed) throw new InvalidOperationException("Geprüfte Zusammenführung ausdrücklich übernehmen.");
         var work = BeginWork(); await mutations.WaitAsync(work.Cancel);
         try
         {
+            if (comparisonId is { } id)
+            {
+                lock (gate)
+                {
+                    Current(work); var session = ComparisonFor(id);
+                    pendingId = session.PendingId; remoteRevision = session.RemoteRevision; choices = session.View.Choices();
+                }
+            }
             var conflict = await ConflictData(work);
             if (conflict.Profile.Pending!.OperationId != pendingId || conflict.Latest.Revision != remoteRevision)
                 throw new TeamFailure(412, "REVISION_CONFLICT", "Der Dienststand wurde erneut geändert. Vergleich aktualisieren; der Entwurf bleibt erhalten.");

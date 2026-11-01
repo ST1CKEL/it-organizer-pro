@@ -17,7 +17,7 @@ if out.exists() and any(out.iterdir()):
     parser.error('Package output is not empty. Choose a fresh --output-root; existing files may contain local data.')
 rust_output='x86_64-pc-windows-msvc/release' if windows else 'release'
 rust_binaries=[args.rust_root/f'native/frontend/target/{rust_output}/it-organizer-native{suffix}',args.rust_root/f'native/migration/target/{rust_output}/itop-legacy-import{suffix}',args.rust_root/f'native/migration/target/{rust_output}/itop-key-export{suffix}',args.rust_root/f'native/migration/target/{rust_output}/itop-team-crypto{suffix}']
-if any(marker in rust_binaries[0].read_bytes() for marker in [b'ITOP_UI_CLIPBOARD_TEST',b'ui-test-passphrase-only',b'ITOP_UI_TEAM_CONFIG']):
+if any(marker in rust_binaries[0].read_bytes() for marker in [b'ITOP_UI_CLIPBOARD_TEST',b'ui-test-passphrase-only',b'ITOP_UI_TEAM_CONFIG',b'ITOP_UI_COMPARISON_CONFIG']):
     parser.error('UI-test frontend must never be distributed.')
 if windows:subprocess.run([sys.executable,str(root/'native/scripts/check-windows-runtime.py'),*map(str,rust_binaries)],check=True)
 out.mkdir(parents=True,exist_ok=True)
@@ -33,7 +33,7 @@ shutil.copy2(root/'docs/NATIVE-1.1.0-TESTLAB.md',out/'TESTLAB.md')
 validation=out/'VALIDATION.md'
 validation.write_text(validation.read_text().replace('../docs/NATIVE-1.1.0-TESTLAB.md','TESTLAB.md'))
 licenses=out/'licenses';licenses.mkdir(exist_ok=True)
-for name in ['LICENSE','SourceCodePro-LICENSE.md']:shutil.copy2(root/'assets/fonts'/name,licenses/name)
+for name in ['LICENSE','SourceCodePro-LICENSE.md','UnicodeFallback-OFL.txt','NotoEmoji-OFL.txt']:shutil.copy2(root/'assets/fonts'/name,licenses/name)
 if mac:
     resources=app/'Contents/Resources';resources.mkdir(exist_ok=True)
     shutil.copy2(root/'src-tauri/icons/icon.icns',resources/'icon.icns')

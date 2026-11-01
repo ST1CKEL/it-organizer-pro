@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod bridge;
 mod commands;
+mod comparison_ui;
 mod design;
+mod fonts;
 mod forms;
 mod navigation;
 mod preferences;
@@ -14,6 +16,8 @@ use base64::Engine;
 use navigation::{SearchState, Section};
 #[cfg(feature = "ui-test")]
 mod ui_command_test;
+#[cfg(feature = "ui-test")]
+mod ui_comparison_test;
 #[cfg(feature = "ui-test")]
 mod ui_live_test;
 #[cfg(feature = "ui-test")]
@@ -105,46 +109,7 @@ impl App {
             .unwrap_or_else(std::env::temp_dir);
         let preferences = preferences::Preferences::load(&dir);
         let dark = preferences.theme.dark(cc.egui_ctx.system_theme());
-        let mut fonts = egui::FontDefinitions::default();
-        fonts.font_data.insert(
-            "Red Hat Text".into(),
-            egui::FontData::from_static(include_bytes!(
-                "../../../assets/fonts/RedHatText-Regular.otf"
-            ))
-            .into(),
-        );
-        fonts
-            .families
-            .get_mut(&egui::FontFamily::Proportional)
-            .unwrap()
-            .insert(0, "Red Hat Text".into());
-        fonts.font_data.insert(
-            "Source Code Pro".into(),
-            egui::FontData::from_static(include_bytes!(
-                "../../../assets/fonts/SourceCodePro-Regular.otf"
-            ))
-            .into(),
-        );
-        fonts
-            .families
-            .get_mut(&egui::FontFamily::Monospace)
-            .unwrap()
-            .insert(0, "Source Code Pro".into());
-        fonts.font_data.insert(
-            "Red Hat Medium".into(),
-            egui::FontData::from_static(include_bytes!(
-                "../../../assets/fonts/RedHatText-Medium.otf"
-            ))
-            .into(),
-        );
-        fonts
-            .families
-            .insert(egui::FontFamily::Name("Red Hat Medium".into()), {
-                let mut family = fonts.families[&egui::FontFamily::Proportional].clone();
-                family.insert(0, "Red Hat Medium".into());
-                family
-            });
-        cc.egui_ctx.set_fonts(fonts);
+        cc.egui_ctx.set_fonts(fonts::definitions());
         let mut app = Self {
             ssh_connected: false,
             ssh_server: String::new(),
@@ -364,6 +329,12 @@ impl App {
             }
             match reply.value {
                 Err(e) => {
+                    if reply.method.starts_with("team-comparison-") {
+                        self.teams.submission = None;
+                        if let Some(detail) = &mut self.teams.detail {
+                            detail.requested = None;
+                        }
+                    }
                     if reply.method == "team-edit-end" {
                         continue;
                     }
@@ -465,9 +436,34 @@ impl App {
                     "team-compare" => {
                         self.teams.comparison = Some(v);
                         self.teams.choices.clear();
+                        self.teams.comparison_entries = false;
+                        self.teams.detail = None;
+                        self.teams.submission = None;
                         self.section = Section::Workspaces;
                         self.error.clear();
+                        self.message.clear();
                         self.call("snapshot", json!({}));
+                    }
+                    "team-comparison-page" => {
+                        if self
+                            .teams
+                            .comparison
+                            .as_ref()
+                            .is_some_and(|old| old["comparisonId"] == v["comparisonId"])
+                        {
+                            self.teams.comparison = Some(v);
+                        }
+                    }
+                    "team-comparison-value" => self.receive_comparison_value(v),
+                    "team-comparison-choices" => {
+                        if self
+                            .teams
+                            .comparison
+                            .as_ref()
+                            .is_some_and(|old| old["comparisonId"] == v["comparisonId"])
+                        {
+                            self.advance_comparison_submit();
+                        }
                     }
                     "team-select"
                     | "team-refresh"
@@ -485,6 +481,8 @@ impl App {
                         if matches!(reply.method.as_str(), "team-resolve" | "team-discard") {
                             self.teams.comparison = None;
                             self.teams.choices.clear();
+                            self.teams.detail = None;
+                            self.teams.submission = None;
                         }
                         if reply.method == "team-select" {
                             self.section = Section::Overview;

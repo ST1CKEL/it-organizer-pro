@@ -110,12 +110,18 @@ static class NativeTeamTests
             Check(clara.Workspace.Clone().Servers.Single().Purpose == "Alice committed" && Storage(clara.Workspace, master).Teams.Single().Pending is not null,
                 "refresh shows latest shared data while retaining local draft");
             var comparison = await clara.Call("team-compare", new { });
+            var comparisonId = comparison.GetProperty("comparisonId").GetGuid();
+            var comparisonPage = await clara.Call("team-comparison-page", new { comparisonId, entryOffset = 0, conflictOffset = 0 });
+            Check(comparisonPage.GetProperty("entriesTotal").GetInt32() == 1 && comparisonPage.GetProperty("comparisonId").GetGuid() == comparisonId,
+                "cached comparison pages remain bound to the draft and service revision");
             Check(comparison.GetProperty("conflicts").GetArrayLength() == 0 && comparison.GetProperty("entries").GetArrayLength() > 0
                 && !comparison.GetRawText().Contains("shared-password-marker"), "three-way comparison exposes metadata and recognizes independent field edits");
             await clara.Call("team-resolve", new { pendingId = comparison.GetProperty("pendingId").GetGuid(), remoteRevision = comparison.GetProperty("currentRevision").GetInt64(), choices = new Dictionary<string, string>(), confirmed = true });
             Check(clara.Workspace.Clone().Servers.Single().Purpose == "Alice committed" && clara.Workspace.Clone().Servers.Single().Owner == "Clara draft",
                 "three-way resolution preserves both independent field changes");
             Check(Storage(clara.Workspace, master).Teams.Single().Pending is null, "confirmed merge clears durable outbox only after service confirmation");
+            try { await clara.Call("team-comparison-page", new { comparisonId, entryOffset = 0, conflictOffset = 0 }); throw new Exception("Completed comparison accepted"); }
+            catch (InvalidOperationException) { Check(true, "resolving a draft invalidates every old comparison page"); }
             var formContext = clara.Snapshot().GetProperty("context").Clone();
             var editBase = await clara.Call("team-edit-begin", new { contextId = formContext.GetProperty("id").GetString(), baseRevision = formContext.GetProperty("revision").GetInt64(), requestId = 123L });
             var leasedDraft = DataJson.Clone(clara.Workspace.Clone().Servers.Single()); leasedDraft.Os = "Clara typed while form open";
@@ -150,6 +156,14 @@ static class NativeTeamTests
             Check(conflicts.Length == 1 && conflicts[0].GetProperty("hidden").GetBoolean()
                 && !secretComparison.GetRawText().Contains("alice-new-password-marker") && !secretComparison.GetRawText().Contains("clara-new-password-marker"), "secret conflict comparison is redacted on all three sides");
             var choices = conflicts.ToDictionary(e => e.GetProperty("key").GetString()!, _ => "mine");
+            var secretView = await clara.Call("team-comparison-value", new { comparisonId = secretComparison.GetProperty("comparisonId").GetGuid(), kind = "conflict", key = conflicts[0].GetProperty("key").GetString(), side = "mine", offset = 0 });
+            Check(secretView.GetProperty("value").GetProperty("text").GetString() == "Gespeicherter Inhalt (verborgen)" && !secretView.GetRawText().Contains("clara-new-password-marker"),
+                "full-value endpoint cannot reveal the secret hidden by the comparison");
+            var expiredComparison = secretComparison.GetProperty("comparisonId").GetGuid();
+            clara.Workspace.Lock(); clara.Workspace.Unlock(master, false); await clara.Call("team-select", new { id = cId });
+            try { await clara.Call("team-comparison-value", new { comparisonId = expiredComparison, kind = "conflict", key = conflicts[0].GetProperty("key").GetString(), side = "mine", offset = 0 }); throw new Exception("Unlocked old comparison accepted"); }
+            catch (InvalidOperationException) { Check(true, "locking and reopening the same profile does not revive a comparison capability"); }
+            secretComparison = await clara.Call("team-compare", new { });
             if (!OperatingSystem.IsWindows())
             {
                 var pendingBefore = Storage(clara.Workspace, master).Teams.Single().Pending!.OperationId;
@@ -170,7 +184,11 @@ static class NativeTeamTests
                 secretComparison = await clara.Call("team-compare", new { });
                 Check(secretComparison.GetProperty("conflicts").GetArrayLength() == 1, "original draft remains decryptable after failed outbox replacement");
             }
-            await clara.Call("team-resolve", new { pendingId = secretComparison.GetProperty("pendingId").GetGuid(), remoteRevision = secretComparison.GetProperty("currentRevision").GetInt64(), choices, confirmed = true });
+            var beforeChoices = File.ReadAllBytes(clara.Workspace.FilePath);
+            var cachedChoices = await clara.Call("team-comparison-choices", new { comparisonId = secretComparison.GetProperty("comparisonId").GetGuid(), choices });
+            Check(cachedChoices.GetProperty("selectedCount").GetInt32() == 1 && File.ReadAllBytes(clara.Workspace.FilePath).SequenceEqual(beforeChoices),
+                "bounded selection remains transient until explicit merge confirmation");
+            await clara.Call("team-resolve", new { comparisonId = secretComparison.GetProperty("comparisonId").GetGuid(), confirmed = true });
             await alice.Call("team-refresh", new { });
             Check(alice.Workspace.Clone().Credentials.Single().Secret == "clara-new-password-marker", "explicit secret-conflict choice is committed while preserving metadata");
             await Reject(async () => { await clara.Call("save-server", new { server = clara.Workspace.Clone().Servers.Single(), contextId = oldContext.GetProperty("id").GetString(), baseRevision = oldContext.GetProperty("revision").GetInt64() }); },
@@ -217,6 +235,19 @@ static class NativeTeamTests
                 Check(!snapshot.GetProperty("context").GetProperty("shared").GetBoolean()
                     && snapshot.GetProperty("context").GetProperty("profiles").GetArrayLength() == 0, "backup restoration is a local vault and does not rejoin a team");
             }
+            await clara.Call("team-refresh", new { });
+            var revokeDraft = DataJson.Clone(clara.Workspace.Clone().Servers.Single()); revokeDraft.Owner = "Draft before revocation";
+            var revokeRemote = DataJson.Clone(alice.Workspace.Clone().Servers.Single()); revokeRemote.Purpose = "Concurrent change before revocation";
+            await alice.Edit("save-server", new { server = revokeRemote });
+            await Reject(async () => { await clara.Edit("save-server", new { server = revokeDraft }); }, "REVISION_CONFLICT", "revocation fixture retains a pending conflicting draft");
+            var revokeComparison = await clara.Call("team-compare", new { });
+            await alice.Edit("team-revoke-member", new { id = Storage(clara.Workspace, master).Teams.Single().MemberId, confirmed = true });
+            var previousContextChanges = clara.ContextChanges;
+            await Reject(async () => { await clara.Call("team-compare", new { }); }, "ACCESS_DENIED", "comparison refresh detects revoked membership immediately");
+            Check(clara.Snapshot().GetProperty("context").GetProperty("connection").GetString() == "revoked" && clara.ContextChanges > previousContextChanges,
+                "failed comparison refresh revokes session context before the next polling interval");
+            try { await clara.Call("team-comparison-page", new { comparisonId = revokeComparison.GetProperty("comparisonId").GetGuid(), entryOffset = 0, conflictOffset = 0 }); throw new Exception("Revoked cache accepted"); }
+            catch (InvalidOperationException) { Check(true, "known revocation also invalidates cached comparison capabilities"); }
             var bobMember = Storage(bob.Workspace, master).Teams.Single().MemberId;
             await alice.Edit("team-revoke-member", new { id = bobMember, confirmed = true });
             await Reject(async () => { await bob.Call("team-refresh", new { }); }, "ACCESS_DENIED", "revoked member is rejected during native refresh");
