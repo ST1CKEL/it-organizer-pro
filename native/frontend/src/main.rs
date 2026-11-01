@@ -8,6 +8,7 @@ mod forms;
 mod navigation;
 mod preferences;
 mod search;
+mod system_appearance;
 mod team_ui;
 mod terminal;
 mod vault_ui;
@@ -31,6 +32,8 @@ mod ui_team_live;
 mod ui_team_test;
 #[cfg(feature = "ui-test")]
 mod ui_test;
+#[cfg(feature = "ui-test")]
+mod ui_theme_test;
 use bridge::Bridge;
 use eframe::egui::{self, RichText};
 use forms::{Form, Kind, list, s};
@@ -94,6 +97,7 @@ struct App {
     epoch: u64,
     unlocked: bool,
     dark: bool,
+    system_appearance: system_appearance::SystemAppearance,
     preferences: preferences::Preferences,
     preferences_dir: PathBuf,
     commands: commands::Commands,
@@ -165,6 +169,7 @@ impl App {
             epoch: 0,
             unlocked: false,
             dark,
+            system_appearance: system_appearance::SystemAppearance::start(cc.egui_ctx.clone()),
             preferences,
             preferences_dir: dir,
             commands: commands::Commands::default(),
@@ -193,11 +198,16 @@ impl App {
         );
     }
     fn save_preferences(&mut self, ctx: &egui::Context) {
-        self.dark = self.preferences.theme.dark(ctx.system_theme());
+        self.dark = self.preferences.theme.dark(self.system_theme(ctx));
         self.style(ctx);
         if let Err(error) = self.preferences.save(&self.preferences_dir) {
             self.error = format!("Anzeigeeinstellungen konnten nicht gespeichert werden: {error}");
         }
+    }
+    fn system_theme(&self, ctx: &egui::Context) -> Option<egui::Theme> {
+        self.system_appearance
+            .current()
+            .or_else(|| ctx.system_theme())
     }
     fn call(&mut self, method: &str, mut args: Value) {
         if team_ui::data_mutation(method) {
@@ -727,7 +737,9 @@ impl App {
                 preferences::Theme::Light,
                 preferences::Theme::Dark,
             ] {
-                ui.selectable_value(&mut self.preferences.theme, theme, theme.label());
+                let response =
+                    ui.selectable_value(&mut self.preferences.theme, theme, theme.label());
+                team_ui::track(ui, &format!("theme-{}", theme.label()), &response);
             }
         });
         if self.preferences != before {
@@ -1719,9 +1731,8 @@ impl eframe::App for App {
         #[cfg(feature = "ui-test")]
         ui_test::drive(self, ui.ctx());
         let ctx = ui.ctx().clone();
-        #[cfg(not(feature = "ui-test"))]
         {
-            let dark = self.preferences.theme.dark(ctx.system_theme());
+            let dark = self.preferences.theme.dark(self.system_theme(&ctx));
             if dark != self.dark {
                 self.dark = dark;
                 self.style(&ctx);

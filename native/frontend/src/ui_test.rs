@@ -18,7 +18,9 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
     if !app.test_started && app.status.get("workspace").is_some() {
         app.test_started = true;
         app.dark = std::env::var("ITOP_UI_THEME").unwrap_or_default() != "light";
-        app.preferences.theme = if app.dark {
+        app.preferences.theme = if std::env::var("ITOP_UI_THEME").unwrap_or_default() == "system" {
+            preferences::Theme::System
+        } else if app.dark {
             preferences::Theme::Dark
         } else {
             preferences::Theme::Light
@@ -36,6 +38,10 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
         ) {
             app.call("unlock", json!({"password":"ui-test-passphrase-only", "create":app.status["workspace"]["exists"] != true}));
         }
+    }
+    if std::env::var_os("ITOP_UI_SYSTEM_THEME_CONFIG").is_some() {
+        super::ui_theme_test::drive(app, ctx);
+        return;
     }
     if std::env::var_os("ITOP_UI_LARGE_RPC_REPORT").is_some() {
         super::ui_large_rpc_test::drive(app, ctx);
@@ -210,6 +216,7 @@ pub fn capture(app: &mut App, ctx: &egui::Context) {
         || std::env::var_os("ITOP_UI_TEAM_CONFIG").is_some()
         || std::env::var_os("ITOP_UI_COMPARISON_CONFIG").is_some()
         || std::env::var_os("ITOP_UI_LARGE_RPC_REPORT").is_some()
+        || std::env::var_os("ITOP_UI_SYSTEM_THEME_CONFIG").is_some()
         || std::env::var_os("ITOP_UI_COMMAND_TEST").is_some()
         || std::env::var("ITOP_UI_VIEW").unwrap_or_default() == "lock-keyboard"
     {

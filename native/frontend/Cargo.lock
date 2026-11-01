@@ -1592,9 +1592,13 @@ name = "it-organizer-native"
 version = "1.1.0"
 dependencies = [
  "arboard",
+ "ashpd",
+ "async-channel",
+ "async-io",
  "base64",
  "directories",
  "eframe",
+ "futures-lite",
  "image",
  "rfd",
  "serde",

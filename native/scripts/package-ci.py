@@ -17,7 +17,7 @@ if out.exists() and any(out.iterdir()):
     parser.error('Package output is not empty. Choose a fresh --output-root; existing files may contain local data.')
 rust_output='x86_64-pc-windows-msvc/release' if windows else 'release'
 rust_binaries=[args.rust_root/f'native/frontend/target/{rust_output}/it-organizer-native{suffix}',args.rust_root/f'native/migration/target/{rust_output}/itop-legacy-import{suffix}',args.rust_root/f'native/migration/target/{rust_output}/itop-key-export{suffix}',args.rust_root/f'native/migration/target/{rust_output}/itop-team-crypto{suffix}']
-if any(marker in rust_binaries[0].read_bytes() for marker in [b'ITOP_UI_CLIPBOARD_TEST',b'ui-test-passphrase-only',b'ITOP_UI_TEAM_CONFIG',b'ITOP_UI_COMPARISON_CONFIG',b'ITOP_UI_LARGE_RPC_REPORT']):
+if any(marker in rust_binaries[0].read_bytes() for marker in [b'ITOP_UI_CLIPBOARD_TEST',b'ui-test-passphrase-only',b'ITOP_UI_TEAM_CONFIG',b'ITOP_UI_COMPARISON_CONFIG',b'ITOP_UI_LARGE_RPC_REPORT',b'ITOP_UI_SYSTEM_THEME_CONFIG']):
     parser.error('UI-test frontend must never be distributed.')
 if windows:subprocess.run([sys.executable,str(root/'native/scripts/check-windows-runtime.py'),*map(str,rust_binaries)],check=True)
 out.mkdir(parents=True,exist_ok=True)

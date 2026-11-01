@@ -20,6 +20,12 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 vt100 = "=0.18.1"
 base64 = "0.22"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "=0.11.1", default-features = false, features = ["async-std"] }
+async-channel = "2.5"
+async-io = "2.6"
+futures-lite = "2.6"
+
 [profile.release]
 strip = true
 lto = "thin"
