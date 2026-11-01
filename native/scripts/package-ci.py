@@ -41,10 +41,12 @@ if mac:
     shutil.copy2(root/'assets/app-icon/it-organizer.icns',resources/'icon.icns')
     with (app/'Contents/Info.plist').open('wb') as stream:
         plistlib.dump(dict(CFBundleExecutable='IT-Organizer-Pro',CFBundleIdentifier='de.stickelbroeck.itorganizer.native',CFBundleName='IT-Organizer Pro',CFBundleVersion='1.1.0',CFBundleShortVersionString='1.1.0',CFBundlePackageType='APPL',CFBundleIconFile='icon.icns',NSHighResolutionCapable=True,LSMinimumSystemVersion='13.0'),stream)
-    for file in binaries.iterdir():
-        if file.suffix=='.dylib' or file.name in ['IT-Organizer-Pro','Organizer.Backend','itop-legacy-import','itop-key-export','itop-team-crypto']:
+    # Signing the main executable also seals its bundle. Sign all nested code first,
+    # then sign the bundle (and its main executable) once, independently of directory order.
+    for file in sorted(binaries.iterdir()):
+        if file.suffix=='.dylib' or file.name in ['Organizer.Backend','itop-legacy-import','itop-key-export','itop-team-crypto']:
             subprocess.run(['codesign','--force','--sign','-',str(file)],check=True)
-    subprocess.run(['codesign','--force','--deep','--sign','-',str(app)],check=True)
+    subprocess.run(['codesign','--force','--sign','-',str(app)],check=True)
     subprocess.run(['codesign','--verify','--deep','--strict',str(app)],check=True)
 (out/'build-status.json').write_text(json.dumps(dict(version='1.1.0',platform=platform,manualPlatformTest=False,publisherSignature='ad-hoc; not notarized' if mac else 'unsigned',architecture='C#/.NET 10 backend; Rust/egui frontend'),indent=2))
 commit=args.code_commit or subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
