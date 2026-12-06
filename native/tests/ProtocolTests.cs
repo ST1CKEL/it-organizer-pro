@@ -24,6 +24,21 @@ public static class ProtocolTests
         }
         File.WriteAllText(Path.Combine(directory, "backend-eof.json"), "{\"stdinClosed\":true}");
     }
+    public static void CreateSearchFixture(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        if (Directory.EnumerateFileSystemEntries(directory).Any()) throw new IOException("Fixture directory must be empty.");
+        using var workspace = new Workspace(directory);
+        var data = new WorkspaceData();
+        var note = string.Concat(Enumerable.Repeat("Baureihe mit regelmäßiger Wartung, dokumentiert im Rechenzentrum. ", 32));
+        for (var i = 0; i < 3000; i++)
+        {
+            data.Servers.Add(new() { Id = $"server-{i}", Name = $"REVIEW-{i:D4}", Host = $"host{i}.example.test", Project = "Benchmark",
+                Notes = [new() { Title = "Handbuch", Text = note + (i % 10 == 0 ? " alphaz" : " alpha") }] });
+        }
+        workspace.Replace(data, "search-benchmark-test-only");
+    }
+
     public static object CreateLargeFixture(string directory)
     {
         Directory.CreateDirectory(directory);

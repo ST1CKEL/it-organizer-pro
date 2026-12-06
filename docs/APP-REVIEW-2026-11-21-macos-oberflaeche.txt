@@ -1,0 +1,160 @@
+IT-Organizer Pro 1.1.0 · Messauszug zur macOS-Oberflächenprüfung
+21. November 2026 · Alle Uhrzeiten in MEZ
+
+Codex führte die Prüfung per Fernbedienung am physischen MacBook Pro
+(Mac17,2, arm64) unter macOS 27.0.1, Build 26A434 durch. Prüfgrundlage
+war native/MANUAL-ACCEPTANCE.md. Das reguläre Frontend wurde mit Rust 1.98.1
+aus der Arbeitskopie auf Basis von 63d55e5 gebaut. Das entpackte App-Bundle
+bestand die lokale Signaturprüfung mit codesign --verify --deep --strict.
+
+SHA-256 der geprüften Artefakte
+9888c2db1769b34490bf818c7fbd4d0dc8fb10f2fcd67dbd33ddb69e0f91fc09  macOS-ARM64-Paket (ZIP)
+3c485646c0d9550ec05b38249bcc034991972d5623a808c0c6c1c60c87492a13  Frontend im App-Bundle
+
+Codex bediente eigene Testfenster mit Tastatur, fenstergebundenen
+Zeigerereignissen und macOS-Bedienungshilfen. Alle Tresore enthielten
+künstliche Daten. Für SSH und VNC prüften separate Loopback-Testserver
+die Anmeldungen, die empfangenen Eingaben und die offenen Verbindungen.
+
+Messpunkte aus dem Bedienprotokoll · Fälle 1–6
+
+1   15:21:24  Tresor per Tab eingerichtet. Übersicht mit 0 Servern und
+              0 Schlüsseln. Nach Hell-/Dunkelwechsel und Neustart um 15:47:22
+              verlangte die App die Passphrase erneut. Beide Testserver,
+              der Schlüssel und die gespeicherte Dunkel-Vorgabe blieben erhalten.
+2   15:25:11  Namens- und Adresssuche geprüft. „apps-2“ mit Umgebung
+              „Produktion“ ergab 0 von 2 Treffern, Zurücksetzen wieder 2 von 2.
+    15:46:05  Pfeiltasten wählten zuerst „apps-2“, dann „apps-10“.
+3   15:19:54  Kleinstes Fenster 820 × 652 Punkte inklusive Titelleiste,
+              Inhaltsfläche 820 × 620. Um 15:46:36 ließ sich die Serverliste
+              bei dieser Größe per Tastatur aus- und wieder einblenden.
+              Im Bestand mit 48 Servern war ein Name mit 83 Zeichen auswählbar.
+              Vorschau vor/nach dem Scrollen: Server 01–10 / Server 25–38.
+              macOS meldete für „Wiederherstellung vorbereiten“ vor und nach
+              dem Scrollen y=577,5 und für „Schließen“ y=619,5 Bildschirmpunkte.
+              Beide Aktionen ließen sich auslösen. Die Trennlinie der
+              Seitenleiste stand vor und nach dem Ziehen bei x=396. Die
+              gespeicherte Notiz war nach erneutem Öffnen vollständig.
+4   15:37:21  Git-Zuordnung eines zuvor über die Oberfläche erzeugten und
+              zweifach zugeordneten Schlüssels gelöst. Serverzuordnung und
+              privates Schlüsselmaterial blieben erhalten.
+5   15:28:14  Abbrechen des Generators hinterließ keinen passenden Eintrag.
+    15:33:20  Standardwert mit 24 Zeichen aus vier Gruppen. Nach Bearbeiten
+              mit leerem Geheimnisfeld blieb der gespeicherte Wert identisch.
+    15:38:40  VNC-Modus mit acht ASCII-Zeichen. Im reinen Ziffernmodus
+              entstanden um 15:39:44 genau 24 Ziffern.
+6   15:34:09  Die Geheimnisanzeige verschwand nach 14,6 s. Die unveränderte
+              Geheimniskopie war nach 30,0 s aus der Zwischenablage entfernt.
+              Ersetzter Testtext blieb nach 30 s erhalten. Beim Sperren war
+              die eigene Geheimniskopie innerhalb von 5,6 s gelöscht.
+
+Formularfokus im kleinen Fenster
+
+Alle 23 Felder wurden mit Tab erreicht. macOS meldete fünf Auswahllisten
+(Protokoll, SSH-Schlüssel, Art, Server, Git-Repository), ein mehrzeiliges
+Textfeld (Dokumentation) und 17 weitere Textfelder.
+Serverformular: Servername, Adresse, Protokoll, Port, Benutzer, SSH-Schlüssel,
+Sammlung, Umgebung, Betriebssystem, Rolle, Zweck, Verantwortlich, Netzwerk /
+VPN und Dienste.
+Zugangsformular: Bezeichnung, Art, Server, Konto, Passwort/Token, Git-Repository
+und Dienst-URL. Notizformular: Titel und Dokumentation.
+VoiceOver war anfangs ausgeschaltet. Nach einem regulären Startversuch und
+nach Cmd+F5 meldete macOS weiterhin keine aktive VoiceOver-Sitzung.
+Die gesprochenen Feldnamen konnten daher nicht geprüft werden.
+
+SSH-Terminal · Fall 7
+
+Beide angezeigten Host-Fingerprints stimmten vor der Bestätigung mit
+den separat ermittelten Fingerprints der jeweiligen Gegenstelle überein.
+Die Bash-Shell empfing Umlaute und über sieben macOS-Option-Tastencodes
+bytegenau €@|{}[]. Tab vervollständigte den Dateinamen, Pfeiltasten
+bearbeiteten die Zeile, Strg+C verwarf die Eingabe. Beim Verkleinern
+wechselte die von stty size gemeldete Größe von 18 × 103 auf 15 × 87
+(Zeilen × Spalten).
+Vim speicherte den eingetippten Unicode-Text. htop endete auf q mit Status 0.
+Die Terminalauswahl kam über Kopieren und Einfügen unverändert in einer
+vom SSH-Prozess geschriebenen Testdatei an. Strg+D und exit beendeten
+je eine eigene Sitzung. Um 17:24:07 meldete der Organizer im letzten Lauf nach exit
+„Nicht verbunden“, der Testserver zählte null Shells. Doppelklick auf die
+letzte Ausgabe und „Auswahl kopieren“ lieferten 71 Byte mit dem Prüfwert,
+den die Shell erst bei der Ausführung aus zwei Teilen zusammengesetzt hatte.
+Die ursprüngliche macOS-Zwischenablage wurde bytegleich wiederhergestellt.
+SHA-256 der 71 kopierten Byte
+91925d248aecacd65e5d6d29f654f2f95ef5b67e3378a062a5c53ba7bbf313b0
+
+VNC-Viewer · Fall 8
+
+Die im Profildialog gespeicherten Wege direkt, über denselben SSH-Server
+und über einen separaten SSH-Gateway führten mit dem hinterlegten
+Testpasswort jeweils zur RFB-Anmeldung. Vor der Gateway-Bestätigung erschien
+„Hostschlüssel zuerst unter Zugang prüfen und bestätigen.“ Bei fehlendem
+privaten Gateway-Schlüssel erschien „Aktiven privaten SSH-Schlüssel zuordnen.“
+In beiden Fehlerfällen blieb die zusätzliche VNC-Anmeldung aus.
+
+Der RFB-Testserver empfing für Tab, ↑, ←, →, ↓, Escape und € je ein
+Drück-/Loslasspaar, insgesamt 14 Nachrichten. Er registrierte drei
+Mauspositionen. Die empfangenen Buttonmasken enthielten ausschließlich 0.
+Im ersten Lauf waren 220 ms Haltezeit vorgesehen. Im zweiten Lauf lagen
+gemessene 906 ms zwischen Drücken und Loslassen am überprüften
+Viewerfenster. Der RFB-Empfänger sah erneut weder eine gedrückte Taste
+der Maus noch einen Radimpuls. Im ersten Lauf wurde die gezielte Mausbewegung
+bestätigt, im zweiten registrierte der Empfänger die drei unterschiedlichen
+Positionen erst über den gesamten Ablauf. Alle sieben Tastaturpaare kamen an.
+Die Testkarte lieferte drei Farbbalken
+bei 640 × 360 Pixeln. Der Viewer meldete „Verbunden“ und zeigte im
+Bedienungshilfenbaum ein Bildelement. macOS lehnte den Abruf des einzelnen
+Fensterbilds ab. Im letzten Lauf stand die Karte ab 17:26:11 für 112,6 s
+für einen Sichtvergleich am Mac bereit. Die sichtbaren Farben blieben
+ohne Bestätigung.
+
+Parallele Sitzungen · Fall 9
+
+Jedes Zahlenpaar nennt offene Client-Sockets / laufende SSH-Shells.
+
+Messpunkt                                         Primärserver    Gateway
+16:40:41  Listenwechsel und Rückkehr zu SSH/VNC       3 / 1        0 / 0
+16:41:53  SSH-Zielwechsel zum aktiven VNC-Gateway     0 / 0        3 / 1
+16:48:51  App bei laufenden Sitzungen gesperrt         0 / 0        0 / 0
+17:04:17  Direktes VNC getrennt, SSH weiter aktiv     1 / 1        0 / 0
+          Unmittelbar vor dem regulären Beenden      2 / 1        0 / 0
+17:04:38  App-Fenster regulär geschlossen             0 / 0        0 / 0
+
+Nach dem Listenwechsel blieben auch die kumulierten Anmelde- und
+Shell-Zähler unverändert. Nach gezieltem Trennen von VNC schrieb dieselbe
+SSH-Shell einen neuen Prüfwert. Auch bei der zuvor separat beobachteten
+Inaktivitätssperre gingen die offenen Sockets und laufenden Shells auf
+beiden Gegenstellen auf null.
+
+Sicherung, Wiederherstellung und Serverimport · Fall 10
+
+17:18:44  Im macOS-Speicherdialog eine neue Datei in Downloads erstellt.
+          Die App schrieb die verschlüsselte Komplettsicherung mit 4.047 Byte.
+17:19:07  Dieselbe Datei im Öffnen-Dialog des zweiten, leeren Testbestands
+          gewählt. Falsche Dateipassphrase abgewiesen. Das Ziel blieb leer.
+17:19:08  Mit richtiger Dateipassphrase zeigte die Vorschau zwei Server,
+          einen Schlüssel mit privatem Material, einen Zugang, eine Notiz
+          und einen Anhang.
+17:19:09  Wiederherstellung bestätigt. Die App sperrte den Zielbestand.
+          Entsperren mit der neuen Master-Passphrase gelang.
+17:19:56  Importvorschau des separaten Einzelserverpakets geprüft.
+17:19:57  Über die Oberfläche als neuen Eintrag importiert.
+17:20:36  Nach Beenden der Oberfläche und erneutem Öffnen durch das
+          Paket-Backend wurde die alte Quell-Masterpassphrase abgewiesen.
+          Die neue öffnete beide wiederhergestellten Server und die Kopie.
+          Serveridentitäten, privater Schlüssel, Zugangswert, Notiztext,
+          Anhangbytes und ursprüngliche VNC-Zuordnungen stimmten überein.
+          Der importierte Server hatte einen eigenen VNC-Zugang. Der externe
+          Gateway musste für diese Kopie erneut zugewiesen werden.
+          Die drei temporären Downloads wurden nach Bytevergleich entfernt.
+
+SHA-256 der tatsächlich verwendeten verschlüsselten Testdateien
+b80e7d7157bcc23395903ef4fb2aa5084030e39374c7578d0b30dc21602a8e17  UI10-portable.itbackup
+1f83f0eb2c150c8cbe978b6254a204d00f9e4a0d983beb43b9921ac6b85cb1a9  UI10-desktop.itserver
+
+Abschluss
+
+17:28:03  Letztes Organizer-Prüffenster regulär geschlossen. Die Gegenstellen
+          meldeten null offene Client-Sockets und null aktive Shells.
+          Beide Testserver wurden danach beendet. Die Anzeigeeinstellungen
+          entsprachen bytegenau dem Ausgangsstand. Der temporäre Testhelfer
+          und der Laborordner auf dem Mac wurden entfernt.

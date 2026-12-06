@@ -1,8 +1,10 @@
 [package]
 name = "it-organizer-native"
+license = "MIT"
 version = "1.1.0"
 edition = "2024"
 rust-version = "1.95"
+build = "../scripts/windows-resources.rs"
 
 [build-dependencies]
 embed-resource = "=3.0.12"

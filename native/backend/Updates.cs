@@ -9,13 +9,44 @@ using Org.BouncyCastle.Crypto.Signers;
 
 namespace Organizer;
 
-public sealed class Updates(Workspace workspace)
+public sealed class Updates
 {
-    public const string Feed = "https://stickelbroeck.com/updates/it-organizer-pro/native.json";
+    const string AppId = "it-organizer-pro";
+    const string UpdateOrigin = "https://update.kico-dev.de";
+    const string DownloadOrigin = "https://download.kico-dev.de";
+    internal static string Os => OperatingSystem.IsMacOS() ? "macos"
+        : OperatingSystem.IsWindows() ? "windows"
+        : OperatingSystem.IsLinux() ? "linux"
+        : throw new PlatformNotSupportedException("Für dieses Betriebssystem gibt es kein Update-Paket.");
+    internal static string Arch => RuntimeInformation.ProcessArchitecture switch
+    {
+        Architecture.X64 => "x86_64",
+        Architecture.Arm64 => "aarch64",
+        _ => throw new PlatformNotSupportedException("Für diese Prozessorarchitektur gibt es kein Update-Paket."),
+    };
+    public static string Feed => FeedFor(Current);
+    static string FeedFor(string current) => $"{UpdateOrigin}/v1/tauri/{AppId}/{(Os == "macos" ? "darwin" : Os)}/{Arch}/{current}?channel=stable";
+    internal static string Latest => $"{UpdateOrigin}/v1/apps/{AppId}/latest?os={Os}&arch={Arch}&channel=stable";
     public const string PublicKey = "RWSbjDZ6jskBvBmclv/BfBliaeYlXm2ViIplpmVO3lNQVMfSMEs7gZSg";
     public static readonly string Current = typeof(Updates).Assembly.GetName().Version!.ToString(3);
     readonly SemaphoreSlim gate = new(1);
-    JsonElement? pending;
+    readonly Workspace? workspace;
+    readonly string installedVersion;
+    readonly Func<HttpClient> createClient;
+    readonly string publicKey;
+    sealed record SignedDigest(Ed25519PublicKeyParameters Key, byte[] Signature, string Comment);
+    sealed record Package(string Version, string Url, string Sha256, int Size, SignedDigest Digest);
+    Package? pending;
+
+    public Updates(Workspace workspace) : this(workspace, Client, PublicKey) { }
+
+    internal Updates(Workspace? workspace, Func<HttpClient> createClient, string publicKey, string? installedVersion = null)
+    {
+        this.workspace = workspace;
+        this.installedVersion = installedVersion ?? Current;
+        this.createClient = createClient;
+        this.publicKey = publicKey;
+    }
 
     static HttpClient Client() =>
         new(new HttpClientHandler { AllowAutoRedirect = false })
@@ -23,17 +54,38 @@ public sealed class Updates(Workspace workspace)
             Timeout = TimeSpan.FromMinutes(5),
         };
 
-    static async Task<byte[]> Get(HttpClient client, string url, int max, CancellationToken token)
+    static async Task<byte[]> Get(HttpClient client, string url, int max, CancellationToken token, string file)
     {
         using var response = await client.GetAsync(
             url,
             HttpCompletionOption.ResponseHeadersRead,
             token
         );
-        response.EnsureSuccessStatusCode();
-        if (response.Content.Headers.ContentLength > max)
+        return await Read(response, max, token, file);
+    }
+
+    static async Task<byte[]> Read(HttpResponseMessage response, int max, CancellationToken token, string file)
+    {
+        if ((int)response.StatusCode is >= 300 and < 400)
+            throw new InvalidDataException(
+                $"kico-dev.de leitet den Abruf von {file} um. Für Updates ist eine direkte HTTPS-Verbindung erforderlich."
+            );
+        if (response.StatusCode != HttpStatusCode.OK)
+            throw new HttpRequestException(
+                $"{file} konnte von kico-dev.de nicht geladen werden (HTTP {(int)response.StatusCode}).",
+                null,
+                response.StatusCode
+            );
+        if (string.Equals(response.Content.Headers.ContentType?.MediaType, "text/html", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"kico-dev.de liefert für {file} eine Webseite. Der Update-Kanal ist nicht verfügbar.");
+        return await ReadBody(response.Content, max, token);
+    }
+
+    static async Task<byte[]> ReadBody(HttpContent content, int max, CancellationToken token)
+    {
+        if (content.Headers.ContentLength > max)
             throw new InvalidDataException("Download ist zu groß.");
-        await using var stream = await response.Content.ReadAsStreamAsync(token);
+        await using var stream = await content.ReadAsStreamAsync(token);
         using var result = new MemoryStream();
         var buffer = new byte[65536];
         int count;
@@ -46,18 +98,17 @@ public sealed class Updates(Workspace workspace)
         return result.ToArray();
     }
 
-    public static bool TrustedUrl(string url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var u)
-        && u.Scheme == "https"
-        && u.Host == "stickelbroeck.com"
-        && u.Port == 443
-        && u.UserInfo.Length == 0
-        && u.Query.Length == 0
-        && u.Fragment.Length == 0
-        && u.AbsolutePath.StartsWith("/downloads/it-organizer-pro/")
-        && !u.AbsolutePath.Contains('%');
+    static bool VerifyEd25519(Ed25519PublicKeyParameters key, byte[] message, byte[] signature)
+    {
+        var verifier = new Ed25519Signer();
+        verifier.Init(false, key);
+        verifier.BlockUpdate(message, 0, message.Length);
+        return verifier.VerifySignature(signature);
+    }
 
-    public static void Verify(byte[] bytes, string signature, string publicKey = PublicKey)
+    // The global signature authenticates the release identity and the package signature
+    // even before the user chooses a local destination.
+    static SignedDigest AuthenticateSignature(string signature, string publicKey)
     {
         var lines = signature.Replace("\r", "").TrimEnd('\n').Split('\n');
         if (
@@ -80,34 +131,46 @@ public sealed class Updates(Workspace workspace)
             || global.Length != 64
         )
             throw new InvalidDataException("Signaturschlüssel oder Algorithmus stimmt nicht.");
+        var raw = sig[10..];
+        var key = new Ed25519PublicKeyParameters(pub, 10);
+        var comment = lines[2][17..];
+        if (!VerifyEd25519(key, raw.Concat(Encoding.UTF8.GetBytes(comment)).ToArray(), global))
+            throw new InvalidDataException("Digitale Signatur ist ungültig.");
+        return new(key, raw, comment);
+    }
+
+    static void VerifyContent(byte[] bytes, SignedDigest signature)
+    {
         var digest = new Blake2bDigest(512);
         digest.BlockUpdate(bytes, 0, bytes.Length);
         var hash = new byte[64];
         digest.DoFinal(hash, 0);
-        var key = new Ed25519PublicKeyParameters(pub, 10);
-        bool Check(byte[] message, byte[] signed)
-        {
-            var verifier = new Ed25519Signer();
-            verifier.Init(false, key);
-            verifier.BlockUpdate(message, 0, message.Length);
-            return verifier.VerifySignature(signed);
-        }
-        var raw = sig[10..];
-        if (
-            !Check(hash, raw)
-            || !Check(raw.Concat(Encoding.UTF8.GetBytes(lines[2][17..])).ToArray(), global)
-        )
-            throw new InvalidDataException("Digitale Signatur ist ungültig.");
+        if (!VerifyEd25519(signature.Key, hash, signature.Signature))
+            throw new InvalidDataException("Die Signatur des Update-Pakets ist ungültig.");
     }
 
-    public static string Platform =>
-        (
-            OperatingSystem.IsLinux() ? "linux"
-            : OperatingSystem.IsWindows() ? "windows"
-            : "macos"
-        )
-        + "-"
-        + RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+    public static void Verify(byte[] bytes, string signature, string publicKey = PublicKey) =>
+        VerifyContent(bytes, AuthenticateSignature(signature, publicKey));
+
+    static SignedDigest ReleaseSignature(string encoded, string version, string key)
+    {
+        if (encoded.Length is 0 or > 16000)
+            throw new InvalidDataException("Die Paketsignatur im Update-Angebot fehlt oder ist zu groß.");
+        try
+        {
+            var text = Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
+            var signed = AuthenticateSignature(text, key);
+            if (signed.Comment != $"{AppId} {version} {Os} {Arch}")
+                throw new InvalidDataException("Die signierte Paketidentität passt nicht zu Produkt, Version oder Plattform.");
+            return signed;
+        }
+        catch (FormatException e)
+        {
+            throw new InvalidDataException("Ungültiges Format der Paketsignatur.", e);
+        }
+    }
+
+    object Unavailable(string message) => new { available = false, current = installedVersion, message };
 
     public async Task<object> Check()
     {
@@ -116,68 +179,134 @@ public sealed class Updates(Workspace workspace)
         try
         {
             pending = null;
-            using var client = Client();
+            using var client = createClient();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
-            byte[] bytes;
-            try
+            using var response = await client.GetAsync(FeedFor(installedVersion), HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            if (response.StatusCode == HttpStatusCode.NoContent)
+                return Unavailable("Für dieses System ist keine neuere Ausgabe verfügbar.");
+            if (response.StatusCode == HttpStatusCode.NotFound)
             {
-                bytes = await Get(client, Feed, 262144, timeout.Token);
-            }
-            catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound)
-            {
-                return new
+                var body = await ReadBody(response.Content, 16000, timeout.Token);
+                try
                 {
-                    available = false,
-                    message = "Für die native Ausgabe wurde noch kein Update veröffentlicht.",
-                    current = Current,
-                };
+                    using var error = JsonDocument.Parse(body);
+                    if (error.RootElement.ValueKind == JsonValueKind.Object
+                        && Api.S(error.RootElement, "error") == "Kein passendes Tauri-Release gefunden.")
+                        return Unavailable("Auf kico-dev.de ist für dieses System noch kein stabiles Update-Paket veröffentlicht.");
+                }
+                catch (JsonException) { }
+                throw new InvalidDataException("Der Update-Endpunkt auf kico-dev.de ist nicht erreichbar (HTTP 404).");
             }
-            var signature = Encoding.UTF8.GetString(
-                await Get(client, Feed + ".minisig", 16000, timeout.Token)
-            );
-            Verify(bytes, signature);
-            using var doc = JsonDocument.Parse(bytes);
+            using var doc = JsonDocument.Parse(await Read(response, 262144, timeout.Token, "das Update-Angebot"));
             var root = doc.RootElement;
-            if (Api.S(root, "format") != "it-organizer-native-update-v1")
-                throw new InvalidDataException("Update gehört nicht zur nativen App.");
+            if (root.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("Der Update-Dienst hat ein ungültiges Angebot geliefert.");
             var version = Api.S(root, "version");
-            if (!Version.TryParse(version, out var next) || next <= Version.Parse(Current))
-                return new
-                {
-                    available = false,
-                    message = "Die installierte Ausgabe ist aktuell.",
-                    current = Current,
-                };
-            if (!root.GetProperty("platforms").TryGetProperty(Platform, out var artifact))
-                return new
-                {
-                    available = false,
-                    message = "Für dieses System liegt noch kein passendes Paket vor.",
-                    current = Current,
-                };
-            if (
-                !TrustedUrl(Api.S(artifact, "url"))
-                || !System.Text.RegularExpressions.Regex.IsMatch(
-                    Api.S(artifact, "sha256"),
-                    "^[a-fA-F0-9]{64}$"
-                )
-                || artifact.GetProperty("size").GetInt64() is <= 0 or > 536870912
-            )
-                throw new InvalidDataException("Update-Paket ist ungültig.");
-            pending = JsonSerializer.SerializeToElement(new { version, artifact });
+            if (!Version.TryParse(version, out var next) || next.Build < 0 || version != next.ToString(3))
+                throw new InvalidDataException("Das Update-Angebot enthält eine ungültige Versionsnummer.");
+            if (next <= Version.Parse(installedVersion))
+                throw new InvalidDataException("Die angebotene Ausgabe ist nicht neuer als die installierte Version.");
+            var fileStem = $"IT-Organizer-Pro-{version}-{Os}-{Arch}";
+            var expected = $"{DownloadOrigin}/{AppId}/{version}/{fileStem}";
+            var url = Api.S(root, "url");
+            if (url != expected + ".zip" && (Os != "linux" || url != expected + ".tar.gz"))
+                throw new InvalidDataException("Die Downloadadresse passt nicht zum erwarteten nativen Paket.");
+            var digest = ReleaseSignature(Api.S(root, "signature"), version, publicKey);
+            using var metadata = JsonDocument.Parse(await Get(client, Latest, 262144, timeout.Token, "die Paketdaten"));
+            var artifact = metadata.RootElement;
+            if (artifact.ValueKind != JsonValueKind.Object
+                || !artifact.TryGetProperty("schemaVersion", out var schema)
+                || schema.ValueKind != JsonValueKind.Number || !schema.TryGetInt32(out var schemaVersion) || schemaVersion != 1
+                || Api.S(artifact, "appId") != AppId || Api.S(artifact, "channel") != "stable"
+                || Api.S(artifact, "platform") != Os || Api.S(artifact, "arch") != Arch
+                || Api.S(artifact, "version") != version || Api.S(artifact, "url") != url)
+                throw new InvalidDataException("Die Katalogdaten stimmen nicht mit dem angebotenen Update-Paket überein.");
+            var sha256 = Api.S(artifact, "sha256");
+            if (sha256.Length != 64 || !sha256.All(char.IsAsciiHexDigit)
+                || !artifact.TryGetProperty("size", out var size) || size.ValueKind != JsonValueKind.Number
+                || !size.TryGetInt32(out var length) || length is <= 0 or > 536870912)
+                throw new InvalidDataException("Größe oder Prüfsumme des Update-Pakets ist ungültig.");
+            pending = new(version, url, sha256, length, digest);
             return new
             {
                 available = true,
-                fileName = Path.GetFileName(new Uri(Api.S(artifact, "url")).AbsolutePath),
+                fileName = Path.GetFileName(new Uri(url).AbsolutePath),
                 version,
                 notes = Api.S(root, "notes"),
-                current = Current,
+                current = installedVersion,
             };
         }
         finally
         {
             gate.Release();
         }
+    }
+
+    async Task<byte[]> VerifiedBytes(Package release)
+    {
+        using var client = createClient();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var bytes = await Get(
+            client,
+            release.Url,
+            release.Size,
+            timeout.Token,
+            "das Update-Paket"
+        );
+        if (
+            bytes.LongLength != release.Size
+            || !Convert
+                .ToHexString(SHA256.HashData(bytes))
+                .Equals(release.Sha256, StringComparison.OrdinalIgnoreCase)
+        )
+            throw new InvalidDataException(
+                "Update wurde verändert oder unvollständig geladen."
+            );
+        VerifyContent(bytes, release.Digest);
+        return bytes;
+    }
+
+    // Both the in-app worker and the one-time 1.1.1 launcher authenticate the public offer
+    // and its bytes here, in the same process that extracts and installs the package.
+    internal static async Task InstallFromChannel(string frontendPath, string from, string to,
+        string? selectedHash, Func<Task> closeOldApp)
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            LinuxUpdateInstaller.RecoverAndCheck(frontendPath, from);
+        }
+        else if (OperatingSystem.IsWindows()) WindowsUpdateInstaller.CheckVersion(frontendPath, from);
+        else throw new PlatformNotSupportedException();
+        var channel = new Updates(null, Client, PublicKey, from);
+        await channel.Check();
+        var offer = channel.pending;
+        if (offer == null || offer.Version != to || (selectedHash != null
+            && !selectedHash.Equals(offer.Sha256, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Das ausgewählte Update wird im stabilen Kanal nicht mehr angeboten. Bitte die aktuelle Version auf kico-dev.de prüfen.");
+        var bytes = await channel.VerifiedBytes(offer);
+        if (OperatingSystem.IsLinux()) await LinuxUpdateInstaller.Install(frontendPath, bytes, from, to, closeOldApp);
+        else await WindowsUpdateInstaller.Install(frontendPath, bytes, from, to, closeOldApp);
+    }
+
+    internal static Task InstallTransition(string frontendPath, Func<Task> closeOldApp) =>
+        InstallFromChannel(frontendPath, "1.1.1", "1.1.2", null, closeOldApp);
+
+    public async Task<object> Install(int frontendPid)
+    {
+        if (!await gate.WaitAsync(0)) throw new InvalidOperationException("Update-Vorgang läuft bereits.");
+        try
+        {
+            var offer = pending ?? throw new InvalidOperationException("Zuerst nach Updates suchen.");
+            var generation = workspace!.Generation;
+            bool StillUnlocked() => workspace.Unlocked && workspace.Generation == generation;
+            if (OperatingSystem.IsLinux())
+                await LinuxUpdateInstaller.StartWorker(frontendPid, offer.Version, offer.Sha256, workspace.DirectoryPath, StillUnlocked);
+            else
+                await WindowsUpdateInstaller.StartWorker(frontendPid, offer.Version, offer.Sha256, workspace.DirectoryPath, StillUnlocked);
+            pending = null;
+            return new { installing = true, version = offer.Version };
+        }
+        finally { gate.Release(); }
     }
 
     public async Task<object> Download(string path)
@@ -188,24 +317,8 @@ public sealed class Updates(Workspace workspace)
         {
             var release =
                 pending ?? throw new InvalidOperationException("Zuerst nach Updates suchen.");
-            var artifact = release.GetProperty("artifact");
-            var generation = workspace.Generation;
-            using var client = Client();
-            var bytes = await Get(
-                client,
-                Api.S(artifact, "url"),
-                536870912,
-                CancellationToken.None
-            );
-            if (
-                bytes.LongLength != artifact.GetProperty("size").GetInt64()
-                || !Convert
-                    .ToHexString(SHA256.HashData(bytes))
-                    .Equals(Api.S(artifact, "sha256"), StringComparison.OrdinalIgnoreCase)
-            )
-                throw new InvalidDataException(
-                    "Update wurde verändert oder unvollständig geladen."
-                );
+            var generation = workspace!.Generation;
+            var bytes = await VerifiedBytes(release);
             if (!workspace.Unlocked || workspace.Generation != generation)
                 throw new InvalidOperationException("APP_LOCKED");
             CryptoStore.WriteAtomic(path, bytes);
@@ -218,8 +331,8 @@ public sealed class Updates(Workspace workspace)
             {
                 path,
                 verified = true,
-                version = Api.S(release, "version"),
-                message = "Paket wurde anhand des signierten Manifests geprüft. App schließen und heruntergeladenes Paket installieren.",
+                version = release.Version,
+                message = "Paketgröße, Prüfsumme und Herausgebersignatur wurden geprüft. App schließen und heruntergeladenes Paket installieren.",
             };
         }
         finally

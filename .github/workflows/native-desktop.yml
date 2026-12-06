@@ -1,6 +1,15 @@
 name: Native CSharp and Rust desktop
 on:
   workflow_call:
+    inputs:
+      windows_only:
+        description: Build only the Windows release candidate
+        type: boolean
+        default: false
+    outputs:
+      windows_artifact_id:
+        description: ID of the uploaded Windows package for a Windows-only run
+        value: ${{ jobs.build.outputs.windows_artifact_id }}
   workflow_dispatch:
   push:
     branches: ['codex/**']
@@ -13,16 +22,16 @@ concurrency:
 jobs:
   build:
     name: ${{ matrix.platform }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ fromJSON('{"linux-x64":"ubuntu-24.04","windows-x64":"windows-2025","macos-arm64":"macos-15","macos-x64":"macos-15-intel"}')[matrix.platform] }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {platform: linux-x64, runner: ubuntu-24.04, rid: linux-x64}
-          - {platform: windows-x64, runner: windows-2025, rid: win-x64}
-          - {platform: macos-arm64, runner: macos-15, rid: osx-arm64}
-          - {platform: macos-x64, runner: macos-15-intel, rid: osx-x64}
+        platform: ${{ fromJSON(inputs.windows_only && '["windows-x64"]' || '["linux-x64","windows-x64","macos-arm64","macos-x64"]') }}
+    env:
+      RUNTIME_ID: ${{ fromJSON('{"linux-x64":"linux-x64","windows-x64":"win-x64","macos-arm64":"osx-arm64","macos-x64":"osx-x64"}')[matrix.platform] }}
+    outputs:
+      windows_artifact_id: ${{ inputs.windows_only && steps.upload.outputs.artifact-id || '' }}
     defaults:
       run:
         shell: bash
@@ -37,6 +46,10 @@ jobs:
         run: |
           rustup toolchain install 1.98.1 --profile minimal
           rustup override set 1.98.1
+      - name: Check Windows signature packaging
+        run: |
+          python native/tests/signpath_windows_test.py
+          python native/tests/self_signed_windows_test.py
       - name: Packaging regression checks
         run: python native/tests/package_ci_test.py
       - name: Backend checks
@@ -44,7 +57,7 @@ jobs:
       - name: Frontend and migration checks
         run: |
           cargo test --locked --manifest-path native/frontend/Cargo.toml
-          cargo test --locked --manifest-path native/migration/Cargo.toml
+          ITOP_LEGACY_TEST_FIXTURE=native-legacy-test.age cargo test --locked --manifest-path native/migration/Cargo.toml
           cargo build --locked --manifest-path native/migration/Cargo.toml
       - name: SSH, VNC and MCP loopback checks
         run: |
@@ -64,7 +77,7 @@ jobs:
           python native/tests/tui_test.py
       - name: Build self-contained binaries
         run: |
-          dotnet publish native/backend/Organizer.Backend.csproj -c Release -r '${{ matrix.rid }}' --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o native/output/publish
+          dotnet publish native/backend/Organizer.Backend.csproj -c Release -r "$RUNTIME_ID" --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o native/output/publish
           if [ "$RUNNER_OS" = "Windows" ]; then
             export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=+crt-static"
             cargo build --locked --release --target x86_64-pc-windows-msvc --manifest-path native/frontend/Cargo.toml
@@ -74,10 +87,23 @@ jobs:
             cargo build --locked --release --manifest-path native/migration/Cargo.toml
           fi
       - name: Package native application
-        run: python native/scripts/package-ci.py '${{ matrix.platform }}'
+        run: python native/scripts/package-ci.py '${{ matrix.platform }}' ${{ inputs.windows_only && '--stable-candidate' || '' }}
+      - name: Verify Windows product version resources
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $package = "native/output/windows-x64"
+          $version = (Get-Content "$package/build-status.json" -Raw | ConvertFrom-Json).version
+          foreach ($exe in Get-ChildItem "$package/IT-Organizer-Pro/*.exe") {
+            $info = $exe.VersionInfo
+            if ($info.ProductName -cne "IT-Organizer Pro" -or $info.ProductVersion -cne $version) {
+              throw "Unexpected product metadata for $($exe.Name): '$($info.ProductName)' '$($info.ProductVersion)'"
+            }
+          }
       - name: Packaged runtime smoke test
-        run: python native/tests/release_smoke.py --platform '${{ matrix.platform }}'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        run: python native/tests/release_smoke.py --platform '${{ matrix.platform }}' native/migration/native-legacy-test.age
+      - id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: it-organizer-native-${{ matrix.platform }}
           path: native/output/${{ matrix.platform }}.zip

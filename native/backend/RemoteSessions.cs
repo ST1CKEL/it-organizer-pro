@@ -359,6 +359,23 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
         }
     }
 
+    static Action<VncSession> VncInputEvent(JsonElement input)
+    {
+        switch (input.GetProperty("type").GetString())
+        {
+            case "pointer":
+                int x = input.GetProperty("x").GetInt32(), y = input.GetProperty("y").GetInt32();
+                byte buttons = input.GetProperty("buttons").GetByte();
+                return session => session.Pointer(x, y, buttons);
+            case "key":
+                uint code = input.GetProperty("code").GetUInt32();
+                bool down = input.GetProperty("down").GetBoolean();
+                return session => session.Key(code, down);
+            default:
+                throw new InvalidDataException("Unbekanntes VNC-Eingabeereignis.");
+        }
+    }
+
     public object VncIo(JsonElement a) =>
         workspace.Read<object>(d =>
         {
@@ -381,6 +398,18 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
                 {
                     Close("vnc");
                     throw new InvalidOperationException("VNC-Zugang ist nicht mehr verfügbar.");
+                }
+                if (a.TryGetProperty("inputEvents", out var events))
+                {
+                    if (events.GetArrayLength() > 256)
+                        throw new InvalidDataException("Zu viele VNC-Eingabeereignisse.");
+                    if (a.TryGetProperty("keys", out _) || a.TryGetProperty("x", out _)
+                        || a.TryGetProperty("scroll", out _))
+                        throw new InvalidDataException("VNC-Eingabeformate nicht mischen.");
+                    // Validate the entire batch before forwarding its first press.
+                    var inputs = events.EnumerateArray().Select(VncInputEvent).ToArray();
+                    foreach (var send in inputs)
+                        send(vnc);
                 }
                 if (a.TryGetProperty("x", out var x))
                     vnc.Pointer(

@@ -103,7 +103,7 @@ def run():
             check(not rpc.call('snapshot')['servers'], 'preview does not persist servers or public keys')
             other_grant, other = grant()
             check('error' in tool(other,'catalog_apply_import',{'previewId':ident}), 'preview bound to its originating grant')
-            rejected = apply(rpc,mcp,ident,False)
+            rejected = apply(rpc,mcp,ident,False,mutate=lambda: rpc.call('revoke',{'id':other_grant['id']}))
             check('error' in rejected and not rpc.call('snapshot')['servers'], 'denial writes no imported data')
             check('error' in tool(mcp,'catalog_apply_import',{'previewId':ident}), 'denied preview cannot be replayed')
             ident = preview(mcp,batch)

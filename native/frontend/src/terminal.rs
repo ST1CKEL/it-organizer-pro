@@ -98,7 +98,7 @@ impl Terminal {
         let cell = egui::vec2(ui.fonts_mut(|fonts| fonts.glyph_width(&font, 'M')), 20.0);
         let size = egui::vec2(
             ui.available_width().max(80.0),
-            (ui.ctx().content_rect().bottom() - ui.cursor().top() - 60.0).clamp(120.0, 1200.0),
+            ui.available_height().min(ui.clip_rect().bottom() - ui.cursor().top()).max(24.0),
         );
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
         if response.clicked() && enabled {
@@ -173,8 +173,33 @@ impl Terminal {
             let native_paste = events
                 .iter()
                 .any(|event| matches!(event, egui::Event::Paste(_)));
+            #[cfg(target_os = "linux")]
+            let (control_copy, raw_interrupt) = {
+                let plain_ctrl = |m: egui::Modifiers| m.ctrl && !m.shift && !m.alt;
+                let mut control_copy = ui.input(|input| plain_ctrl(input.modifiers));
+                let mut raw_interrupt = false;
+                for event in &events {
+                    if let egui::Event::Key { key: egui::Key::C, pressed, modifiers, .. } = event {
+                        if plain_ctrl(*modifiers) {
+                            // A release retains its modifiers even if Ctrl was released later in the frame.
+                            control_copy = true;
+                            raw_interrupt |= *pressed;
+                        }
+                    }
+                }
+                (control_copy, raw_interrupt)
+            };
             for event in events {
                 match event {
+                    // egui-winit intercepts Linux Ctrl+C before sending the key press.
+                    #[cfg(target_os = "linux")]
+                    egui::Event::Copy if control_copy => {
+                        if !raw_interrupt {
+                            actions.input.push(3);
+                        }
+                    }
+                    #[cfg(any(target_os = "linux", target_os = "macos"))]
+                    egui::Event::Copy => actions.copy = self.selected(),
                     egui::Event::Text(text) => {
                         if !cfg!(target_os = "macos")
                             && text.is_ascii()
@@ -485,6 +510,35 @@ mod tests {
             }]);
             assert_eq!(result.input, expected);
             assert_eq!(context.memory(|memory| memory.focused()), Some(focus));
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let control_c = egui::Event::Key {
+                key: egui::Key::C,
+                physical_key: Some(egui::Key::C),
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::CTRL,
+            };
+            let release_c = egui::Event::Key {
+                key: egui::Key::C,
+                physical_key: Some(egui::Key::C),
+                pressed: false,
+                repeat: false,
+                modifiers: egui::Modifiers::CTRL,
+            };
+            assert!(frame(vec![egui::Event::Copy]).input.is_empty());
+            assert_eq!(frame(vec![egui::Event::Copy, release_c]).input, b"\x03");
+            assert_eq!(frame(vec![control_c.clone()]).input, b"\x03");
+            assert_eq!(frame(vec![egui::Event::Copy, control_c]).input, b"\x03");
+            let copy_selection = egui::Event::Key {
+                key: egui::Key::C,
+                physical_key: Some(egui::Key::C),
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::CTRL | egui::Modifiers::SHIFT,
+            };
+            assert!(frame(vec![copy_selection]).input.is_empty());
         }
         assert!(
             key_bytes(

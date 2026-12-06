@@ -87,6 +87,8 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
     match state.step {
         0 if app.unlocked => {
             assert!(serde_json::to_vec(&app.snapshot).unwrap().len() > 40_000_000);
+            app.selected = s(&app.snapshot["servers"][0], "id");
+            app.section = Section::Overview;
             let server = app.server();
             assert_eq!(server["notes"].as_array().unwrap().len(), 80);
             state.digest = digest(&server);
@@ -125,9 +127,9 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
             state.step = 5;
         }
         5 if app.unlocked => {
-            let server = app.server();
-            assert_eq!(s(&server, "name"), NAME);
-            assert_eq!(digest(&server), state.digest);
+            let server = &app.snapshot["servers"][0];
+            assert_eq!(s(server, "name"), NAME);
+            assert_eq!(digest(server), state.digest);
             assert!(app.snapshot["credentials"][0].get("secret").is_none());
             std::fs::write(std::env::var("ITOP_UI_LARGE_RPC_REPORT").unwrap(),json!({"actualSnapshotOver40MB":true,"keyboardServerEdit":true,"largeSaveThroughBridge":true,"allNoteBytesPreserved":true,"encryptedReopen":true,"secretExcluded":true}).to_string()).unwrap();
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);

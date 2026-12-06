@@ -16,10 +16,11 @@ pub struct Reply {
     pub method: String,
     pub session: String,
     pub epoch: u64,
+    pub form_id: Option<u64>,
     pub value: Result<Value, String>,
 }
 pub struct Bridge {
-    tx: Sender<(String, Value, u64)>,
+    tx: Sender<(String, Value, u64, Option<u64>)>,
     pub rx: Receiver<Reply>,
     child: Child,
 }
@@ -55,15 +56,15 @@ impl Bridge {
         })?;
         let mut input = child.stdin.take().unwrap();
         let output = child.stdout.take().unwrap();
-        let (tx, requests) = mpsc::channel::<(String, Value, u64)>();
+        let (tx, requests) = mpsc::channel::<(String, Value, u64, Option<u64>)>();
         let (replies, rx) = mpsc::channel();
-        let map = Arc::new(Mutex::new(HashMap::<u64, (String, u64, String)>::new()));
+        let map = Arc::new(Mutex::new(HashMap::<u64, (String, u64, String, Option<u64>)>::new()));
         let pending = map.clone();
         let errors = replies.clone();
         let notify = ctx.clone();
         thread::spawn(move || {
             let mut id = 0u64;
-            for (method, args, epoch) in requests {
+            for (method, args, epoch, form_id) in requests {
                 id += 1;
                 pending.lock().unwrap().insert(
                     id,
@@ -74,6 +75,7 @@ impl Bridge {
                             .and_then(Value::as_str)
                             .unwrap_or("")
                             .to_owned(),
+                        form_id,
                     ),
                 );
                 let result = wire::write_frame(
@@ -88,6 +90,7 @@ impl Bridge {
                         method,
                         session: String::new(),
                         epoch,
+                        form_id,
                         value: Err(if too_large { "Vorgang enthält zu viele Daten. Inhalt verkleinern und erneut speichern." }
                             else { "Backend-Verbindung wurde beendet." }.into()),
                     });
@@ -114,6 +117,7 @@ impl Bridge {
                             method: "fatal".into(),
                             session: String::new(),
                             epoch: 0,
+                            form_id: None,
                             value: Err(text.into()),
                         });
                         ctx.request_repaint();
@@ -126,6 +130,7 @@ impl Bridge {
                             method: v["notification"].as_str().unwrap().into(),
                             session: String::new(),
                             epoch: 0,
+                            form_id: None,
                             value: Ok(Value::Null),
                         });
                         line.zeroize();
@@ -133,7 +138,7 @@ impl Bridge {
                         continue;
                     }
                     let id = v["id"].as_u64().unwrap_or(0);
-                    if let Some((method, epoch, session)) = map.lock().unwrap().remove(&id) {
+                    if let Some((method, epoch, session, form_id)) = map.lock().unwrap().remove(&id) {
                         let value = if v["ok"] == true {
                             Ok(v["result"].clone())
                         } else {
@@ -146,13 +151,14 @@ impl Bridge {
                             method,
                             session,
                             epoch,
+                            form_id,
                             value,
                         });
                         ctx.request_repaint();
                     }
                 } else {
                     line.zeroize();
-                    let _=replies.send(Reply{method:"fatal".into(),session:String::new(),epoch:0,value:Err("Backend-Antwort ist ungültig. Bitte App neu starten; gespeicherte Daten bleiben erhalten.".into())});
+                    let _=replies.send(Reply{method:"fatal".into(),session:String::new(),epoch:0,form_id:None,value:Err("Backend-Antwort ist ungültig. Bitte App neu starten; gespeicherte Daten bleiben erhalten.".into())});
                     ctx.request_repaint();
                     break;
                 }
@@ -161,8 +167,8 @@ impl Bridge {
         });
         Ok(Self { tx, rx, child })
     }
-    pub fn call(&self, method: &str, args: Value, epoch: u64) {
-        let _ = self.tx.send((method.into(), args, epoch));
+    pub fn call(&self, method: &str, args: Value, epoch: u64, form_id: Option<u64>) {
+        let _ = self.tx.send((method.into(), args, epoch, form_id));
     }
 }
 impl Drop for Bridge {

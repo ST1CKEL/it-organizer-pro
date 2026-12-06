@@ -44,10 +44,16 @@ pub(super) fn drive(app: &mut App, ctx: &egui::Context) {
         }
         2 => {
             assert_eq!(app.password, PASSWORD);
-            assert!(focus(ctx, "test-lock-confirmation-id"));
+            enter(ctx);
             *stage = 3;
         }
         3 => {
+            let confirmation = ctx.data(|data| {
+                data.get_temp::<egui::Id>(egui::Id::unique("test-lock-confirmation-id"))
+            });
+            assert!(
+                confirmation.is_some() && ctx.memory(|memory| memory.focused()) == confirmation
+            );
             paste(ctx);
             *stage = 4;
         }

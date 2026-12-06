@@ -20,6 +20,7 @@ public sealed record GrantRecord(
 
 public sealed record Approval(
     string Id,
+    string GrantId,
     string ServerId,
     string Label,
     string Command,
@@ -37,7 +38,8 @@ public sealed class Broker(Workspace workspace) : IDisposable
         string,
         (string Server, string Host, int Port, string Fingerprint, long Expires, int Generation)
     > scans = new();
-    readonly ConcurrentDictionary<Guid, CancellationTokenSource> jobs = new();
+    sealed record RunningJob(string ServerId, string? GrantId, CancellationTokenSource Cancellation);
+    readonly ConcurrentDictionary<Guid, RunningJob> jobs = new();
     readonly SemaphoreSlim slots = new(3);
     readonly CancellationTokenSource lifetime = new();
     readonly string pipeName = "itop-" + Guid.NewGuid().ToString("N");
@@ -94,24 +96,29 @@ public sealed class Broker(Workspace workspace) : IDisposable
             catch (Exception cleanupError)
                 when (cleanupError is IOException or UnauthorizedAccessException)
             { }
-            foreach (var p in pending.Values.Where(p => p.ServerId == g.ServerId))
+            foreach (var p in pending.Values.Where(p => p.GrantId == id))
             {
                 p.Decision.TrySetResult(false);
                 pending.TryRemove(p.Id, out _);
             }
         }
-        foreach (var job in jobs.Values)
-            try
-            {
-                job.Cancel();
-            }
+        CancelJobs(job => job.GrantId == id);
+    }
+
+    void CancelJobs(Func<RunningJob, bool> matches)
+    {
+        foreach (var job in jobs.Values.Where(matches))
+        {
+            try { job.Cancellation.Cancel(); }
             catch (ObjectDisposedException) { }
+        }
     }
 
     public void RevokeServer(string id)
     {
         foreach (var g in grants.Values.Where(g => g.ServerId == id))
             Revoke(g.Id);
+        CancelJobs(job => job.ServerId == id);
     }
 
     public void RevokeAll()
@@ -123,12 +130,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
         pending.Clear();
         scans.Clear();
         catalog.Clear();
-        foreach (var job in jobs.Values)
-            try
-            {
-                job.Cancel();
-            }
-            catch (ObjectDisposedException) { }
+        CancelJobs(_ => true);
     }
 
     public object Grant(JsonElement a)
@@ -341,7 +343,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
                     )
             )
         );
-        jobs[jobId] = cancel;
+        jobs[jobId] = new(serverId, grant?.Id, cancel);
         try
         {
             var d = workspace.Clone();
@@ -742,6 +744,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
                 );
                 pending[requestId] = new(
                     requestId,
+                    g.Id,
                     g.ServerId,
                     g.Label,
                     command,
@@ -750,6 +753,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
                 );
                 try
                 {
+                    if (!Active(g)) throw new InvalidOperationException("Freigabe wurde widerrufen.");
                     if (!await decision.Task.WaitAsync(TimeSpan.FromSeconds(120), lifetime.Token))
                         throw new InvalidOperationException("Befehl abgelehnt.");
                 }
@@ -793,7 +797,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
         if (pending.Count >= 10) throw new InvalidOperationException("Zu viele offene Bestätigungen.");
         var requestId = Guid.NewGuid().ToString("N");
         var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        pending[requestId] = new(requestId, "", g.Label, plan.Display,
+        pending[requestId] = new(requestId, g.Id, "", g.Label, plan.Display,
             DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 120, decision, "catalog");
         try
         {

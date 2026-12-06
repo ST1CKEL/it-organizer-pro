@@ -28,8 +28,8 @@
       "Scoped local MCP access with individual approvals",
       "Shared encrypted workspaces with roles, invitations and explicit conflict comparison"
     ],
-    "repository": "https://stickelbroeck.com/#it-organizer-pro",
-    "isPublicRepo": false,
+    "repository": "https://github.com/ST1CKEL/it-organizer-pro",
+    "isPublicRepo": true,
     "homepage": "https://stickelbroeck.com/#it-organizer-pro",
     "platforms": [
       "Linux x64 · native preview",

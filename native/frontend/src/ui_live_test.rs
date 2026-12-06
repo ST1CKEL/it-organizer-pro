@@ -101,11 +101,9 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                 && app.vnc_texture.is_some() =>
         {
             assert!(app.ssh_connected, "VNC preserves independent SSH");
-            app.vnc_input = json!({"x":73,"y":91,"buttons":1});
-            app.vnc_keys.extend([
-                json!({"code":0xff09,"down":true}),
-                json!({"code":0xff09,"down":false}),
-            ]);
+            app.vnc_input.buttons_at([73, 91], 1);
+            app.vnc_input.key(0xff09, true);
+            app.vnc_input.key(0xff09, false);
             state.2 = Some(Instant::now());
             state.0 += 1;
         }
@@ -116,7 +114,7 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                 _ => "live-vnc-direct.png",
             };
             shot(ctx, &config, name);
-            app.vnc_input = json!({"x":73,"y":91,"buttons":0});
+            app.vnc_input.buttons_at([73, 91], 0);
             state.2 = Some(Instant::now());
             state.0 += 1;
         }

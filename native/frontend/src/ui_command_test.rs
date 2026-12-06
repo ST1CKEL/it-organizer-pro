@@ -46,6 +46,7 @@ pub(super) fn drive(app: &mut App, ctx: &egui::Context) {
         }
         6 => {
             assert!(!app.commands.open, "Escape closes the dialog");
+            check_session_navigation(app);
             app.open_commands(ctx);
             app.commands.query = "artificial workspace search".into();
             app.search.credentials = "artificial account search".into();
@@ -57,7 +58,8 @@ pub(super) fn drive(app: &mut App, ctx: &egui::Context) {
                     && app.selected.is_empty()
                     && app.snapshot == json!({})
             );
-            std::fs::write(std::env::var("ITOP_UI_REPORT").unwrap(),json!({"filteredKeyboardNavigation":true,"enterWithoutResults":true,"escapeCloses":true,"lockClearsSearchAndCommands":true}).to_string()).unwrap();
+            assert!(app.session_origin.is_none() && !app.session_workspace());
+            std::fs::write(std::env::var("ITOP_UI_REPORT").unwrap(),json!({"filteredKeyboardNavigation":true,"enterWithoutResults":true,"escapeCloses":true,"sessionReturnNavigation":true,"lockClearsSearchAndCommands":true}).to_string()).unwrap();
             println!(
                 "PASS native command dialog: filtered keyboard navigation, empty Enter, Escape and lock cleanup"
             );
@@ -66,4 +68,41 @@ pub(super) fn drive(app: &mut App, ctx: &egui::Context) {
         _ => {}
     }
     *stage += 1;
+}
+
+fn check_session_navigation(app: &mut App) {
+    app.ssh_server = "visual-1".into();
+    app.ssh_session = "test-ssh".into();
+    app.ssh_connected = true;
+    app.vnc_server = "visual-3".into();
+    app.vnc_connected = true;
+    app.show_home();
+    app.show_session(Section::Ssh);
+    app.return_from_session();
+    assert_eq!(app.section, Section::Home);
+    assert!(app.selected.is_empty());
+    app.search.collection_view.open("Infrastruktur");
+    for section in [Section::Notes, Section::AllKeys, Section::Collection] {
+        app.selected = "visual-2".into();
+        app.section = section;
+        app.show_session(Section::Ssh);
+        assert!(app.session_workspace() && app.selected == "visual-1");
+        app.show_session(Section::Vnc);
+        assert!(app.session_workspace() && app.selected == "visual-3");
+        app.return_from_session();
+        assert_eq!((app.section, app.selected.as_str()), (section, "visual-2"));
+    }
+    assert_eq!(app.search.collection_view.group, "Infrastruktur");
+    app.show_session(Section::Vnc);
+    // Selecting another row in the vault tree opens its overview.
+    app.selected = "visual-1".into();
+    app.section = Section::Overview;
+    app.show_session(Section::Vnc);
+    app.return_from_session();
+    assert_eq!((app.section, app.selected.as_str()), (Section::Overview, "visual-1"));
+
+    app.ssh_connected = false;
+    app.show_session(Section::Ssh);
+    assert!(app.session_workspace(), "finished shell history remains visible");
+    assert!(!app.busy.contains("ssh-open") && !app.busy.contains("vnc-open"));
 }

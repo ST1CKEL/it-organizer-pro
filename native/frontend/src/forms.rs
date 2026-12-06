@@ -18,7 +18,125 @@ pub struct Field {
     pub value: String,
     pub kind: Kind,
     pub advanced: bool,
+    section: Option<&'static str>,
+    hint: Option<&'static str>,
 }
+impl Field {
+    fn ui(&mut self, ui: &mut egui::Ui) {
+        if let Some(title) = self.section {
+            ui.add_space(6.0);
+            super::design::section_title(ui, title);
+        }
+        ui.push_id(self.name.clone(), |ui| {
+            let response = if matches!(self.kind, Kind::Bool) {
+                let mut value = self.value == "true";
+                let check = ui.checkbox(&mut value, &self.label);
+                self.value = value.to_string();
+                check
+            } else if ui.available_width() >= 472.0 && !matches!(self.kind, Kind::Long) {
+                let label_width = (ui.available_width() * 0.31).min(186.0);
+                ui.horizontal_top(|ui| {
+                    let label = ui
+                        .allocate_ui_with_layout(
+                            egui::vec2(label_width, 0.0),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| {
+                                ui.set_width(label_width);
+                                ui.add_space(6.0);
+                                ui.label(egui::RichText::new(&self.label).weak())
+                            },
+                        )
+                        .inner;
+                    ui.vertical(|ui| self.input(ui)).inner.labelled_by(label.id)
+                })
+                .inner
+            } else {
+                let label = ui.label(egui::RichText::new(&self.label).weak());
+                self.input(ui).labelled_by(label.id)
+            };
+            let response = response.accessible_name(&self.label);
+            super::team_ui::track(ui, &format!("field-{}", self.name), &response);
+        });
+    }
+
+    fn input(&mut self, ui: &mut egui::Ui) -> egui::Response {
+        let response = match &self.kind {
+            Kind::ReadOnly => ui.add(
+                egui::TextEdit::singleline(&mut self.value.as_str()).desired_width(f32::INFINITY),
+            ),
+            Kind::Long => ui.add(
+                egui::TextEdit::multiline(&mut self.value)
+                    .desired_width(f32::INFINITY)
+                    .desired_rows(7),
+            ),
+            Kind::Choice(options) => {
+                let selected = options
+                    .iter()
+                    .find(|(id, _)| id == &self.value)
+                    .map_or("Bitte wählen", |(_, label)| label.as_str());
+                egui::ComboBox::from_id_salt(&self.name)
+                    .width(ui.available_width())
+                    .truncate()
+                    .selected_text(selected)
+                    .show_ui(ui, |ui| {
+                        for (id, label) in options {
+                            ui.selectable_value(&mut self.value, id.clone(), label);
+                        }
+                    })
+                    .response
+            }
+            _ => ui.add(
+                egui::TextEdit::singleline(&mut self.value)
+                    .password(matches!(self.kind, Kind::Password))
+                    .desired_width(f32::INFINITY),
+            ),
+        };
+        if let Some(hint) = self.hint {
+            ui.label(egui::RichText::new(hint).small().weak());
+            ui.ctx()
+                .accesskit_node_builder(response.id, |node| node.set_description(hint));
+        }
+        response
+    }
+}
+
+fn disclosure(ui: &mut egui::Ui, label: &str, open: &mut bool) {
+    let expanded = *open;
+    let arrow = egui::Atom::paint(egui::vec2(12.0, 12.0), move |ui, icon| {
+        let center = icon.rect.center();
+        let corners = if expanded {
+            [(-4.0, -2.0), (0.0, 2.0), (4.0, -2.0)]
+        } else {
+            [(-2.0, -4.0), (2.0, 0.0), (-2.0, 4.0)]
+        };
+        let points = corners.map(|(x, y)| center + egui::vec2(x, y));
+        ui.painter().add(egui::Shape::line(
+            points.to_vec(),
+            (1.5, icon.fallback_text_color),
+        ));
+    });
+    let button = ui
+        .add(egui::Button::new((arrow, label)).frame_when_inactive(false))
+        .accessible_name(label);
+    if button.clicked() {
+        *open = !*open;
+    }
+    ui.ctx()
+        .accesskit_node_builder(button.id, |node| node.set_expanded(*open));
+}
+
+fn form_notice(ui: &mut egui::Ui, notice: &str) {
+    egui::Frame::new()
+        .fill(ui.visuals().faint_bg_color)
+        .corner_radius(6)
+        .inner_margin(egui::Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(notice);
+        });
+    ui.add_space(4.0);
+}
+
 pub struct Form {
     pub id: u64,
     pub generator: Option<Generator>,
@@ -32,13 +150,17 @@ pub struct Form {
     pub confirmation: Option<String>,
     pub confirmed: bool,
     pub advanced: bool,
-    pub error: String,
+    error: String,
+    error_revision: u64,
     pub notice: Option<String>,
+    repository_server: Option<String>,
     pub edit_requested: bool,
     pub invitation_request: Option<Value>,
     pub invitation_preview: Option<(String, String)>,
+    pub inventory: Option<super::inventory_ui::InventoryDraft>,
 }
 pub struct Generator {
+    expanded: bool,
     pub length: usize,
     pub lower: bool,
     pub upper: bool,
@@ -49,6 +171,7 @@ pub struct Generator {
 impl Default for Generator {
     fn default() -> Self {
         Self {
+            expanded: false,
             length: 24,
             lower: true,
             upper: true,
@@ -81,10 +204,13 @@ impl Form {
             confirmed: false,
             advanced: false,
             error: String::new(),
+            error_revision: 0,
             notice: None,
+            repository_server: None,
             edit_requested: false,
             invitation_request: None,
             invitation_preview: None,
+            inventory: None,
         }
     }
     pub fn field(mut self, name: &str, label: &str, value: impl ToString, kind: Kind) -> Self {
@@ -94,6 +220,8 @@ impl Form {
             value: value.to_string(),
             kind,
             advanced: false,
+            section: None,
+            hint: None,
         });
         self
     }
@@ -103,7 +231,7 @@ impl Form {
         form.data = data;
         form
     }
-    pub fn input(mut self, name: &str, label: &str, kind: Kind) -> Self {
+    pub fn input(self, name: &str, label: &str, kind: Kind) -> Self {
         let value = match &self.data[name] {
             Value::Number(n) => n.to_string(),
             Value::Array(a) => a
@@ -113,13 +241,18 @@ impl Form {
                 .join(", "),
             _ => s(&self.data, name),
         };
-        self.fields.push(Field {
-            name: name.into(),
-            label: label.into(),
-            value,
-            kind,
-            advanced: false,
-        });
+        self.field(name, label, value, kind)
+    }
+    /// Assign a heading to the field that begins a group.
+    pub fn starts_section(mut self, title: &'static str) -> Self {
+        self.fields
+            .last_mut()
+            .expect("heading requires a field")
+            .section = Some(title);
+        self
+    }
+    pub fn hint(mut self, hint: &'static str) -> Self {
+        self.fields.last_mut().expect("hint requires a field").hint = Some(hint);
         self
     }
     pub fn args(mut self, args: Value) -> Self {
@@ -130,84 +263,37 @@ impl Form {
         self.confirmation = Some(text.into());
         self
     }
-    pub fn ui(&mut self, ui: &mut egui::Ui) {
+    pub fn report_error(&mut self, message: String) {
+        self.error = message;
+        self.error_revision += 1;
+    }
+    pub fn ui(&mut self, ui: &mut egui::Ui, snapshot: &Value) {
         ui.spacing_mut().item_spacing.y = 6.0;
-        ui.set_min_width((ui.ctx().content_rect().width() - 64.0).clamp(200.0, 440.0));
-        ui.set_max_width(620.0);
-        ui.heading(&self.title);
-        ui.add_space(12.0);
-        let max = (ui.ctx().content_rect().height() - 230.0).max(200.0);
-        egui::ScrollArea::vertical().id_salt(self.id).max_height(max).show(ui, |ui| {
-            if let Some(notice) = &self.notice {
-                ui.label(notice);
-                ui.separator();
+        super::design::dialog_header(ui, &self.title);
+        let error_space = if self.error.is_empty() { 0.0 } else { 64.0 };
+        let max_height = (ui.ctx().content_rect().height() - 208.0 - error_space).max(64.0);
+        egui::ScrollArea::vertical().id_salt(self.id).max_height(max_height).auto_shrink([false, true]).show(ui, |ui| {
+            let assignment = self.method == "assign-key" && self.args["remove"] != true;
+            if let Some(notice) = &self.notice && !assignment {
+                form_notice(ui, notice);
             }
-            let mut show_advanced = self.advanced;
-            let mut advanced_switch_shown = false;
+            let mut toggle_shown = false;
             for field in &mut self.fields {
-                if field.advanced && !advanced_switch_shown {
-                    ui.push_id("advanced-fields-toggle", |ui| {
-                        ui.checkbox(&mut show_advanced, if self.method=="save-credential"{"Repository und Dienst-URL"}else{"Zugang und weitere Angaben"});
-                    });
-                    advanced_switch_shown = true;
+                if field.advanced && !toggle_shown {
+                    let label = if self.method == "save-credential" { "Repository und Dienst-URL" } else { "Zugang und weitere Angaben" };
+                    ui.push_id("advanced-fields-toggle", |ui| disclosure(ui, label, &mut self.advanced));
+                    toggle_shown = true;
                 }
-                if field.advanced && !show_advanced {
-                    continue;
+                if !field.advanced || self.advanced {
+                    field.ui(ui);
                 }
-                ui.push_id(&field.name, |ui| {
-                    ui.label(&field.label);
-                    match &field.kind {
-                        Kind::ReadOnly => {
-                            ui.add(egui::TextEdit::singleline(&mut field.value.as_str()).desired_width(f32::INFINITY));
-                        }
-                        Kind::Bool => {
-                            let mut checked = field.value == "true";
-                            ui.checkbox(&mut checked, "Einschließen");
-                            field.value = checked.to_string();
-                        }
-                        Kind::Long => {
-                            ui.add(
-                                egui::TextEdit::multiline(&mut field.value)
-                                    .desired_width(f32::INFINITY)
-                                    .desired_rows(7),
-                            );
-                        }
-                        Kind::Password => {
-                            ui.add(
-                                egui::TextEdit::singleline(&mut field.value)
-                                    .password(true)
-                                    .desired_width(f32::INFINITY),
-                            );
-                        }
-                        Kind::Choice(options) => {
-                            let label = options
-                                .iter()
-                                .find(|(id, _)| id == &field.value)
-                                .map(|(_, n)| n.as_str())
-                                .unwrap_or("Bitte wählen");
-                            egui::ComboBox::from_id_salt(&field.name)
-                                .width(ui.available_width().min(400.0))
-                                .selected_text(label)
-                                .show_ui(ui, |ui| {
-                                    for (id, name) in options {
-                                        ui.selectable_value(&mut field.value, id.clone(), name);
-                                    }
-                                });
-                        }
-                        _ => {
-                            let field_response=ui.add(
-                                egui::TextEdit::singleline(&mut field.value)
-                                    .desired_width(f32::INFINITY),
-                            );
-                            super::team_ui::track(ui,&format!("field-{}",field.name),&field_response);
-                        }
-                    }
-                    ui.add_space(4.0);
-                });
             }
-            self.advanced = show_advanced;
+            if let Some(inventory) = &mut self.inventory && inventory.ui(ui, snapshot) {
+                self.confirmed = false;
+            }
             if let Some(generator) = &mut self.generator {
-                egui::CollapsingHeader::new("Passwort erzeugen").default_open(true).show(ui, |ui| {
+                ui.push_id("form-generator", |ui| disclosure(ui, "Passwort erzeugen", &mut generator.expanded));
+                if generator.expanded {
                     ui.checkbox(&mut generator.vnc, "Klassisches VNC: 8 ASCII-Zeichen");
                     ui.add_enabled_ui(!generator.vnc, |ui| {
                         ui.horizontal(|ui| { ui.label("Länge"); ui.add(egui::DragValue::new(&mut generator.length).range(8..=256)); });
@@ -222,7 +308,14 @@ impl Form {
                             "symbols":generator.symbols,"vnc":generator.vnc}));
                     }
                     ui.small("Wird erst mit Zugang speichern übernommen. Ändert kein Passwort auf dem Server.");
-                });
+                }
+            }
+            if assignment {
+                self.sync_repository_choices(snapshot);
+                super::vault_ui::review_assignment(self, snapshot);
+                if let Some(notice) = &self.notice {
+                    form_notice(ui, notice);
+                }
             }
             if let Some(text) = &self.confirmation {
                 if self.method=="team-join" {
@@ -236,7 +329,9 @@ impl Form {
                     }
                 }
                 ui.add_space(10.0);
-                ui.checkbox(&mut self.confirmed, text);
+                let ready = self.inventory.as_ref().is_none_or(|inventory| inventory.preview.is_some())
+                    && (!assignment || self.args["expectedKeyId"].is_string());
+                ui.add_enabled(ready, egui::Checkbox::new(&mut self.confirmed, text));
             }
             if let Some(id) = ui.memory(|memory| memory.focused())
                 && let Some(response) = ui.ctx().read_response(id)
@@ -249,9 +344,22 @@ impl Form {
             }
         });
         if !self.error.is_empty() {
-            ui.colored_label(ui.visuals().error_fg_color, &self.error);
+            // A second failed submission can have the same message. Give each
+            // failure one live node and keep it stable on subsequent repaints.
+            egui::ScrollArea::vertical()
+                .id_salt(("form-error-scroll", self.id))
+                .max_height(72.0)
+                .show(ui, |ui| {
+                    ui.push_id(("form-error", self.id, self.error_revision), |ui| {
+                        let error = ui.colored_label(ui.visuals().error_fg_color, &self.error);
+                        ui.ctx().accesskit_node_builder(error.id, |node| {
+                            node.set_role(egui::Role::Alert);
+                            node.set_label(self.error.as_str());
+                            node.set_live(egui::accesskit::Live::Assertive);
+                        });
+                    });
+                });
         }
-        ui.add_space(12.0);
     }
     pub fn submit_label(&self) -> &'static str {
         if self.method == "team-create" {
@@ -313,6 +421,11 @@ impl Form {
             data[&f.name] = value;
         }
         let mut args = self.args.clone();
+        if let Some(inventory) = &self.inventory {
+            let preview = inventory.preview.as_ref().ok_or("Inventarvorschau zuerst prüfen.")?;
+            args["inventory"] = inventory.selection();
+            args["inventoryDigest"] = preview["digest"].clone();
+        }
         if self.entity.is_empty() {
             for (k, v) in data.as_object().unwrap() {
                 args[k] = v.clone();
@@ -371,7 +484,7 @@ pub fn server(data: Value, snapshot: &Value) -> Form {
     .input("port", "Port", Kind::Number)
     .input("user", "Benutzer", Kind::Text)
     .input("keyId", "SSH-Schlüssel", options(snapshot, "keys"))
-    .input("project", "Sammlung", Kind::Text)
+    .input("project", "Sammlung", Kind::Text).starts_section("Inventar")
     .input("environment", "Umgebung", Kind::Text)
     .input("os", "Betriebssystem", Kind::Text)
     .input("role", "Rolle", Kind::Text)
@@ -386,22 +499,73 @@ pub fn server(data: Value, snapshot: &Value) -> Form {
     form
 }
 
-pub fn repository_options(snapshot: &Value) -> Kind {
-    let mut choices = vec![(String::new(), "Nicht zugeordnet".into())];
-    for server in list(snapshot, "servers") {
-        for repo in list(&server, "repositories") {
-            choices.push((
-                s(&repo, "id"),
-                format!("{} / {}", s(&server, "name"), s(&repo, "name")),
-            ));
+impl Form {
+    pub fn sync_repository_choices(&mut self, snapshot: &Value) {
+        if !matches!(self.method.as_str(), "assign-key" | "save-credential") {
+            return;
         }
+        let Some(server_id) = self.fields.iter().find(|f| f.name == "serverId").map(|f| f.value.as_str()) else {
+            return;
+        };
+        if self.repository_server.as_deref() == Some(server_id) {
+            return;
+        }
+        let server_id = server_id.to_owned();
+        let none_label = if self.method == "assign-key" { "SSH-Zugang des Servers" } else { "Nicht zugeordnet" };
+        let mut choices = vec![(String::new(), none_label.into())];
+        if let Some(server) = snapshot["servers"].as_array().and_then(|servers|
+            servers.iter().find(|s| s["id"] == server_id))
+            && let Some(repositories) = server["repositories"].as_array()
+        {
+            choices.extend(repositories.iter().map(|repo| (s(repo, "id"), s(repo, "name"))));
+        }
+        if let Some(field) = self.fields.iter_mut().find(|f| f.name == "repositoryId") {
+            if self.repository_server.is_some() || !choices.iter().any(|(id, _)| id == &field.value) {
+                field.value.clear();
+            }
+            field.kind = Kind::Choice(choices);
+        }
+        self.repository_server = Some(server_id);
     }
-    Kind::Choice(choices)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn each_form_error_is_announced_once_even_when_the_message_repeats() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut form = Form::new("Server", "save-server");
+        let alert = |form: &mut Form| {
+            let mut output = ctx.run_ui(Default::default(), |ui| form.ui(ui, &Value::Null));
+            output.textures_delta.clear();
+            let tree = output.platform_output.accesskit_update.unwrap();
+            let mut alerts = tree.nodes.into_iter().filter(|(_, node)| {
+                node.live() == Some(egui::accesskit::Live::Assertive)
+            });
+            let result = alerts.next().map(|(id, node)| {
+                assert_eq!(node.role(), egui::Role::Alert);
+                (id, node.label().unwrap().to_owned())
+            });
+            assert!(alerts.next().is_none());
+            result
+        };
+        assert!(alert(&mut form).is_none());
+        form.report_error("Port: ganze Zahl eingeben.".into());
+        let first = alert(&mut form).unwrap();
+        assert_eq!(first.1, "Port: ganze Zahl eingeben.");
+        assert_eq!(alert(&mut form).unwrap(), first);
+        form.report_error(first.1.clone());
+        let repeated = alert(&mut form).unwrap();
+        assert_eq!(repeated.1, first.1);
+        assert_ne!(repeated.0, first.0);
+        form.report_error("Servername ist bereits vergeben.".into());
+        let changed = alert(&mut form).unwrap();
+        assert_ne!(changed.0, repeated.0);
+        assert_eq!(changed.1, "Servername ist bereits vergeben.");
+    }
+
     #[test]
     fn editing_server_preserves_nested_data() {
         let data = json!({"id":"server-1","name":"Server","host":"192.0.2.1","port":22,"user":"deploy","protocol":"SSH","project":"Own","environment":"Test","services":["SSH"],"notes":[{"id":"note-1","title":"Keep"}],"repositories":[]});
@@ -410,6 +574,21 @@ mod tests {
         assert_eq!(payload["server"]["notes"], data["notes"]);
         assert_eq!(payload["server"]["port"], 22);
         assert_eq!(payload["server"]["services"], json!(["SSH"]));
+    }
+    #[test]
+    fn repositories_follow_server_and_reset_on_change() {
+        let snapshot = json!({"servers":[{"id":"one","repositories":[{"id":"a","name":"A"}]},
+            {"id":"two","repositories":[{"id":"b","name":"B"}]}]});
+        let mut form = Form::new("Zugang", "save-credential")
+            .field("serverId", "Server", "one", Kind::Text)
+            .field("repositoryId", "Repository", "a", Kind::Choice(vec![]));
+        form.sync_repository_choices(&snapshot);
+        assert_eq!(form.fields[1].value, "a");
+        form.fields[0].value = "two".into();
+        form.sync_repository_choices(&snapshot);
+        assert!(form.fields[1].value.is_empty());
+        let Kind::Choice(choices) = &form.fields[1].kind else { panic!() };
+        assert_eq!(choices.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["", "b"]);
     }
     #[test]
     fn export_defaults_exclude_private_material() {

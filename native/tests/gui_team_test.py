@@ -59,6 +59,8 @@ try:
    env={k:v for k,v in os.environ.items() if not k.startswith('ITOP_UI_')}
    env.update(ITOP_DATA_DIR=directory,ITOP_BACKEND=str(args.backend.resolve()),ITOP_UI_TEAM_CONFIG=str(config),
     ITOP_UI_SHOT=str(output/'unused.png'),ITOP_UI_THEME=theme,ITOP_UI_VIEW='team-live')
+   # X11 stops delivering frames to a completely covered window.
+   if role=='member':env['ITOP_UI_OFFSET_WINDOW']='1'
    log=(output/(role+'.log')).open('w');logs.append(log)
    child=subprocess.Popen([str(args.frontend.resolve())],env=env,stdout=log,stderr=subprocess.STDOUT);children.append(child)
   deadline=time.monotonic()+170

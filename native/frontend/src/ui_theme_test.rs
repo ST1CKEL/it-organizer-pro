@@ -55,6 +55,7 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
         return;
     }
     if !state.initialized {
+        app.selected = s(&config, "server");
         app.preferences.density = preferences::Density::Compact;
         app.preferences.reduce_motion = true;
         app.save_preferences(ctx);

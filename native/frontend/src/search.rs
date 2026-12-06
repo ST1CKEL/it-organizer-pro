@@ -2,7 +2,7 @@ use serde_json::Value;
 
 /// Search only visible content; words may occur in different fields.
 pub(super) struct Query(Vec<String>);
-fn normalize(text: &str) -> String {
+pub(super) fn normalize(text: &str) -> String {
     let mut result = String::with_capacity(text.len());
     for ch in text.chars().flat_map(char::to_lowercase) {
         match ch {
@@ -47,66 +47,70 @@ impl Query {
         }
         self.matches(&text)
     }
+    pub fn matches_normalized(&self, text: &str) -> bool {
+        self.0.iter().all(|word| text.contains(word))
+    }
+    #[cfg(test)]
     pub fn server(&self, server: &Value) -> bool {
-        if self.0.is_empty() {
-            return true;
+        self.0.is_empty() || self.matches_normalized(&server_text(server))
+    }
+}
+pub(super) fn server_text(server: &Value) -> String {
+    let mut text = field_text(
+        server,
+        &[
+            "name",
+            "host",
+            "user",
+            "protocol",
+            "project",
+            "environment",
+            "os",
+            "role",
+            "purpose",
+            "owner",
+            "network",
+        ],
+    );
+    if let Some(port) = server["port"].as_u64() {
+        let host = server["host"].as_str().unwrap_or_default();
+        let user = server["user"].as_str().unwrap_or_default();
+        let address_host = if host.contains(':') {
+            format!("[{host}]")
+        } else {
+            host.to_owned()
+        };
+        text.push_str(&format!(
+            " {port} {host}:{port} {user}@{host}:{port} {user}@{address_host}:{port}"
+        ));
+    }
+    if let Some(services) = server["services"].as_array() {
+        for service in services.iter().filter_map(Value::as_str) {
+            text.push(' ');
+            text.push_str(service);
         }
-        let mut text = field_text(
-            server,
-            &[
-                "name",
-                "host",
-                "user",
-                "protocol",
-                "project",
-                "environment",
-                "os",
-                "role",
-                "purpose",
-                "owner",
-                "network",
-            ],
-        );
-        if let Some(port) = server["port"].as_u64() {
-            let host = server["host"].as_str().unwrap_or_default();
-            let user = server["user"].as_str().unwrap_or_default();
-            let address_host = if host.contains(':') {
-                format!("[{host}]")
-            } else {
-                host.to_owned()
-            };
-            text.push_str(&format!(
-                " {port} {host}:{port} {user}@{host}:{port} {user}@{address_host}:{port}"
-            ));
-        }
-        if let Some(services) = server["services"].as_array() {
-            for service in services.iter().filter_map(Value::as_str) {
+    }
+    for (collection, fields) in [
+        ("notes", &["title", "text"][..]),
+        (
+            "repositories",
+            &["name", "remote", "path", "branch", "account", "notes"][..],
+        ),
+    ] {
+        if let Some(entries) = server[collection].as_array() {
+            for entry in entries.iter().filter(|entry| entry["archived"] != true) {
                 text.push(' ');
-                text.push_str(service);
-            }
-        }
-        for (collection, fields) in [
-            ("notes", &["title", "text"][..]),
-            (
-                "repositories",
-                &["name", "remote", "path", "branch", "account", "notes"][..],
-            ),
-        ] {
-            if let Some(entries) = server[collection].as_array() {
-                for entry in entries.iter().filter(|entry| entry["archived"] != true) {
-                    text.push(' ');
-                    text.push_str(&field_text(entry, fields));
-                    if let Some(attachments) = entry["attachments"].as_array() {
-                        for attachment in attachments {
-                            text.push(' ');
-                            text.push_str(&field_text(attachment, &["name"]));
-                        }
+                text.push_str(&field_text(entry, fields));
+                if let Some(attachments) = entry["attachments"].as_array() {
+                    for attachment in attachments {
+                        text.push(' ');
+                        text.push_str(&field_text(attachment, &["name"]));
                     }
                 }
             }
         }
-        self.matches(&text)
     }
+    normalize(&text)
 }
 fn field_text(value: &Value, fields: &[&str]) -> String {
     fields

@@ -88,11 +88,9 @@ public sealed partial class Workspace
     }
     void PersistPending(Guid id, TeamState state, TeamPending pending, byte[] cipher)
     {
-        var previous = Profile(id).Pending;
         WriteTeamFile(id, OutboxSuffix(pending, "base"), JsonSerializer.SerializeToUtf8Bytes(state, TeamJson.Options));
         WriteTeamFile(id, OutboxSuffix(pending, "draft"), cipher);
         var next = Json.Clone(store!); next.Teams.Single(p => p.Id == id).Pending = pending; SaveStore(next); catalogRevision++;
-        if (previous?.OperationId != pending.OperationId) DropDraftFiles(id, previous);
     }
     async Task<object> SendMemberChange(TeamProfile profile, TeamState state, TeamPending pending, byte[] cipher, Work work)
     {
@@ -192,13 +190,6 @@ public sealed partial class Workspace
             {
                 Current(work); _ = Profile(id);
                 var next = Json.Clone(store!); next.Teams.RemoveAll(p => p.Id == id); SaveStore(next); catalogRevision++;
-                foreach (var path in Directory.EnumerateFiles(DirectoryPath, "team-" + id.ToString("N") + ".*"))
-                {
-                    CryptoStore.SafePath(path);
-                    try { if (File.Exists(path)) File.Delete(path); }
-                    catch (IOException) { }
-                    catch (UnauthorizedAccessException) { }
-                }
                 return Snapshot();
             }
         }

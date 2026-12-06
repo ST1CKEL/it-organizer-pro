@@ -20,12 +20,22 @@ fn invoke(path: &std::path::Path, password: &str) -> std::process::Output {
 #[test]
 fn reads_existing_age_files_without_plaintext_files_or_password_arguments() {
     let path = std::env::temp_dir().join(format!("itop-legacy-fixture-{}.age", std::process::id()));
-    let plain = br#"{"format":"it-organizer-complete-backup","version":1,"catalog":{"version":1,"servers":[],"keys":[]},"audit":[]}"#;
+    let plain = serde_json::to_vec(&serde_json::json!({
+        "format": "it-organizer-complete-backup", "version": 1,
+        "catalog": {"version": 1, "keys": [], "servers": [{
+            "name": "Git-Migration", "host": "192.0.2.45",
+            "repositories": [
+                {"name": "SSH ohne Benutzer", "remote": "ssh://git.example/ops/app.git"},
+                {"name": "SCP ohne Benutzer", "remote": "git.example:ops/app.git"},
+                {"name": "SSH mit Benutzer", "remote": "ssh://git@git.example/ops/app.git"}
+            ]
+        }]}, "audit": []
+    })).unwrap();
     let mut recipient = age::scrypt::Recipient::new(age::secrecy::SecretString::from(
         "fixture-backup-passphrase".to_owned(),
     ));
     recipient.set_work_factor(10); // Fast fixture; production imports preserve the legacy file's factor.
-    let mut bytes = age::encrypt(&recipient, plain).unwrap();
+    let mut bytes = age::encrypt(&recipient, &plain).unwrap();
     std::fs::write(&path, &bytes).unwrap();
     if let Ok(output) = std::env::var("ITOP_LEGACY_TEST_FIXTURE") {
         std::fs::write(output, &bytes).unwrap();

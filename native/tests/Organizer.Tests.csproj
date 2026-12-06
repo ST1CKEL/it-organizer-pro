@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../backend/Organizer.Backend.csproj" />
+    <None Include="../linux-version.txt" Link="linux-version.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

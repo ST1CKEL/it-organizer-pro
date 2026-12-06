@@ -11,7 +11,7 @@ using Organizer;
 using Organizer.Team;
 using DataJson = Organizer.Json;
 
-static class NativeTeamTests
+static partial class NativeTeamTests
 {
     public static async Task Run(string helper)
     {
@@ -46,6 +46,7 @@ static class NativeTeamTests
         using var clara = new Fixture(Path.Combine(root, "clara"), helper, master);
         try
         {
+            await VerifySupportInventory(address, File.ReadAllText(Path.Combine(servicePath, "bootstrap.token")), root, helper, master, Check);
             var serverId = (await alice.Call("save-server", new { server = new Server { Name = "Shared fixture", Host = "192.0.2.45", User = "deploy" } })).GetString()!;
             await alice.Call("generate-key", new { name = "Shared fixture key", serverId });
             await alice.Call("save-credential", new { credential = new Credential { Name = "Shared login", ServerId = serverId, Secret = "shared-password-marker" } });
@@ -91,6 +92,7 @@ static class NativeTeamTests
             Check(bob.Workspace.Clone().Credentials.Single().Secret == "shared-password-marker"
                 && bob.Workspace.Clone().PrivateKeys.Count == 1 && bob.Workspace.Clone().HostPins.Count == 0
                 && bob.Workspace.Clone().Audit.Count == 0 && bob.Workspace.Clone().Settings.BackupPassphrase.Length == 0, "second native client joins with associations intact and its own personal state");
+            await VerifyBackupIsolation(bob, bId, root, master, Check);
             var changed = DataJson.Clone(bob.Workspace.Clone().Servers.Single()); changed.Purpose = "not allowed";
             await Reject(async () => { await bob.Edit("save-server", new { server = changed }); }, "ROLE_REQUIRED", "reader denied before native mutation");
             bob.Workspace.Change(d => { d.Settings.IdleMinutes = 20; d.Audit.Add(new(2, serverId, "Bob", "fixture", "bob-only-audit", "")); return true; });
@@ -217,6 +219,40 @@ static class NativeTeamTests
             await clara.Call("team-select", new { id = cId });
             Check(Storage(clara.Workspace, master).Teams.Single().Pending?.Kind == "write", "unconfirmed write survives lock and unlock");
             await clara.Call("team-retry", new { });
+            var draftPreview = await clara.Call("preview-previous", new { password = master });
+            Check(draftPreview.GetProperty("restoreImpact").GetProperty("profiles").EnumerateArray().Single()
+                    .GetProperty("pending").GetString() == "write", "confirmed write retains a recoverable prior draft and its base");
+            var draftFile = Directory.GetFiles(clara.Workspace.DirectoryPath, "*.draft-*").Single();
+            var draftBytes = File.ReadAllBytes(draftFile);
+            var rootBeforeFailedRecovery = File.ReadAllBytes(clara.Workspace.FilePath);
+            File.Delete(draftFile);
+            try
+            {
+                await clara.Call("restore-backup", new { id = draftPreview.GetProperty("id").GetString(), password = master, confirmed = true });
+                throw new Exception("Recovery with missing draft accepted");
+            }
+            catch (InvalidDataException)
+            {
+                Check(File.ReadAllBytes(clara.Workspace.FilePath).SequenceEqual(rootBeforeFailedRecovery) && clara.Workspace.Unlocked,
+                    "missing checkpoint sidecar aborts recovery before replacing the active vault");
+            }
+            CryptoStore.WriteAtomic(draftFile, draftBytes);
+            await clara.Call("restore-backup", new { id = draftPreview.GetProperty("id").GetString(), password = master, confirmed = true });
+            clara.Workspace.Unlock(master, false);
+            // The first save rotates the restored root into .previous, including its draft references.
+            await clara.Call("save-server", new { server = new Server { Name = "Local recovery marker", Host = "192.0.2.113" } });
+            Check(Storage(clara.Workspace, master, ".previous").Teams.Single().Pending?.Kind == "write" && File.Exists(draftFile),
+                "first save after recovery checkpoints the restored device root and retains its draft");
+            await clara.Call("team-select", new { id = cId });
+            await clara.Call("team-retry", new { });
+            Check(Storage(clara.Workspace, master).Teams.Single().Pending is null,
+                "restored draft and base support an idempotent retry against the real coordinator");
+            Check(File.Exists(draftFile), "retry keeps the draft while .previous still points to it");
+            await clara.Call("team-select", new { id = "local" });
+            await clara.Call("save-server", new { server = new Server { Name = "Advance checkpoint", Host = "192.0.2.114" } });
+            Check(Storage(clara.Workspace, master, ".previous").Teams.Single().Pending is null && !File.Exists(draftFile),
+                "only a subsequent committed checkpoint releases the unreferenced draft");
+            await clara.Call("team-select", new { id = cId });
             await alice.Call("team-refresh", new { });
             Check(alice.Workspace.Clone().Servers.Single().Owner == "After cancelled response", "retry uses persisted operation rather than losing cancelled draft");
 
@@ -266,6 +302,23 @@ static class NativeTeamTests
             alice.Workspace.Lock(); alice.Workspace.Unlock("changed-team-master-passphrase", false);
             await alice.Call("team-select", new { id = aId });
             Check(alice.Workspace.Clone().Credentials.Single().Secret == "clara-new-password-marker", "master-passphrase change preserves team identity and rekeys recovery files");
+            await alice.Call("team-select", new { id = "local" });
+            var localOnly = (await alice.Call("save-server", new { server = new Server { Name = "After local recovery point", Host = "192.0.2.121" } })).GetString();
+            var devicePreview = await alice.Call("preview-previous", new { password = "changed-team-master-passphrase" });
+            var impact = devicePreview.GetProperty("restoreImpact");
+            Check(impact.GetProperty("profiles").EnumerateArray().Single().GetProperty("name").GetString() == "Shared test workspace"
+                && impact.GetProperty("removedServers").GetInt32() == 1 && !devicePreview.GetRawText().Contains(memberToken),
+                "device recovery preview names the restored team and local removal without exposing its credentials");
+            await alice.Call("restore-backup", new { id = devicePreview.GetProperty("id").GetString(), password = "changed-team-master-passphrase", confirmed = true });
+            alice.Workspace.Unlock("changed-team-master-passphrase", false);
+            Check(alice.Workspace.Clone().Servers.All(s => s.Id != localOnly)
+                && alice.Snapshot().GetProperty("context").GetProperty("profiles").GetArrayLength() == 1,
+                "restoring the previous device state reopens the original local servers and active team profile");
+            await alice.Call("team-select", new { id = aId, offline = true });
+            Check(alice.Workspace.Clone().Servers.Single().Id == serverId, "device recovery keeps the offline cache readable");
+            await alice.Call("team-select", new { id = aId });
+            Check(alice.Snapshot().GetProperty("context").GetProperty("role").GetString() == "admin",
+                "restored admin credentials reconnect and synchronize with the real coordinator");
             await service.StopAsync();
             await alice.Call("team-select", new { id = aId, offline = true });
             Check(alice.Snapshot().GetProperty("context").GetProperty("connection").GetString() == "offline"
@@ -293,11 +346,116 @@ static class NativeTeamTests
             Directory.Delete(root, true);
         }
     }
-    static WorkspaceStore Storage(Workspace workspace, string password)
+    static WorkspaceStore Storage(Workspace workspace, string password, string suffix = "")
     {
-        var envelope = CryptoStore.Read(workspace.FilePath); var key = CryptoStore.Derive(password, envelope.Salt);
+        var envelope = CryptoStore.Read(workspace.FilePath + suffix); var key = CryptoStore.Derive(password, envelope.Salt);
         try { return CryptoStore.DecryptStore(envelope, key); }
         finally { CryptographicOperations.ZeroMemory(key); }
+    }
+    static async Task VerifyBackupIsolation(Fixture client, string team, string root, string master, Action<bool, string> check)
+    {
+        var directory = Path.Combine(root, "portable-backups");
+        const string localPassword = "local-automatic-backup";
+        const string teamPassword = "team-automatic-backup";
+        Task SetPlan(string id, string password, string? target = null) => client.Call("save-settings", new { backupContext = id, settings = new Settings
+        {
+            BackupDirectory = target ?? directory, BackupPassphrase = password, BackupRetention = 1, BackupHours = id == "local" ? 24 : 72,
+        } });
+        async Task<string> RestoredServer(string path, string password)
+        {
+            var target = Path.Combine(root, "restored-backup-" + Guid.NewGuid().ToString("N"));
+            const string newMaster = "restored-test-master-password";
+            using (var destination = new Workspace(target))
+            {
+                var restore = new Api(destination);
+                var preview = await restore.Call("preview-backup", JsonSerializer.SerializeToElement(new { path, password }));
+                var id = JsonSerializer.SerializeToElement(preview).GetProperty("id").GetString();
+                await restore.Call("restore-backup", JsonSerializer.SerializeToElement(new { id, password = newMaster, confirmed = true }));
+            }
+            using var reopened = new Workspace(target);
+            var api = new Api(reopened);
+            var view = await api.Call("unlock", JsonSerializer.SerializeToElement(new { password = newMaster }));
+            return JsonSerializer.SerializeToElement(view, DataJson.Options).GetProperty("servers").EnumerateArray()
+                .Single().GetProperty("name").GetString()!;
+        }
+
+        await client.Call("team-select", new { id = "local" });
+        await client.Call("save-server", new { server = new Server { Name = "Local backup only", Host = "192.0.2.12" } });
+        await SetPlan("local", localPassword);
+        await client.Call("team-select", new { id = team });
+        check(client.Workspace.Clone().Settings.BackupDirectory == "", "a new team has its own unconfigured backup plan");
+        await SetPlan(team, teamPassword);
+        client.Workspace.AutomaticBackups();
+        var teamPath = client.Workspace.Clone().Settings.LastBackupPath;
+        await client.Call("team-select", new { id = "local" });
+        var localPlan = client.Workspace.Clone().Settings;
+        var localPath = localPlan.LastBackupPath;
+        check(localPlan.BackupHours == 24 && localPlan.LastAutomaticBackup > 0
+            && localPath != teamPath && Directory.GetFiles(directory).Length == 2
+            && await RestoredServer(teamPath, teamPassword) == "Shared fixture"
+            && await RestoredServer(localPath, localPassword) == "Local backup only",
+            "both active plans produce independent restorable files with their own passwords in one directory");
+
+        var manual = Path.Combine(root, "manual-local.itbackup");
+        await client.Call("backup", new { path = manual, password = localPassword, backupContext = "local" });
+        check(client.Workspace.Clone().Settings.LastAutomaticBackup == localPlan.LastAutomaticBackup,
+            "manual backup does not postpone scheduled backups");
+        client.Workspace.Lock(); client.Workspace.Unlock(master, false);
+        check(client.Workspace.Clone().Settings.LastBackupPath == manual, "local backup history survives encrypted reopen");
+        await client.Call("team-select", new { id = team });
+        check(client.Workspace.Clone().Settings.LastBackupPath == teamPath && client.Workspace.Clone().Settings.BackupHours == 72,
+            "shared backup status survives encrypted reopen independently of manual local backup");
+        const string rotatedPassword = "changed-team-backup-passphrase";
+        await SetPlan(team, rotatedPassword);
+        client.Workspace.AutomaticBackups();
+        check(!File.Exists(teamPath) && File.Exists(localPath) && File.Exists(manual) && Directory.GetFiles(directory).Length == 2
+            && await RestoredServer(client.Workspace.Clone().Settings.LastBackupPath, rotatedPassword) == "Shared fixture",
+            "retention one rotates only this team's previous automatic file and keeps the local recovery");
+
+        // Old device-wide timestamps and filenames cannot distinguish local from team exports.
+        var old = Storage(client.Workspace, master);
+        old.Teams.Single().BackupSettings = null;
+        old.MigrateBackupSettings();
+        var migrated = old.Teams.Single().BackupSettings!;
+        check(old.Local.Settings.LastBackupPath == "" && migrated.LastBackup == 0 && migrated.BackupDirectory == directory
+            && migrated.BackupPassphrase == localPassword && !ReferenceEquals(migrated, old.Local.Settings),
+            "legacy shared schedules get separate plans and ambiguous successes become due");
+
+        var lastGood = client.Workspace.Clone().Settings.LastBackupPath;
+        var goodBytes = File.ReadAllBytes(lastGood);
+        var blocked = Path.Combine(root, "blocked-backup-target");
+        File.WriteAllText(blocked, "file where a directory is needed");
+        await SetPlan(team, rotatedPassword, blocked);
+        client.Workspace.AutomaticBackups();
+        async Task<string> Error() => (await client.Call("status", new { })).GetProperty("backupError").GetString()!;
+        var teamName = client.Snapshot().GetProperty("context").GetProperty("name").GetString()!;
+        check((await Error()).StartsWith(teamName + " · ", StringComparison.Ordinal)
+            && client.Workspace.Clone().Settings.LastBackupPath == lastGood && goodBytes.AsSpan().SequenceEqual(File.ReadAllBytes(lastGood)),
+            "a regular file blocking the backup destination names the failing team and preserves its last successful bytes");
+        await client.Call("team-select", new { id = "local" });
+        check(await Error() == "" && client.Workspace.Clone().Settings.LastBackupPath == manual, "team failure leaves local backup status intact");
+        await client.Call("team-select", new { id = team });
+        File.Delete(blocked);
+        await client.Call("retry-backup", new { });
+        var retried = client.Workspace.Clone().Settings.LastBackupPath;
+        check(await Error() == "" && Path.GetDirectoryName(retried) == blocked && await RestoredServer(retried, rotatedPassword) == "Shared fixture",
+            "retry after removing the obstacle clears the error and produces a fully restorable backup");
+
+        var blockedAgain = Path.Combine(root, "blocked-again");
+        File.WriteAllText(blockedAgain, "blocked");
+        await SetPlan(team, rotatedPassword, blockedAgain);
+        client.Workspace.AutomaticBackups();
+        await SetPlan(team, rotatedPassword, "");
+        check(await Error() == "" && File.Exists(retried), "disabling a failed plan clears its warning immediately");
+        await SetPlan(team, rotatedPassword, blockedAgain);
+        client.Workspace.AutomaticBackups();
+        check((await Error()).Length > 0, "re-enabled blocked plan records its failure");
+        await SetPlan(team, rotatedPassword);
+        check(await Error() == "", "correcting the target immediately removes the old error");
+        client.Workspace.AutomaticBackups();
+        var corrected = client.Workspace.Clone().Settings.LastBackupPath;
+        check(Path.GetDirectoryName(corrected) == directory && corrected != lastGood && await RestoredServer(corrected, rotatedPassword) == "Shared fixture",
+            "new backup configuration runs on the next tick without waiting for the failed plan's backoff");
     }
     static async Task<string> Invite(Fixture owner, string name, string recipient, string role)
     {

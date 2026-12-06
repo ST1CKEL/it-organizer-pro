@@ -33,6 +33,12 @@
       "rpm"
     ],
     "category": "Utility",
+    "resources": {
+      "../LICENSE": "LICENSE",
+      "../assets/fonts/*LICENSE*": "licenses/",
+      "../assets/fonts/*-OFL.txt": "licenses/",
+      "../assets/fonts/UNICODE-FALLBACKS.json": "licenses/UNICODE-FALLBACKS.json"
+    },
     "shortDescription": "Server, Zugänge und Wissen auf deinem Gerät",
     "longDescription": "Persönlicher Desktop-Katalog für Server, öffentliche Schlüsselmetadaten und Betriebswissen. Funktioniert lokal ohne Webserver.",
     "icon": [

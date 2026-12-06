@@ -8,7 +8,21 @@ Produktcode `c4e85e5`: Umsetzung und lokal verfügbare Abnahme sind abgeschlosse
 
 Die vom Nutzer zurückgestellten aktuellen Mac-Pakete und vollständig handbedienten Tastatur-/Bedienhilfendurchläufe bleiben offen. Der lokale Abschluss ist keine plattformübergreifende Freigabe oder Herausgebersignatur. Die unten aufgeführten früheren Zwischenstände bleiben als Verlauf erhalten.
 
-## Gestaltungsentscheidung
+## Aktuelle Arbeitsfläche
+
+Die native Arbeitsfläche orientiert sich am Devolutions Remote Desktop Manager. Ein Klick auf einen Sammlungsnamen zeigt die Server dieser Sammlung mit Host, Umgebung und offener Sitzung. Der Pfeil daneben klappt den Zweig ein oder aus. Der Verzeichniskopf zeigt die Bestandsgröße und bei einer Suche die Trefferzahl. Sammlungszeilen und Einrückungen gliedern den Baum. Globale Ziele sind im festen Fuß der Seitenleiste erreichbar. Über **Filter** lassen sich Sammlung, Umgebung und Favoriten eingrenzen. [Oberflächenreferenz von Devolutions](https://docs.devolutions.net/rdm/user-interface)
+
+SSH und VNC öffnen eigene Reiter mit Ziel, Verbindungszustand und Trennaktion. Beim Zurückwechseln erscheint die vorherige Verwaltungsansicht. Im Schlüsseltresor lassen sich Status und Verwendungen in der Liste vergleichen. Fingerprint, Zuordnungen und Export gehören zur Auswahl. Der globale SSH-Import legt den Schlüssel im Tresor ab. Im Serverkontext zeigt der Dialog das Ziel und die bisherige Zuordnung.
+
+Die dunkelblaue App-Leiste (`#182D41`) bündelt Arbeitsbereich, Befehle, Import und Sperren. Helle Ansichten verwenden gebrochenes Weiß (`#FBFCFD`) für die Arbeitsfläche und Blaugrau (`#F3F6F9`) für die Navigation. In dunklen Ansichten übernehmen `#17202A` und `#1C2733` diese Rollen. Red Hat Text kennzeichnet Bedienelemente, Source Code Pro technische Adressen und Terminalausgaben.
+
+Im Serverkopf steht die nächste Verbindungsaktion als gefüllte Schaltfläche. Die übrigen Aktionen sind als Text erreichbar. Die Sammlungstabelle hebt offene Sitzungen mit Protokollnamen und Farbpunkt hervor. Im Tresor erscheinen die weiteren Aktionen beim ausgewählten Eintrag. Beim Entsperren stehen die Passphrase und die Hauptaktion gemeinsam in der Mitte des Fensters.
+
+Die Startseite des entsperrten Bestands stellt den Schnellzugriff mit Namen und Host sowie die nächsten offenen Termine nebeneinander. In schmalen Arbeitsflächen folgen die Termine unter der Serverliste. Ein Termin führt direkt zur Wartung des Servers. Der App-Name führt aus jeder Ansicht zurück zur Startseite.
+
+Die Einstellungsseiten folgen derselben Gliederung wie die Serverübersicht. Auf breiten Flächen stehen ergänzende Angaben wie Tastenkürzel und Sicherungsplan neben den Bedienelementen. Auf schmalen Flächen folgen sie darunter. Dialoge verwenden einen gemeinsamen Rahmen, einen Titel und eine Aktionszeile. Änderbare Felder sind nach Aufgabe gruppiert. Fingerprints, Ausgaben und angeforderte Änderungen haben eine eigene Lesefläche.
+
+## Ursprüngliche Gestaltungsentscheidung
 
 An Fluent 2 orientierte native Oberfläche: neutrale, gestufte Arbeitsflächen, gezielte blaue Akzente, erkennbare Auswahl, klare Befehlsleiste und nachvollziehbare Zustände. Red Hat Text bleibt die lokal mitgelieferte Oberflächenschrift, Source Code Pro die Terminal-/Codeschrift. Es werden keine Microsoft-Schriften vorausgesetzt. Native Fensterdekoration und betriebssystemspezifische Dialoge bleiben erhalten.
 

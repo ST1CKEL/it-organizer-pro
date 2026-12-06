@@ -1,0 +1,59 @@
+ProductName:		macOS
+ProductVersion:		27.0.1
+BuildVersion:		26A434
+Mac17,2
+arm64
+
+--desktop-lock
+PASS unconfirmed host rejected
+PASS real SSH shell and interactive input
+PASS xterm PTY, resize, byte-oriented UTF-8/escape IO and stale session rejection
+PASS stored VNC password through same-server SSH tunnel, independent SSH and session-scoped close
+PASS stored VNC password through separate gateway, independent SSH and session-scoped close
+PASS encrypted OpenSSH export, identity, wrong password, permissions
+PASS VNC frame, mouse, keys and explicit disconnect
+Lock the test desktop now. Wait ten seconds before signing back in.
+PASS VNC DES authentication and lock disconnect
+PASS lock ends SSH and denies remote IO
+Sign back in to the test desktop to continue.
+PASS oversized framebuffer rejected
+PASS remote shell exit and concurrent resize close the session cleanly
+PASS lock remains responsive during stalled SSH shell setup
+Exit 0
+
+--standby
+PASS unconfirmed host rejected
+PASS real SSH shell and interactive input
+PASS xterm PTY, resize, byte-oriented UTF-8/escape IO and stale session rejection
+PASS stored VNC password through same-server SSH tunnel, independent SSH and session-scoped close
+PASS stored VNC password through separate gateway, independent SSH and session-scoped close
+PASS encrypted OpenSSH export, identity, wrong password, permissions
+PASS VNC frame, mouse, keys and explicit disconnect
+READY standby: suspend the test machine now, keep it asleep for at least five seconds, then wake it and sign in.
+PASS VNC DES authentication and lock disconnect
+PASS lock ends SSH and denies remote IO
+Sign back in to the test desktop to continue.
+PASS physical sleep/wake, at least 88.61s suspended, both peers closed, stale SSH/VNC sessions denied, passphrase required
+PASS oversized framebuffer rejected
+PASS remote shell exit and concurrent resize close the session cleanly
+PASS lock remains responsive during stalled SSH shell setup
+Exit 0
+
+pmset sleepnow
+2026-11-21 15:01:11 CET
+Sleeping now...
+
+pmset -g log
+2026-11-21 15:01:16 +0100 Sleep               	Entering Sleep state due to 'Software Sleep pid=12788':TCPKeepAlive=active Using AC (Charge:76%) 2 secs
+2026-11-21 15:01:18 +0100 DarkWake            	DarkWake from Deep Idle [CDNP] : due to smc.sysState.Wake(0x70070000) wifibt SMC.OutboxNotEmpty/ Using AC (Charge:76%) 11 secs
+2026-11-21 15:01:29 +0100 Sleep               	Entering Sleep state due to 'Maintenance Sleep':TCPKeepAlive=active Using AC (Charge:76%) 90 secs
+2026-11-21 15:02:59 +0100 Wake                	Wake from Deep Idle [CDNVA] : due to MTP.DOCK.CHANNELS.AP0.IRQ RTP.keyboard/UserActivity Assertion Using AC (Charge:76%)
+
+Sicherung, Wiederherstellung und Serverimport
+macOS-27.0.1-arm64-arm-64bit
+PASS two skip imports leave the vault byte-identical; encrypted backup still contains 1 key/secret/note/attachment and rejects the source password
+PASS copy remaps repository, credential and attachment; editing the copy preserves the original assignment
+PASS replacement preview reports 1 local and 0 packaged credentials; default replacement keeps the secret and repository link
+PASS explicit removal affects only the selected server after lock/reopen
+PASS restore in a new vault, restart and unlock with new master password; original server, key, repository, credential, note and attachment bytes verified
+PASS disposable Mac test workspace removed

@@ -10,6 +10,14 @@ OUTPUT_ROOT="${ITOP_OUTPUT_ROOT:-$ROOT/native/output}"
 STAGING="$(mktemp -d)"
 trap 'rm -rf -- "$STAGING"' EXIT
 OUT="$STAGING/package/IT-Organizer-Pro"
+VERSION="$(<"$ROOT/native/linux-version.txt")"
+SCOPE=development-build
+if [[ "$#" -eq 1 && "$1" == --stable-candidate ]]; then
+  SCOPE=stable-release-candidate
+elif [[ "$#" -gt 0 ]]; then
+  echo "Usage: $0 [--stable-candidate]" >&2
+  exit 2
+fi
 mkdir -p "$OUT" "$OUTPUT_ROOT"
 install_binary() {
   install -m 755 "$1" "$OUT/.$2.next"
@@ -25,6 +33,9 @@ install_binary "$ROOT/native/migration/target/release/itop-key-export" itop-key-
 install_binary "$ROOT/native/migration/target/release/itop-team-crypto" itop-team-crypto
 install -m 644 "$ROOT/assets/app-icon/icon-256.png" "$OUT/icon.png"
 install -m 644 "$ROOT/native/README.md" "$OUT/LIESMICH.md"
+# Existing Linux updaters require an exact set of archive members.
+printf '\n\n## Projektlizenz\n\n' >> "$OUT/LIESMICH.md"
+cat "$ROOT/LICENSE" >> "$OUT/LIESMICH.md"
 install -m 644 "$ROOT/native/MANUAL-ACCEPTANCE.md" "$OUT/MANUAL-ACCEPTANCE.md"
 install -m 644 "$ROOT/native/VALIDATION.md" "$OUT/VALIDATION.md"
 install -m 644 "$ROOT/docs/NATIVE-1.1.0-TESTLAB.md" "$OUT/TESTLAB.md"
@@ -37,35 +48,25 @@ mkdir -p "$OUT/licenses"
 cp "$ROOT/assets/fonts/LICENSE" "$OUT/licenses/RedHatText-LICENSE"
 cp "$ROOT/assets/fonts/SourceCodePro-LICENSE.md" "$OUT/licenses/SourceCodePro-LICENSE.md"
 cp "$ROOT/assets/fonts/UnicodeFallback-OFL.txt" "$ROOT/assets/fonts/NotoEmoji-OFL.txt" "$OUT/licenses/"
-cat > "$OUT/install-launcher.sh" <<'LAUNCHER'
-#!/usr/bin/env bash
-set -euo pipefail
-APP_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-python3 - "$APP_DIR" <<'PY'
-import os,pathlib,sys
-app=pathlib.Path(sys.argv[1])
-folder=pathlib.Path(os.environ.get('XDG_DATA_HOME',pathlib.Path.home()/'.local/share'))/'applications'
-folder.mkdir(parents=True,exist_ok=True)
-# Desktop Exec escaping is deliberately independent of shell escaping.
-def quote(value): return '"'+str(value).replace('\\','\\\\').replace('"','\\"').replace('`','\\`').replace('$','\\$').replace('%','%%')+'"'
-(folder/'de.stickelbroeck.itorganizer.native.desktop').write_text('[Desktop Entry]\nType=Application\nName=IT-Organizer Pro Native\nComment=Server, Zugänge und Dokumentation\nExec='+quote(app/'IT-Organizer-Pro')+'\nIcon='+str(app/'icon.png')+'\nTerminal=false\nCategories=Utility;Development;\n')
-print('Anwendungsmenü-Eintrag angelegt. Diesen Programmordner an seinem Platz lassen.')
-PY
-LAUNCHER
-chmod 755 "$OUT/install-launcher.sh"
+install -m 755 "$ROOT/native/scripts/install-launcher.sh" "$OUT/install-launcher.sh"
 python3 "$ROOT/native/scripts/collect-licenses.py" "$OUT/licenses/THIRD-PARTY-NOTICES.txt"
 install -m 644 "$ROOT/native/DESIGN-2026.md" "$OUT/DESIGN-2026.md"
 install -m 644 "$ROOT/native/TEAM-ARCHITECTURE-2026.md" "$OUT/TEAM-ARCHITECTURE-2026.md"
-python3 - "$ROOT" "$OUT" <<'PYINFO'
+python3 - "$ROOT" "$OUT" "$VERSION" "$SCOPE" "$STAGING" <<'PYINFO'
 import pathlib,sys,json,subprocess
 root=pathlib.Path(sys.argv[1]);out=pathlib.Path(sys.argv[2])
+reply=subprocess.run([out/'Organizer.Backend','--data-dir',pathlib.Path(sys.argv[5])/'test-workspace'],
+                     input='{"id":1,"method":"status","args":{}}\n',text=True,
+                     check=True,capture_output=True,timeout=30)
+status=next(row for row in map(json.loads,reply.stdout.splitlines()) if row.get('id')==1)
+assert status['ok'] and status['result']['workspace']['version']==sys.argv[3], 'Backend version does not match the Linux package'
 frontend=(out/'IT-Organizer-Pro').read_bytes()
 assert not any(marker in frontend for marker in [b'ITOP_UI_CLIPBOARD_TEST',b'ui-test-passphrase-only',b'ITOP_UI_TEAM_CONFIG',b'ITOP_UI_COMPARISON_CONFIG',b'ITOP_UI_LARGE_RPC_REPORT',b'ITOP_UI_SYSTEM_THEME_CONFIG']), 'UI harness must not be packaged'
 commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
 modified=bool(subprocess.check_output(['git','status','--porcelain','--untracked-files=normal','--','native'],cwd=root,text=True).strip())
-(out/'BUILD-INFO.json').write_text(json.dumps(dict(version='1.1.0',codeCommit=commit,sourceModified=modified,platform='linux-x64',completionScope='development-build',completePlatformAcceptance=False,publiclyPublished=False),indent=2)+'\n')
+(out/'BUILD-INFO.json').write_text(json.dumps(dict(version=sys.argv[3],codeCommit=commit,sourceModified=modified,platform='linux-x64',completionScope=sys.argv[4],completePlatformAcceptance=False,publiclyPublished=False),indent=2)+'\n')
 PYINFO
-ARCHIVE="$OUTPUT_ROOT/${ITOP_ARCHIVE_NAME:-IT-Organizer-Pro-1.1.0-linux-x64.tar.gz}"
+ARCHIVE="$OUTPUT_ROOT/${ITOP_ARCHIVE_NAME:-IT-Organizer-Pro-$VERSION-linux-x64.tar.gz}"
 tar -C "$(dirname "$OUT")" -czf "$ARCHIVE" IT-Organizer-Pro
 (cd "$OUTPUT_ROOT" && sha256sum "$(basename "$ARCHIVE")" > "$(basename "$ARCHIVE").sha256")
 # Preserve local files beside an existing installation, but never archive them.

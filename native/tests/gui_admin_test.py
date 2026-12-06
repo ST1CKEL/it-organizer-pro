@@ -23,6 +23,8 @@ def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ['frontend', 'backend', 'xvfb', 'output']:
         parser.add_argument('--' + name, required=True, type=Path)
+    parser.add_argument('--search-benchmark', type=Path, metavar='FIXTURE_BUILDER',
+                        help='Measure keystroke-to-render latency on 3000 servers, using Organizer.Tests.dll')
     parser.add_argument('--private-session', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     for name in ['frontend', 'backend', 'xvfb', 'output']:
@@ -90,6 +92,10 @@ def run(args):
             root = d.screen().root
             atom = d.intern_atom('_NET_WM_PID')
             vault = lab / 'vault'
+            if args.search_benchmark:
+                dotnet = Path(os.environ['DOTNET_ROOT']) / 'dotnet' if 'DOTNET_ROOT' in os.environ else 'dotnet'
+                subprocess.run([dotnet, args.search_benchmark.resolve(), '--search-benchmark-fixture', vault],
+                               check=True, timeout=60)
             env = {k: v for k, v in os.environ.items() if not k.startswith('ITOP_')
                    and k != 'WAYLAND_DISPLAY'}
             env.update(ITOP_DATA_DIR=str(vault), ITOP_BACKEND=str(args.backend),
@@ -168,6 +174,18 @@ def run(args):
                 return subprocess.run(['tesseract', str(path), 'stdout', '--psm', '11'],
                     check=True, capture_output=True, text=True, timeout=15).stdout
 
+            if args.search_benchmark:
+                from gui_search_benchmark import measure
+                def send_key(symbol):
+                    c = code(symbol)[1]
+                    xtest.fake_input(d, X.KeyPress, c)
+                    xtest.fake_input(d, X.KeyRelease, c)
+                    d.sync()
+                timings = measure(window, X, capture, key, chord, text, send_key, args.output)
+                result = dict(timings, frontendSha256=hashlib.sha256(raw).hexdigest(),
+                              backendSha256=hashlib.sha256(args.backend.read_bytes()).hexdigest())
+                (args.output / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
+                return
             master = 'native-ui-only-passphrase'
             time.sleep(.5)
             text(master)
@@ -280,10 +298,16 @@ if __name__ == '__main__':
                 result = subprocess.run(['dbus-run-session', '--', sys.executable,
                     str(Path(__file__).resolve()), '--private-session', '--frontend', str(args.frontend),
                     '--backend', str(args.backend), '--xvfb', str(args.xvfb), '--output',
-                    str(args.output)], env=env).returncode
+                    str(args.output), *(['--search-benchmark', str(args.search_benchmark.resolve())]
+                                       if args.search_benchmark else [])], env=env).returncode
             finally:
                 # D-Bus may return just before its document portal releases its
                 # private FUSE mount. Never touch the user's /run/user/.../doc.
+                mount = Path(env['XDG_RUNTIME_DIR']) / 'doc'
+                if any(line.split()[4] == str(mount) for line in Path('/proc/self/mountinfo').read_text().splitlines()):
+                    unmount = shutil.which('fusermount3') or shutil.which('fusermount')
+                    if unmount:
+                        subprocess.run([unmount, '-uz', str(mount)], capture_output=True)
                 deadline = time.monotonic() + 5
                 while True:
                     try:

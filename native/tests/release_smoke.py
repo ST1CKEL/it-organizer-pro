@@ -34,12 +34,16 @@ with tempfile.TemporaryDirectory(prefix='itop-package-test-') as temp:
         backup=temp+'/portable.itbackup';call('backup',dict(path=backup,password='portable-backup-password'))
         assert call('preview-backup',dict(path=backup,password='portable-backup-password'))['privateKeys']==1
         assert 'PRIVATE KEY' not in pathlib.Path(backup).read_text()
-        if args.legacy_fixture:
-            preview=call('preview-backup',dict(path=str(pathlib.Path(args.legacy_fixture).resolve()),password='fixture-backup-passphrase'))
-            assert preview['servers']==[] and preview['keys']==0
         call('lock');call('unlock',dict(password='packaged-test-passphrase'))
         assert len(call('snapshot')['servers'])==1
         assert call('snapshot')['context']['profiles'][0]['id']==team['id']
+        if args.legacy_fixture:
+            preview=call('preview-backup',dict(path=str(pathlib.Path(args.legacy_fixture).resolve()),password='fixture-backup-passphrase'))
+            assert [s['name'] for s in preview['servers']]==['Git-Migration']
+            call('restore-backup',dict(id=preview['id'],password='migrated-test-passphrase',confirmed=True))
+            call('unlock',dict(password='migrated-test-passphrase'))
+            remotes=[r['remote'] for r in call('snapshot')['servers'][0]['repositories']]
+            assert remotes==['ssh://git.example/ops/app.git','git.example:ops/app.git','ssh://git@git.example/ops/app.git']
         call('lock')
     finally:
         p.stdin.close()

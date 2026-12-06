@@ -1,5 +1,7 @@
 """Check macOS packaging order without requiring codesign on the test host."""
+import json
 import pathlib
+import plistlib
 import runpy
 import subprocess
 import sys
@@ -9,7 +11,7 @@ from unittest.mock import patch
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-HELPERS = {'Organizer.Backend', 'itop-legacy-import', 'itop-key-export', 'itop-team-crypto'}
+HELPERS = {'Organizer.Backend', 'itop-legacy-import', 'itop-key-export', 'itop-team-crypto', 'itop-session-watch'}
 LIBRARIES = {'libfirst.dylib', 'libsecond.dylib'}
 
 
@@ -23,7 +25,7 @@ class MacSigningTests(unittest.TestCase):
     def check_package(self, fixture, platform, reverse):
         publish = fixture / 'publish'
         publish.mkdir()
-        for name in ('Organizer.Backend', *sorted(LIBRARIES), 'runtime.json'):
+        for name in ('Organizer.Backend', 'itop-session-watch', *sorted(LIBRARIES), 'runtime.json'):
             (publish / name).write_bytes(b'fixture')
         for project, names in (
             ('frontend', ('it-organizer-native',)),
@@ -62,6 +64,9 @@ class MacSigningTests(unittest.TestCase):
                 self.assertIn('--strict', command)
                 verified = True
             elif target == app or target.name == 'IT-Organizer-Pro':
+                resources = app / 'Contents/Resources'
+                self.assertEqual((resources / 'LICENSE').read_bytes(), (ROOT / 'LICENSE').read_bytes())
+                self.assertEqual((resources / 'licenses/THIRD-PARTY-NOTICES.txt').read_text(), 'Fixture license notices\n')
                 # Signing the main executable also seals its enclosing bundle.
                 self.assertEqual(signed, HELPERS | LIBRARIES, 'Unsigned nested code at bundle signing')
                 self.assertEqual(target, app, 'Sign the complete bundle rather than its main executable')
@@ -80,11 +85,17 @@ class MacSigningTests(unittest.TestCase):
         argv = [str(ROOT / 'native/scripts/package-ci.py'), platform,
                 '--output-root', str(fixture / 'packages'), '--publish-dir', str(publish),
                 '--rust-root', str(fixture), '--code-commit', 'packaging-regression']
+        stable = platform == 'macos-arm64'
+        if stable:
+            argv.append('--stable-candidate')
         with patch.object(sys, 'argv', argv), patch.object(pathlib.Path, 'iterdir', reordered_iterdir), \
                 patch.object(subprocess, 'run', side_effect=run):
             runpy.run_path(argv[0], run_name='__main__')
         self.assertTrue(verified, 'Package signature was not verified')
+        self.assertEqual(plistlib.loads((app / 'Contents/Info.plist').read_bytes())['LSMinimumSystemVersion'], '15.0')
         self.assertTrue((app.parent.with_suffix('.zip')).is_file())
+        build_info = json.loads((app.parent / 'BUILD-INFO.json').read_text())
+        self.assertEqual(build_info['completionScope'], 'stable-release-candidate' if stable else 'development-preview')
 
 
 if __name__ == '__main__':

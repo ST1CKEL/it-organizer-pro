@@ -1,5 +1,5 @@
 """Real loopback SSH/MCP tests. Uses artificial keys and a temporary workspace."""
-import concurrent.futures, hashlib, json, os, pathlib, queue, socket, subprocess, tempfile, threading, time
+import concurrent.futures, hashlib, json, os, pathlib, queue, socket, subprocess, sys, tempfile, threading, time
 import paramiko
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DOTNET = pathlib.Path.home()/'.local/share/it-organizer-dev/dotnet'
@@ -41,6 +41,7 @@ class Rpc:
         try: self.p.wait(timeout=5)
         except subprocess.TimeoutExpired: self.p.kill();self.p.wait()
 commands=[]; allowed=None
+hold_response=threading.Event(); resume_response=threading.Event(); response_started=threading.Event()
 class SSH(paramiko.ServerInterface):
     def check_auth_publickey(self, username, key): return paramiko.AUTH_SUCCESSFUL if username=='deploy' and key.get_base64()==allowed else paramiko.AUTH_FAILED
     def get_allowed_auths(self, username): return 'publickey'
@@ -48,6 +49,9 @@ class SSH(paramiko.ServerInterface):
     def check_channel_exec_request(self, channel, command):
         commands.append(command.decode())
         def respond():
+            if hold_response.is_set():
+                response_started.set()
+                if not resume_response.wait(6): return
             time.sleep(.1);channel.send(b'loopback-ssh-output\n');channel.send_exit_status(0);channel.shutdown_write();channel.close()
         threading.Thread(target=respond,daemon=True).start(); return True
 listener=socket.socket();listener.bind(('127.0.0.1',0));listener.listen();port=listener.getsockname()[1]
@@ -83,12 +87,24 @@ with tempfile.TemporaryDirectory(prefix='itop-network-') as directory:
         mcp=Rpc([str(BACKEND),'--mcp',grant['profile']])
         try:
             init=mcp.request('initialize',{'protocolVersion':'2025-06-18'},True)
-            check(init['result']['serverInfo']['version'] == rpc.call('status')['workspace']['version'] == '1.1.0',
+            version = (ROOT/'native/linux-version.txt').read_text().strip() if sys.platform == 'linux' else '1.1.0'
+            check(init['result']['serverInfo']['version'] == rpc.call('status')['workspace']['version'] == version,
                   'MCP initialize via same-user named pipe reports the current native version')
             tools=mcp.request('tools/list',{},True)['result']['tools'];check({t['name'] for t in tools}=={'server_context','diagnostics','request_change'},'MCP advertises only granted scopes')
             context=mcp.request('tools/call',{'name':'server_context','arguments':{}},True);check('PRIVATE KEY' not in json.dumps(context),'MCP context does not leak private key material')
             rejected=mcp.request('tools/call',{'name':'git_status','arguments':{}},True);check('error' in rejected,'ungranted MCP tool denied')
             result=mcp.request('tools/call',{'name':'diagnostics','arguments':{}},True);check('loopback-ssh-output' in json.dumps(result),'MCP diagnostic executes through verified SSH')
+            sibling=rpc.call('grant',{'serverId':sid,'label':'Second client','minutes':1,'scopes':['diagnostics']})
+            with concurrent.futures.ThreadPoolExecutor() as pool:
+                hold_response.set()
+                try:
+                    active=pool.submit(mcp.request,'tools/call',{'name':'diagnostics','arguments':{}},True)
+                    assert response_started.wait(5), 'diagnostic did not start'
+                    rpc.call('revoke',{'id':sibling['id']})
+                finally:
+                    hold_response.clear()
+                    resume_response.set()
+                check('loopback-ssh-output' in json.dumps(active.result(10)), 'revoking sibling grant preserves active diagnostic on same server')
             with concurrent.futures.ThreadPoolExecutor() as pool:
                 future=pool.submit(mcp.request,'tools/call',{'name':'request_change','arguments':{'command':'echo individually-approved'}},True)
                 deadline=time.time()+5;pending=[]

@@ -2,34 +2,66 @@ using System.Diagnostics;
 
 namespace Organizer;
 
-/// <summary>Linux desktop lock notifications. No vault data is sent over D-Bus.</summary>
-public sealed class SystemLock(Workspace workspace) : IDisposable
+public sealed partial class SystemLock(Workspace workspace) : IDisposable
 {
     readonly CancellationTokenSource stop = new();
     readonly List<Process> children = [];
+    readonly object transition = new();
+    readonly TaskCompletionSource firstPlatformStatus = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    Task? platformWatcher;
     volatile bool sessionConnected,
         systemConnected,
-        desktopLocked;
+        platformStarting,
+        desktopLocked,
+        suspended;
 
     public object Status() =>
         new
         {
-            supported = OperatingSystem.IsLinux(),
+            supported = OperatingSystem.IsLinux() || OperatingSystem.IsWindows() || OperatingSystem.IsMacOS(),
             sessionConnected,
             systemConnected,
             desktopLocked,
         };
 
-    public void RequireUnlockedDesktop()
+    public void Unlock(string password, bool create)
     {
-        if (desktopLocked)
-            throw new InvalidOperationException(
-                "Desktop ist gesperrt. Zuerst die Sitzung entsperren."
-            );
+        if (platformStarting && !firstPlatformStatus.Task.Wait(TimeSpan.FromSeconds(2)))
+            throw new InvalidOperationException("Der Sperrstatus der Sitzung wird ermittelt. Bitte erneut entsperren.");
+        lock (transition)
+        {
+            if (desktopLocked || suspended)
+                throw new InvalidOperationException("Desktop ist gesperrt. Zuerst die Sitzung entsperren.");
+            workspace.Unlock(password, create);
+        }
+    }
+
+    internal void SessionChanged(bool locked)
+    {
+        lock (transition)
+        {
+            desktopLocked = locked;
+            if (locked) workspace.Lock();
+        }
+    }
+
+    internal void PowerChanged(bool sleeping)
+    {
+        lock (transition)
+        {
+            suspended = sleeping;
+            if (sleeping) workspace.Lock();
+        }
     }
 
     public void Start()
     {
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+        {
+            platformStarting = true;
+            platformWatcher = Task.Run(WatchPlatform);
+            return;
+        }
         if (
             !OperatingSystem.IsLinux()
             || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS"))
@@ -95,10 +127,8 @@ public sealed class SystemLock(Workspace workspace) : IDisposable
                     else if (awaitingBoolean && line.Trim().StartsWith("boolean "))
                     {
                         var active = line.Trim() == "boolean true";
-                        if (session)
-                            desktopLocked = active;
-                        if (active)
-                            workspace.Lock();
+                        if (session) SessionChanged(active);
+                        else PowerChanged(active);
                         awaitingBoolean = false;
                     }
                 }
@@ -133,6 +163,40 @@ public sealed class SystemLock(Workspace workspace) : IDisposable
         }
     }
 
+    async Task WatchPlatform()
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                if (OperatingSystem.IsWindows()) WatchWindowsSession();
+                else await WatchMacSession();
+            }
+            catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception
+                or DllNotFoundException or EntryPointNotFoundException or OperationCanceledException) { }
+            finally
+            {
+                if ((sessionConnected || systemConnected) && !stop.IsCancellationRequested) workspace.Lock();
+                sessionConnected = false;
+                systemConnected = false;
+                platformStarting = false;
+                firstPlatformStatus.TrySetResult();
+            }
+            if (!stop.IsCancellationRequested)
+            {
+                try { await Task.Delay(5000, stop.Token); }
+                catch (OperationCanceledException) { break; }
+            }
+        }
+    }
+
+    void PlatformReady()
+    {
+        sessionConnected = systemConnected = true;
+        platformStarting = false;
+        firstPlatformStatus.TrySetResult();
+    }
+
     public void Dispose()
     {
         stop.Cancel();
@@ -146,5 +210,6 @@ public sealed class SystemLock(Workspace workspace) : IDisposable
                 }
                 catch (InvalidOperationException) { }
             }
+        platformWatcher?.GetAwaiter().GetResult();
     }
 }

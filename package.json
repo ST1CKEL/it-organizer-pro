@@ -2,9 +2,13 @@
   "name": "it-organizer-pro",
   "version": "0.6.0",
   "private": true,
+  "license": "MIT",
+  "repository": "github:ST1CKEL/it-organizer-pro",
   "type": "module",
   "scripts": {
     "start": "node scripts/launch.mjs",
+    "start:classic": "node scripts/launch.mjs --tauri",
+    "start:tauri": "node scripts/launch.mjs --tauri",
     "dev": "npm run prepare:frontend && tauri dev --no-dev-server",
     "test": "node --test tests/*.test.js",
     "check": "node --check theme.js && node --check workflows.js && node --check productivity.js && node --check import-impact.js && node --check save-state.js && node --check app.js && node --check model.js && node --check native.js && node --check features.js && node --check transfers.js && node --check gate.js && node --check web-bridge.js",
@@ -13,7 +17,8 @@
     "test:native": "cargo test --release --features custom-protocol --manifest-path src-tauri/Cargo.toml",
     "smoke:native": "node scripts/native-smoke.mjs",
     "postbuild": "node scripts/package-desktop.mjs && node scripts/prepare-release.mjs",
-    "install:launcher": "node scripts/install-launcher.mjs"
+    "install:launcher": "node scripts/install-launcher.mjs",
+    "install:launcher:classic": "node scripts/install-launcher.mjs --tauri"
   },
   "engines": {
     "node": ">=22"

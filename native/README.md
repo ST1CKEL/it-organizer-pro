@@ -1,36 +1,44 @@
-# IT-Organizer Pro – native Desktop-Ausgabe 1.1.0
+# IT-Organizer Pro – native Desktop-Ausgabe
 
 C#/.NET 10 enthält die Daten- und Sicherheitslogik. Rust/egui stellt die native Oberfläche dar. Die Anwendung benötigt keinen Browser, keinen Webserver und kein Benutzerkonto. Es werden keine Beispieldaten angelegt.
 
-## Entwicklungsstand 2026
+Für Linux x64, Windows x64 und macOS ab Version 15 (Apple Silicon und Intel) gibt es fertige Desktop-Pakete. Im Downloadkatalog stehen die stabilen Versionen je Plattform. Die Mac-Apps tragen eine Ad-hoc-Signatur und werden ohne Apple-Notarisierung angeboten. [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) · [Prüfsummen und Plattformtests](distribution/README.md)
 
-Die geprüften Linux-/Windows-Fluent-/Team-Vorschauen vom 1. November sind auf [stickelbroeck.com](https://stickelbroeck.com/#it-organizer-pro) mit Prüfsummen und Prüfbericht erhältlich. Für gemeinsame Bestände steht dort zusätzlich der separat startbare Linux-Teamdienst bereit. [Download-Bereitstellung](distribution/README.md).
+## Bedienung
 
-Die native Oberfläche wird an Fluent 2 ausgerichtet: neutrale helle/dunkle Flächen, blaue Hauptaktionen, erkennbare Navigation und einheitliche Dialoge. Red Hat Text und Source Code Pro werden weiterhin lokal mitgeliefert. Unter **Einstellungen → Darstellung und Bedienung** lassen sich System/Hell/Dunkel, komfortable oder kompakte Abstände und reduzierte Bewegung auswählen. Die Gerätepräferenzen werden in `preferences.json` gespeichert; eine bisherige `appearance`-Datei wird beim Lesen berücksichtigt. Dort stehen keine Tresordaten oder Geheimnisse.
+Die native Arbeitsfläche orientiert sich am Devolutions Remote Desktop Manager. Die obere Leiste enthält den Arbeitsbereichswechsler, **Befehle**, **Importieren** und **Sperren**. Die **Einstellungen** haben vier Seiten. Unter **Darstellung** wählst du Farbschema, Abstände und reduzierte Bewegung. **Sicherungen** enthält Sicherungsplan und Wiederherstellung. **Sicherheit** bündelt Sperrzeit, Master-Passphrase und Freigaben für die Bestandsverwaltung. **App-Info** zeigt Version, Herausgeber und Updateprüfung. Die Gerätepräferenzen liegen in `preferences.json`. Die App berücksichtigt beim Lesen auch eine frühere `appearance`-Datei.
 
 Unter Linux folgt **System** dem Farbschema des Desktop-Portals, unter Windows der App-Farbvorgabe aus UISettings. Änderungen werden während der Nutzung übernommen. **Hell** und **Dunkel** bleiben feste Vorgaben. Ein fehlender Einstellungsdienst blockiert weder den Start noch die manuelle Auswahl; nach Rückkehr des Dienstes wird wieder aktualisiert. Formularinhalte und laufende Sitzungen bleiben beim Wechsel erhalten.
 
-**Befehle** in der App-Leiste oder **Strg/Cmd+Umschalt+P** öffnet die Befehlsübersicht. Sie durchsucht sichtbare Servernamen, Adressen, Sammlungen und Aktionen. Pfeile und Eingabe öffnen einen Treffer, Escape schließt die Übersicht. Laufende Sitzungen lassen sich ohne Neuverbindung aufrufen. Geheime Werte sind nicht Teil dieser Suche. Bei geöffneten Formularen, Geheimnisanzeigen und Bestätigungsdialogen bleibt die Übersicht geschlossen.
+**Befehle** in der App-Leiste oder **Strg/Cmd+Umschalt+P** öffnet die Befehlsübersicht. Suche nach Servername, Adresse, Sammlung oder Aktion. Auch einzelne Einstellungsseiten lassen sich direkt öffnen, etwa mit `Sperrzeit` oder `Sicherungsplan`. Die Pfeiltasten wählen einen Treffer, die Eingabetaste öffnet ihn und Escape schließt die Übersicht. Laufende Sitzungen lassen sich hier wieder aufrufen. Geheime Werte sind von der Suche ausgeschlossen. Während der Bearbeitung eines Formulars, der Anzeige eines Geheimnisses oder einer Bestätigung bleibt die Übersicht geschlossen.
 
-Gemeinsame Bestände mit Rollen, Einladungen und Konfliktvergleich sind in beiden Vorschaupaketen enthalten. Umfang und Abnahmegrenzen: [Ausbau 2026](DESIGN-2026.md). Der lokale Einzelbestand funktioniert ohne Teamdienst.
+Für gemeinsame Bestände mit Rollen, Einladungen und Konfliktvergleich betreibt das Team einen eigenen Koordinationsdienst. Der lokale Einzelbestand funktioniert eigenständig. [Einrichtung und Betrieb](team/README.md)
 
 ## Start unter Linux
 
-Archiv in einen dauerhaften Ordner entpacken und `IT-Organizer-Pro` starten. Die .NET-Laufzeit liegt im Paket. `install-launcher.sh` erstellt optional einen Eintrag im Anwendungsmenü (benötigt Python 3). Die App selbst benötigt kein Python. Die native Oberfläche benötigt auf allen Plattformen einen Grafiktreiber mit OpenGL 2.0 oder neuer. Linux benötigt X11 oder Wayland. Windows-Builds binden die C-Laufzeit der Rust-Programme statisch ein; eine zusätzliche Visual-C++-Installation ist dafür nicht erforderlich. Fehlt unter Windows ein geeigneter Grafiktreiber, zeigt die App beim Start eine Fehlermeldung. Für Dateidialoge muss ein XDG-Desktop-Portal verfügbar sein; für System-Sperrereignisse `dbus-monitor`.
+Das TAR.GZ-Archiv in einen dauerhaften Ordner entpacken und `IT-Organizer-Pro` starten. Die .NET-Laufzeit liegt im Paket. `install-launcher.sh` erstellt optional einen Eintrag im Anwendungsmenü (benötigt Python 3). Die App selbst benötigt kein Python. Die Oberfläche benötigt einen Grafiktreiber mit OpenGL 2.0 oder neuer und eine X11- oder Wayland-Sitzung. Für Dateidialoge verwendet sie ein XDG-Desktop-Portal und für die Erkennung der Bildschirmsperre `dbus-monitor`.
 
 Diese Ausgabe verwendet ein eigenes Datenverzeichnis. Der bisherige Tauri-Arbeitsbereich wird weder geöffnet noch geändert. Unter Linux liegt der neue Bestand üblicherweise unter `~/.local/share/StickelbroeckLabs/ITOrganizerProNative/`.
 
+## Start unter Windows und macOS
+
+Unter Windows das ZIP vollständig in einen dauerhaften Ordner entpacken und `IT-Organizer-Pro.exe` aus diesem Ordner starten. Ein Grafiktreiber mit OpenGL 2.0 oder neuer ist erforderlich. Das Paket enthält die Laufzeitbibliotheken.
+
+Unter macOS das ZIP für Apple Silicon oder Intel entpacken und `IT-Organizer Pro.app` in den Programme-Ordner verschieben. Die Pakete setzen mindestens macOS 15 voraus. Details zu Signaturen und den geprüften Paketen stehen im [Veröffentlichungsprotokoll](distribution/README.md).
+
 ## Einrichten und umziehen
 
-1. Eine Master-Passphrase mit mindestens 12 Zeichen festlegen. Der Bestand beginnt vollständig leer.
-2. Einen Server über Name und Adresse anlegen. Zugang, Sammlung und weitere Angaben bei Bedarf ergänzen.
+1. Beim ersten Start eine Master-Passphrase mit 12 bis 1.024 Zeichen eingeben, wiederholen und **Arbeitsbereich anlegen** wählen. Beim nächsten Start genügt die Passphrase und die Eingabetaste. **Sicherung wiederherstellen** ist direkt am Sperrbildschirm erreichbar, bei vorhandenem Bestand auch **Vorherigen Stand prüfen**.
+2. Im leeren Bestand **Server hinzufügen** oder **Serverpaket importieren** wählen. Für einen neuen Server Name und Adresse eingeben und bei Bedarf Zugang, Sammlung und weitere Angaben ergänzen.
 3. Schlüssel, Passwörter/Tokens, Notizen, Anhänge und Git-Repositories dem Server zuordnen.
-4. Unter Einstellungen eine verschlüsselte Komplettsicherung erstellen. Die Sicherungs-Passphrase sicher und getrennt aufbewahren.
+4. Unter **Einstellungen → Sicherungen** eine verschlüsselte Komplettsicherung erstellen. Die Sicherungs-Passphrase sicher und getrennt aufbewahren.
 5. Auf einem anderen System die Sicherung öffnen, Vorschau prüfen und eine neue Master-Passphrase festlegen. Die vollständige Wiederherstellung ersetzt den Zielbestand; die vorherige verschlüsselte Fassung bleibt als Wiederherstellungskopie erhalten.
 
 Komplettsicherungen (`.itbackup`) und Serverpakete (`.itserver`) der bisherigen Ausgaben 0.3–0.6 werden gelesen. Das kleine Rust-Kompatibilitätsprogramm `itop-legacy-import` entschlüsselt ausschließlich das frühere age-Dateiformat. Neue Datenhaltung, Validierung und alle neuen Sicherheitsfunktionen laufen in C#. Schlüssel, die früher nur als Metadaten dokumentiert waren, bleiben solche: Die App erfindet weder Schlüsselmaterial noch Verbindungsnachweise.
 
-Neue Sicherungen und Pakete verwenden ein eigenes versioniertes Format und können von der alten App nicht gelesen werden. Das Format ist unabhängig von Windows, macOS und Linux; Betriebssystempfade müssen nach einem Umzug angepasst werden. Die automatische Sicherung wird bei Wiederherstellung bewusst deaktiviert. KI-Freigaben werden nie übertragen.
+Neue Sicherungen und Pakete verwenden ein eigenes versioniertes Format und können von der alten App nicht gelesen werden. Das Format ist unabhängig von Windows, macOS und Linux; Betriebssystempfade müssen nach einem Umzug angepasst werden. Nach der Wiederherstellung einer portablen Sicherung ist der Sicherungsplan am Zielgerät ausgeschaltet. KI-Freigaben werden nie übertragen.
+
+**Einstellungen → Sicherungen** zeigt für den ausgewählten Bestand den letzten Erfolg, das Sicherungsziel und den nächsten Termin. Der lokale Bestand und jedes Team haben auf diesem Gerät eigene Sicherungspläne, Passphrasen und Aufbewahrungsgrenzen. Bei entsperrter App laufen der lokale Plan und der Plan des geöffneten Teams. Eine manuelle Sicherung verschiebt den automatischen Termin nicht. Neue Teamzugänge starten ohne Plan. Beim Umstieg von einem geräteweiten Plan übernehmen bereits eingerichtete Teamzugänge dessen Konfiguration und sichern beim nächsten fälligen Lauf neu. Frühere Dateien bleiben erhalten.
 
 ## Funktionen
 
@@ -45,15 +53,29 @@ Neue Sicherungen und Pakete verwenden ein eigenes versioniertes Format und könn
 - Vollständige verschlüsselte Sicherungen, automatische Sicherungen im entsperrten Zustand, Wiederherstellungskopie und unverschlüsseltes Notfallinventar ohne Geheimnisse.
 - Heller und dunkler Modus, je Gerät gespeichert.
 
+## Einstellungen und Dialoge
+
+Unter **Einstellungen** findest du **Darstellung**, **Sicherungen**, **Sicherheit** und **App-Info**. Bei wenig Platz wechselst du den Bereich über das Auswahlfeld oben auf der Seite. Unter **Sicherungen → Wiederherstellung** kannst du eine Sicherungsdatei öffnen und die Auswirkungen auf den lokalen Bestand prüfen.
+
+In Server-, Zugangs- und VNC-Formularen stehen zusammengehörige Felder unter einer Überschrift. Weitere Angaben lassen sich bei Bedarf einblenden. Bei langen Formularen scrollt der Inhalt, während die Abschlussaktionen erreichbar bleiben.
+
 ## Serverarbeitsfläche, Terminal und VNC
 
-Links steht eine größenverstellbare Serverliste mit Suche, Sammlung, Umgebung, Favoriten und Archiv. Trefferzahlen und natürliche Sortierung erleichtern die Auswahl; Pfeiltasten navigieren aus der Suche und der Liste, Strg/Cmd+K fokussiert die Suche außerhalb aktiver Remote-Eingaben. Bei kleinen Fenstern startet die Liste eingeklappt und lässt sich über **Serverliste** öffnen. Globale Ansichten für Passwortmanager, SSH-Schlüssel und Einstellungen bleiben direkt erreichbar.
+Nach dem Entsperren öffnet sich die **Startseite**. Im Schnellzugriff stehen bis zu fünf aktive Server mit ihren Hostnamen. Favoriten sind mit einem Stern gekennzeichnet und stehen zuerst. Daneben oder darunter findest du die drei frühesten offenen Termine. Ein Klick auf eine Aufgabe öffnet die Wartung des zugehörigen Servers. Über den App-Namen oder den Eintrag **Startseite** in der Seitenleiste kommst du zurück. Bei leerem Bestand kannst du hier deinen ersten Server anlegen oder ein Serverpaket importieren.
 
-Die Suche kombiniert mehrere Wörter über die sichtbaren Angaben hinweg, etwa `produktion berlin nginx`. Deutsche Umlaute und ihre Umschrift werden gleich behandelt (`München` / `muenchen`, `Straße` / `strasse`). Interne Kennungen und JSON-Feldnamen erzeugen keine Treffer. Die gleiche Wortsuche steht bei Zugängen, Schlüsseln und Dokumentation zur Verfügung. Bei einer ausgefilterten aktuellen Auswahl bringt **Auswahl zeigen** den Server zurück in die Liste. Suchkopf und globale Werkzeuge bleiben beim Scrollen der Serverliste sichtbar.
+Das größenverstellbare Serververzeichnis gruppiert Server nach Sammlung. Der Pfeil klappt die Gruppe auf und zu. Der Sammlungsname öffnet eine Tabelle mit Name, Host, Umgebung und laufenden SSH- oder VNC-Sitzungen. Ein Klick auf eine Spaltenüberschrift sortiert die Tabelle, ein weiterer kehrt die Reihenfolge um. In schmalen Fenstern wählst du die Sortierung im Auswahlfeld. Du kannst innerhalb der Sammlung suchen, nur offene Sitzungen anzeigen und über eine Zeile die Serverdetails öffnen.
 
-Laufende SSH- und VNC-Sitzungen sind unten im Fenster als Schaltflächen mit Servernamen erreichbar. Ein Klick kehrt zur bestehenden Sitzung zurück und baut keine neue Verbindung auf. Während einer Trennanfrage ist ein weiteres Trennen kurz gesperrt, damit die Oberfläche nur tatsächlich angeforderte Abbrüche anzeigt.
+Unter **Serververzeichnis** steht die Anzahl aktiver oder archivierter Server. Sobald du suchst oder filterst, zeigt die Zeile Treffer und Gesamtzahl. Das **+** neben der Überschrift öffnet das Serverformular. **Aktiv** und **Archiv** wechseln den Bestand. Unter **Filter** wählst du Sammlung, Umgebung und Favoriten. Die gewählten Filter stehen unter den Registern. Das Kreuz im Suchfeld löscht nur den Suchtext. Die Verzeichnissuche und diese Filter gelten auch für die geöffnete Sammlung und bleiben beim Wechsel ins Archiv erhalten. **Filter → Filter zurücksetzen** löscht die Verzeichnissuche und die gewählten Filter. Findet die Suche nur im anderen Bestand Treffer, führt ein Klick dorthin. **Strg/Cmd+K** fokussiert die Verzeichnissuche außerhalb aktiver Remote-Eingaben. In beiden Suchfeldern wählen die Pfeiltasten einen Server und die Eingabetaste öffnet ihn. Bei kleinen Fenstern öffnet das Symbol links neben dem App-Namen das Verzeichnis.
 
-Der Serverkopf zeigt Adresse und direkte Aktionen für SSH, VNC und Bearbeitung. **Übersicht**, **Verbindungen**, **Zugänge**, **Schlüssel** und **Dokumentation** bilden die Arbeitsfläche. Weitere Bereiche enthalten Git, Wartung, KI-Freigaben und Verlauf. Die Übersicht nennt Schlüsselbestand, Hostschlüsselbestätigung, zugeordnete Zugänge, Dokumentation und offene Termine. Fehlende Angaben lassen sich über die zugehörigen Aktionen ergänzen.
+Die Suche kombiniert mehrere Wörter über die sichtbaren Angaben hinweg, etwa `produktion berlin nginx`. Deutsche Umlaute und ihre Umschrift werden gleich behandelt (`München` / `muenchen`, `Straße` / `strasse`). Interne Kennungen und JSON-Feldnamen erzeugen keine Treffer. Die gleiche Wortsuche steht bei Zugängen, Schlüsseln und Dokumentation zur Verfügung. Bei einer ausgefilterten aktuellen Auswahl bringt **Auswahl zeigen** den Server zurück in die Liste. Beim Scrollen bleiben die Suche oben sowie **Startseite**, **Passwortmanager**, **Werkzeuge** und **Einstellungen** unten sichtbar. Unter **Werkzeuge** findest du SSH-Schlüssel, alle Termine, Vorlagen, KI-Freigaben und Arbeitsbereiche.
+
+Über der Arbeitsfläche zeigen Reiter die offenen SSH- und VNC-Sitzungen mit ihrem Servernamen. In der Sitzung stehen Zieladresse, Verbindungsstatus und **Trennen** direkt über dem Terminal oder Desktop. Der linke Reiter führt zum zuvor geöffneten Serverbereich, zur Sammlung oder zur globalen Ansicht zurück. Nach dem Ende der Shell lässt sich die letzte Terminalausgabe im als **beendet** gekennzeichneten SSH-Reiter nachlesen.
+
+Der Serverkopf zeigt Adresse, Umgebung und bei SSH den nächsten Schritt, etwa **Hostschlüssel prüfen** oder **SSH verbinden**. **Mehr** enthält unter anderem **Adresse kopieren** und den verschlüsselten Export. In einer schmalen Arbeitsfläche findest du hier auch **Bearbeiten** und wechselst über das Auswahlfeld neben **Mehr** den Serverbereich. Bei mehr Platz sind Übersicht, Verbindungen, Zugänge, Schlüssel und Dokumentation als Register sichtbar. Git, Wartung, KI-Freigaben und Verlauf stehen unter **Weitere Bereiche**.
+
+Unter **Dokumentation** stehen die neuesten Notizen zuerst. Suche nach Titel, Text, Datum oder Dateiname. **Mit Anhängen** und **Archiv anzeigen** lassen sich kombinieren. **Vollständige Notiz lesen** öffnet einen langen Text. Unter **Git** kannst du nach Name, Remote, Pfad, Branch, Konto oder Notizen suchen und die Remote-Adresse direkt kopieren.
+
+Die Serverübersicht zeigt die drei frühesten offenen Termine. **Wartung** führt zu allen Terminen des Servers. Unter **Alle Termine** kannst du den Bestand nach Aufgabe, Server, Verantwortlichen, Terminart oder Datum durchsuchen. **Bis heute fällig** zeigt offene Aufgaben mit heutigem oder früherem Fälligkeitsdatum. Der Servername am Termin öffnet dessen Wartungsansicht.
 
 **SSH verbinden** öffnet ein natives Terminal mit Farben, Cursorsteuerung, Unicode, Auswahl, Größenänderung und bis zu 10.000 Zeilen Verlauf. Shell, vim und htop sind unterstützt. Ins Terminal klicken, um zu schreiben. Strg+C unterbricht den entfernten Prozess; Strg+Umschalt+C kopiert eine Auswahl, Strg+Umschalt+V oder das Kontextmenü fügt ein. Auf macOS gelten zusätzlich Cmd+C/V. Strg/Cmd+Umschalt+K gibt den Fokus an die Serversuche zurück; Tab, Pfeile und Escape bleiben sonst beim Terminal. Das Terminal verwendet den privaten SSH-Schlüssel des Servers und dessen bestätigten Host-Fingerprint. Je eine SSH- und VNC-Verbindung können gleichzeitig bestehen. Ein Serverwechsel in der Liste beendet keine Verbindung; eine neue Verbindung ersetzt die jeweilige bisherige Sitzung. Trennen, App-Sperre und Beenden schließen sie.
 
@@ -61,11 +83,13 @@ Der Serverkopf zeigt Adresse und direkte Aktionen für SSH, VNC und Bearbeitung.
 
 Der Viewer unterstützt RFB 3.7/3.8 mit Raw-Encoding, klassische Passwortanmeldung oder Server ohne Anmeldung, Maus, Tastatur und Mausrad. Das Bild wird an die verfügbare Fläche angepasst. Klassische VNC-Passwörter verwenden höchstens acht Latin-1-Zeichen; überlange oder nicht darstellbare Werte werden abgewiesen. Ohne gespeicherten Zugang kann das Passwort für den Verbindungsaufbau eingegeben werden. Direkte VNC-Bildübertragung ist unverschlüsselt; dafür ein vertrauenswürdiges Netz oder VPN verwenden. TLS/VeNCrypt, VNC-Zwischenablage und dynamische Auflösungswechsel sind nicht Teil dieser Ausgabe. Maximal vier Millionen Bildpunkte.
 
-**Passwortmanager** sucht nach Bezeichnung, Konto, Server und Repository und filtert nach Art und Server einschließlich fehlender Zuordnungen. Konto und Geheimnis lassen sich getrennt kopieren; Geheimnisse werden nach 15 Sekunden ausgeblendet, eigene Zwischenablageinhalte nach 30 Sekunden gelöscht, sofern unverändert. Im Zugangsformular erzeugt **Passwort erzeugen** standardmäßig 24 Zeichen mit wählbarer Länge und Zeichengruppen. Der VNC-Modus erzeugt acht ASCII-Zeichen. Erst **Speichern** übernimmt den Wert; ein entferntes Passwort wird dadurch nicht geändert.
+Im **Passwortmanager** kannst du nach Bezeichnung, Konto, Dienst-URL, Server und Repository suchen. Über **Filter** grenzt du die Liste auf eine Zugangsart, einen Server oder Einträge ohne Serverzuordnung ein. Unter **Kopieren** wählst du direkt in der Zeile zwischen **Konto** und **Geheimnis**. Wähle die Bezeichnung, um die Zuordnung zu prüfen, das Geheimnis anzuzeigen oder den Zugang zu bearbeiten. Die Anzeige schließt nach 15 Sekunden. Ein kopiertes Geheimnis wird nach 30 Sekunden aus der Zwischenablage gelöscht, sofern es dort noch unverändert liegt. Im Zugangsformular erzeugt **Passwort erzeugen** standardmäßig 24 Zeichen mit wählbarer Länge und Zeichengruppen. Der VNC-Modus erzeugt acht ASCII-Zeichen. **Speichern** übernimmt den Wert in den Tresor.
 
-**SSH-Schlüssel** zeigt sämtliche Server- und Git-Verwendungen mit direkten Links. **Server / Git zuordnen** ergänzt eine Zuordnung; **Zuordnung lösen** entfernt nur die gewählte Verwendung. Privates Schlüsselmaterial bleibt im Backend.
+Unter **SSH-Schlüssel** zeigt jede Zeile Name, Schlüsselstatus und Anzahl der Verwendungen. Wähle einen Namen, um den Fingerprint und die verknüpften Server und Git-Repositories zu sehen. **Server / Git zuordnen** öffnet die Zielauswahl. Prüfe den bisherigen Schlüssel des gewählten Servers oder Repositories und bestätige den Wechsel. **Zuordnung lösen** entfernt die gewählte Verwendung.
 
-**Privaten Schlüssel exportieren** beim Schlüssel erzeugt eine mit eigener Passphrase geschützte OpenSSH-Datei (`.key`). Das Schlüsselmaterial wird direkt zwischen Backend und gebündeltem Exportmodul über Pipes verarbeitet; es entstehen keine temporären unverschlüsselten Schlüsseldateien. Der Fingerprint wird vor dem Schreiben mit dem Original verglichen. Dieser Standardexport verarbeitet OpenSSH-Schlüssel. Für ältere importierte PEM-Formate ist weiterhin das verschlüsselte `.itkey`-Schlüsselpaket mit aktivierter Option für private Schlüssel verfügbar. Rein öffentliche Schlüssel oder Metadaten haben keinen privaten Export.
+**Importieren → SSH-Schlüssel** in der App-Leiste legt den Schlüssel im Tresor des aktuellen Arbeitsbereichs ab. Über **Schlüssel hinzufügen → Importieren und zuordnen** im Schlüsselbereich eines Servers kannst du den importierten Schlüssel als dessen SSH-Zugang verwenden. Prüfe im Dialog den Servernamen und den bisherigen Schlüssel und bestätige die Zuordnung.
+
+Im Menü **Exportieren** des ausgewählten Schlüssels findest du den öffentlichen Schlüssel, das verschlüsselte Schlüsselpaket (`.itkey`) und bei vorhandenem privaten Material den privaten Export. **Privaten Schlüssel exportieren** erzeugt eine mit eigener Passphrase geschützte OpenSSH-Datei (`.key`). Das Backend übergibt das Material über Pipes an das gebündelte Exportmodul und prüft vor dem Schreiben den Fingerprint. Für ältere importierte PEM-Formate verwende das Schlüsselpaket mit aktivierter Option für private Schlüssel.
 
 ## SSH und KI-Freigaben
 
@@ -77,7 +101,7 @@ Die App zeigt den MCP-Startbefehl zur Übernahme in Codex oder Claude Code. Der 
 
 ## Bestandsverwaltung per MCP
 
-Unter **Einstellungen → Bestandsverwaltung per MCP freigeben** oder in den globalen **KI-Freigaben** einen Clientnamen und 1–60 Minuten wählen. Die App zeigt die lokale MCP-Konfiguration. Diese Freigabe funktioniert auch bei einem leeren Bestand und benötigt weder SSH-Schlüsselmaterial noch eine Serververbindung. Sie erlaubt Zugriff auf die Metadaten und Dokumentation des gesamten Bestands; deshalb keine Geheimnisse in Notizen hinterlegen. Sie erlaubt keine SSH-Befehle und keinen Zugriff auf Zugangstresor, private Schlüssel, Anhänge oder Hostschlüsselbestätigungen.
+Unter **Einstellungen → Sicherheit → Bestandsverwaltung per MCP freigeben** oder in den globalen **KI-Freigaben** einen Clientnamen und 1–60 Minuten wählen. Die App zeigt die lokale MCP-Konfiguration. Diese Freigabe funktioniert auch bei einem leeren Bestand und benötigt weder SSH-Schlüsselmaterial noch eine Serververbindung. Sie erlaubt Zugriff auf die Metadaten und Dokumentation des gesamten Bestands; deshalb keine Geheimnisse in Notizen hinterlegen. Sie erlaubt keine SSH-Befehle und keinen Zugriff auf Zugangstresor, private Schlüssel, Anhänge oder Hostschlüsselbestätigungen.
 
 Der Client erhält vier Werkzeuge:
 
@@ -105,15 +129,23 @@ Der komplette Arbeitsbereich wird mit AES-256-GCM authentifiziert verschlüsselt
 
 Private Schlüssel werden nicht im normalen Oberflächen-Snapshot ausgegeben. Verwaltete C#-Strings können im Speicher nicht zuverlässig überschrieben werden; die Anwendung behauptet keine vollständige Speicherlöschung. Ein kompromittiertes Benutzerkonto oder Betriebssystem wird durch einen lokalen Tresor nicht abgesichert. Die Dateiverschlüsselung ersetzt keine vertrauenswürdige Geräteumgebung.
 
-Die Inaktivitätssperre ist einstellbar. Unter Linux werden Bildschirm-Sperr- und Standby-Signale überwacht; eine fehlende Verbindung wird in Einstellungen angezeigt. Es gibt derzeit keinen Standby-Verzögerungsinhibitor. Auf Windows/macOS ist diese Systemereignisüberwachung noch nicht implementiert; die Inaktivitätssperre bleibt verfügbar.
+Die Inaktivitätssperre ist einstellbar. Die App sperrt den Bestand auch bei Bildschirmsperre oder Standby. Unter Linux hört sie auf D-Bus, unter Windows auf Sitzungs- und Energieereignisse von Windows und unter macOS auf Bildschirm-, Sitzungs- und Ruhezustandsmeldungen über AppKit. Die Einstellungen zeigen an, wenn die Überwachung ausfällt. Nach dem Aufwachen und Entsperren des Desktops muss die Master-Passphrase erneut eingegeben werden.
 
 Eine Änderung der Master-Passphrase verschlüsselt auch die lokale Wiederherstellungskopie neu. Bereits exportierte Sicherungen behalten ihre eigene bisherige Passphrase. Archivieren oder Entfernen lokaler Schlüssel widerruft keinen Eintrag in `authorized_keys` auf dem Server.
 
 ## Formatwechsel und Wiederherstellung
 
+**Vorherigen Stand prüfen** öffnet die geräteinterne Rückfallkopie. Die Vorschau zeigt die lokalen Server, Teamzugänge und offenen Teamvorgänge. Beim Wiederherstellen übernimmt die App auch die Sicherungspläne und die zum Gerätestand gehörenden verschlüsselten Teamdateien. Nach der Bestätigung den Tresor mit der neu gewählten Master-Passphrase öffnen und das Team zum Synchronisieren auswählen.
+
+Eine portable `.itbackup` enthält den gewählten Bestand. Beim Wiederherstellen auf einem bereits eingerichteten Gerät ersetzt sie dessen lokalen Bestand und entfernt die dort eingerichteten Teamprofile. Für einen Vergleich mit dem aktuellen Bestand die Vorschau bei entsperrtem Tresor öffnen.
+
+Die erneuerten lokalen Sicherungspläne und Teamdateien setzen diese native Ausgabe voraus. Wer zu einem früheren nativen Programmstand zurückkehren möchte, braucht eine Kopie des vollständigen Datenverzeichnisses vom Stand vor der Umstellung.
+
 1.1.0 verwendet innerhalb der bisherigen AES-GCM-Hülle die Datenversion 2. Vorhandene native Datenversion 1 wird beim Lesen im Speicher übernommen. Vor der ersten geänderten Speicherung bleibt die ursprüngliche verschlüsselte Datei als `workspace.itvault.pre-v2` erhalten, zusätzlich zur laufenden `.previous`-Kopie. Ein Passphrasenwechsel schützt auch diese aktive Rückfallkopie mit der neuen Passphrase. Beim vollständigen Ersetzen wird eine vorhandene Upgrade-Kopie unter `.pre-v2.restore-<Kennung>` archiviert; dafür bleibt die damalige Master-Passphrase erforderlich. Ältere native Programme können Datenversion 2 nicht lesen.
 
 Komplettsicherungen erhalten VNC-Profile und alle enthaltenen Server-/Zugangszuordnungen. Serverpakete erhalten enthaltene Passwortzuordnungen nur mit aktivierter Option für private Daten. Beim Import werden enthaltene Kennungen neu zugeordnet. Ein externer Gateway oder nicht enthaltener Zugang wird nicht automatisch anhand ähnlicher Daten zugeordnet: im importierten VNC-Profil ausdrücklich erneut auswählen. Vorlagen enthalten keine VNC-Identitäten.
+
+Beim **Ersetzen** zeigt der Importdialog je Server die Auswirkungen auf Notizen, Git-Repositories und Zugänge an. Standardmäßig behält er die vorhandenen Zugangsdaten und ergänzt die aus dem Paket. Das Entfernen lokaler Zugänge erfordert eine eigene Auswahl und die Bestätigung. **Als neue Einträge importieren** erzeugt eigenständige Kopien. **Vorhandene überspringen** übernimmt nur die Daten neu hinzugefügter Server.
 
 ## App-Info und Produktzeichen
 
@@ -123,16 +155,24 @@ Die native App verwendet ein eigenständiges blaues Serverregister als Fenster-,
 
 ## Updates
 
-Die native Ausgabe prüft ausschließlich `https://stickelbroeck.com/updates/it-organizer-pro/native.json` und die zugehörige Minisign-Signatur. Der bestehende Stickelbroeck-Veröffentlichungsschlüssel ist eingebettet. Downloads sind auf HTTPS und den Downloadpfad dieser Domain beschränkt; Weiterleitungen werden abgewiesen. Größe und SHA-256 werden gegen das signierte Manifest geprüft. Der neue Feed wird erst für eine veröffentlichte native Ausgabe angelegt. Bis dahin meldet die App, dass kein natives Update veröffentlicht wurde.
+Unter **Einstellungen → App-Info → Nach Updates suchen** prüft die native App den stabilen KICO-Kanal für die installierte Version, das Betriebssystem und die Prozessorarchitektur. Der [KICO-Update-Dienst](https://update.kico-dev.de/.well-known/kico-update-server) führt den Produktkanal unter der Kennung `it-organizer-pro`. Für die Prüfung überträgt die App diese Produkt- und Plattformangaben. Wenn für das System noch kein Release veröffentlicht wurde, zeigt die App das ausdrücklich an.
 
-Das geprüfte Paket wird an einen gewählten Ort heruntergeladen. Die Installation erfolgt nach Schließen der App. Ein automatischer Austausch einer laufenden Installation ist nicht implementiert.
+Bei einer neueren Version zeigt die App die Versionsnummer und die Release-Hinweise. Vor der Installation prüft sie Paketgröße, SHA-256 und die Minisign-Signatur mit dem eingebetteten Veröffentlichungsschlüssel. Die Signatur bindet das Archiv an Produkt, Version und Zielplattform.
+
+**Windows und Linux x64 ab 1.1.2.** Offene Änderungen speichern und **Update installieren und neu starten** wählen. Die App schließt die laufenden Sitzungen. Der Updater ersetzt die Paketdateien im vorhandenen Programmordner und startet die App mit demselben Arbeitsbereich neu. Der Programmordner muss für den angemeldeten Benutzer beschreibbar sein.
+
+**Einmaliger Wechsel von Windows 1.1.1 auf 1.1.2.** Version 1.1.1 öffnen, offene Änderungen speichern und den signierten Update-Assistenten starten. Den angezeigten Programmpfad bestätigen. Der Assistent lädt und prüft das Release aus dem stabilen Kanal. [Update-Assistent für 1.1.1](https://download.kico-dev.de/it-organizer-pro/1.1.2/IT-Organizer-Update-1.1.2.exe)
+
+**Linux 1.1.0.** Die Updateprüfung zeigt an, sobald ein neueres Paket für Linux im stabilen Kanal verfügbar ist. Die Release-Hinweise zum Paket beschreiben den Wechsel von der vorhandenen Version. [Stabiler Linux-Kanal](https://update.kico-dev.de/v1/apps/it-organizer-pro/latest?os=linux&arch=x86_64&channel=stable)
+
+**macOS.** Mit **Update-Paket herunterladen** den Speicherort auswählen, die App nach dem geprüften Download schließen und das Paket installieren. [Release-Anleitung](distribution/README.md)
 
 Die vollständige plattformweise Bedienabnahme steht in der [Abnahmecheckliste](MANUAL-ACCEPTANCE.md).
 
 ## Entwicklung und Prüfungen
 
 - `dotnet run --project native/tests/Organizer.Tests.csproj` – Tresor, CRUD, Backups, Wiederherstellung, Migration, Pfadschutz und unabhängiger Minisign-Testvektor.
-- `bash native/team/check-linux.sh` – Entwicklungsgrundlage für gemeinsame Arbeitsbereiche: echte Mehrclient-/TLS-Prüfung, Rollen, Einladungen, Konflikte und age-Verschlüsselung. Noch nicht in die App integriert; [Stand und Ausführung](team/README.md).
+- `bash native/team/check-linux.sh` – prüft gemeinsame Arbeitsbereiche mit mehreren Clients, TLS, Rollen, Einladungen, Konflikten und age-Verschlüsselung. [Stand und Ausführung](team/README.md)
 - `python3 native/tests/remote_test.py` – lokale SSH-Shell, VNC-Handschlag/Bild/Eingaben, VNC-Passwortprüfung, Sperr-Abbruch und verschlüsselter OpenSSH-Export mit unabhängiger Paramiko-Prüfung. Benötigt Paramiko/cryptography sowie den Debug-Backend-Build und `itop-key-export` im selben Verzeichnis.
 - `python3 native/tests/catalog_mcp_test.py` – echte stdio-/Named-Pipe-MCP-Prüfung von Katalogfreigabe, Vorschau, Einzelbestätigung, Duplikaten, Datenerhalt, Widerruf und Sperre; benötigt einen Debug-Backend-Build und `ssh-keygen`, keine echten Serverzugänge.
 - `cargo test --locked --manifest-path native/frontend/Cargo.toml` – Formular-Datenerhalt, natürliche Sortierung, Terminalsequenzen, UTF-8, Eingaben und Verlauf.
@@ -141,7 +181,7 @@ Die vollständige plattformweise Bedienabnahme steht in der [Abnahmecheckliste](
 - Die Python-Netzwerktests verwenden `native/tests/requirements.txt` und unterstützen `ITOP_TEST_BACKEND` für Paketprüfungen.
 - `native/scripts/build-linux.sh` – eigenständiges Linux-x64-Paket; benötigt .NET SDK 10 und Rust 1.98.1 oder neuer.
 - `ITOP_OUTPUT_ROOT=/absoluter/vorschauordner ITOP_ARCHIVE_NAME=fluent-preview.tar.gz native/scripts/build-linux.sh` baut eine getrennte Linux-Vorschau. Die Ausgabe enthält Quellstand und Entwicklungsstatus in `BUILD-INFO.json`; der Produktions-Build enthält keinen UI-Testtreiber.
-- `python3 native/tests/gui_fluent_test.py --frontend /pfad/zum/ui-test-frontend --backend /pfad/zum/backend --output /pfad/zu/nachweisen` prüft 33 native Ansichten einschließlich Arbeitsbereichen, Mitgliedern, Vergleich, Beitritt und App-Info sowie Befehls- und Passphraseneingaben mit egui-Tastaturereignissen. `--only szenario-name` führt einzelne Szenarien aus. In einem getrennten Grafikdesktop ausführen; sämtliche Bestände werden temporär angelegt.
+- `python3 native/tests/gui_fluent_test.py --frontend /pfad/zum/ui-test-frontend --backend /pfad/zum/backend --output /pfad/zu/nachweisen` prüft 62 native Ansichten, darunter Startseite, gefiltertes Serververzeichnis, Sammlungen, Einstellungen, Server- und Zugangsformulare sowie Prüf- und Wiederherstellungsdialoge in hellen, dunklen und schmalen Fenstern. Drei zusätzliche Abläufe prüfen die Tastaturbedienung der Befehlsübersicht, das Anlegen und Entsperren per Passphrase sowie den Umgang mit verspäteten Formularantworten. `--only szenario-name` wählt einen einzelnen Fall. Die Prüfung läuft auf einem getrennten Grafikdesktop mit temporären Beständen.
 - `python3 native/tests/gui_branding_test.py --frontend /pfad/zum/ui-test-frontend --production-frontend /pfad/zum/paket/IT-Organizer-Pro --backend /pfad/zum/paket/Organizer.Backend --xvfb /pfad/zu/Xvfb --output /pfad/zu/nachweisen` prüft vier App-Info-Darstellungen, den Herausgeberlink mit echtem Shift+Tab sowie das tatsächliche X11-Fenster-Icon, den gebündelten Backendstart und reguläres Schließen des Produktionspakets. Benötigt python-xlib, Pillow, Xvfb und xauth; Display, D-Bus und Daten werden temporär getrennt angelegt.
 - `uv run --no-project --with python-xlib==0.33 --with pillow==12.3.0 python native/tests/gui_admin_test.py --frontend /pfad/zum/produktionsfrontend --backend /pfad/zum/backend --xvfb /pfad/zu/Xvfb --output /pfad/zu/nachweisen` prüft das reguläre Linux-Programm mit echten X11-Tastaturereignissen: Einrichtung, erweiterte Serverfelder, sichtbaren Fokus bei 1280×860 und 820×620, Speicherung und verschlüsselte Wiederöffnung sowie reguläres Schließen beider Programme. Benötigt Xvfb, xauth und Tesseract mit englischen Sprachdaten. Display, D-Bus, XDG-Verzeichnisse und Bestand werden getrennt angelegt; kein Zugriff auf den produktiven Desktop.
 - `python3 native/tests/gui_comparison_test.py --frontend /pfad/zum/ui-test-frontend --backend /pfad/zum/backend --output /pfad/zu/nachweisen` prüft gegen einen tatsächlichen lokalen Koordinator 110 Notizkonflikte: vollständige Unicode-Werte, Vor-/Zurückblättern mit erhaltener Auswahl und Übernahme in mehreren Auswahlpaketen. Erfordert den gebauten Koordinator und einen getrennten Grafikdesktop; ausschließlich temporäre Bestände.

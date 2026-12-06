@@ -169,11 +169,11 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
         10 if app.teams.comparison.is_none()
             && s(&app.snapshot["context"], "pending").is_empty() =>
         {
-            let server = app.server();
+            let server = &app.snapshot["servers"][0];
+            let notes = server["notes"].as_array().expect("merged server notes");
+            assert_eq!(notes.len(), 110);
             assert!(
-                list(&server, "notes")
-                    .iter()
-                    .all(|n| s(n, "text").starts_with("Entwurf"))
+                notes.iter().all(|n| s(n, "text").starts_with("Entwurf"))
             );
             std::fs::write(PathBuf::from(s(&config,"output")).join("result.json"),json!({"actualComparisonPages":true,"fullValueNextSection":true,"selectionSurvivesBackwardPaging":true,"moreThanOneChoiceBatch":true,"all110NotesPreserved":true}).to_string()).unwrap();
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);

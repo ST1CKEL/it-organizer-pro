@@ -1,4 +1,105 @@
-# Website-Downloads
+# Verteilung und Updates
+
+## Stabile Downloads
+
+Wähle das Paket für dein Betriebssystem und deine Prozessorarchitektur im [KICO-Downloadkatalog](https://kico-dev.de/#it-organizer-pro). Der Update-Dienst nennt für jede Plattform die Version, die Archivadresse, die Dateigröße und den SHA-256-Wert. Dieselben Daten verwendet die Updateprüfung in der App.
+
+| Plattform | Stabile Paketdaten |
+| --- | --- |
+| Linux x86_64 | [Version, Download und Prüfsumme](https://update.kico-dev.de/v1/apps/it-organizer-pro/latest?os=linux&arch=x86_64&channel=stable) |
+| Windows x64 | [Version, Download und Prüfsumme](https://update.kico-dev.de/v1/apps/it-organizer-pro/latest?os=windows&arch=x86_64&channel=stable) |
+| macOS ab 15, Apple Silicon | [Version, Download und Prüfsumme](https://update.kico-dev.de/v1/apps/it-organizer-pro/latest?os=macos&arch=aarch64&channel=stable) |
+| macOS ab 15, Intel | [Version, Download und Prüfsumme](https://update.kico-dev.de/v1/apps/it-organizer-pro/latest?os=macos&arch=x86_64&channel=stable) |
+
+Die folgenden Abschnitte dokumentieren einzelne Veröffentlichungen und ihre damaligen Prüfergebnisse.
+
+## Linux x86_64 1.1.2
+
+Version 1.1.2 installiert geprüfte Updates im vorhandenen Programmordner und startet die App mit demselben Arbeitsbereich neu. Unter **Einstellungen → App-Info** nach Updates suchen, offene Änderungen speichern und **Update installieren und neu starten** wählen. Die Installation läuft mit dem normalen Benutzerkonto. [Linux-Paket](https://download.kico-dev.de/it-organizer-pro/1.1.2/IT-Organizer-Pro-1.1.2-linux-x86_64.tar.gz) · [Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.2/SHA256SUMS)
+
+Für den einmaligen Wechsel von 1.1.0 den signierten Assistenten herunterladen und im Downloadverzeichnis ausführen. Er verwendet standardmäßig `~/.local/opt/it-organizer-pro/IT-Organizer-Pro`. Bei einem anderen Installationsort kann der vollständige Pfad zur Programmdatei nach `--upgrade-from-1.1.0` angegeben werden. Nach der Paketprüfung fordert der Assistent zum Schließen der laufenden App auf, installiert 1.1.2 und öffnet sie wieder. [Update-Assistent für Linux 1.1.0](https://download.kico-dev.de/it-organizer-pro/1.1.2/IT-Organizer-Update-1.1.2-linux-x86_64) · [Minisign-Signatur des Assistenten](https://download.kico-dev.de/it-organizer-pro/1.1.2/IT-Organizer-Update-1.1.2-linux-x86_64.minisig)
+
+```bash
+chmod u+x ./IT-Organizer-Update-1.1.2-linux-x86_64
+./IT-Organizer-Update-1.1.2-linux-x86_64
+```
+
+## Windows x64 1.1.2
+
+Die fünf Windows-Programme tragen die Authenticode-Signatur von Martin Stickelbroeck und je einen RFC-3161-Zeitstempel. Das KICO-signierte ZIP umfasst 51.906.887 Bytes und hat die SHA-256-Prüfsumme `144726d694bd29e1d5f38aac50e635356db76fc7f4658a63731bd1ed694bd51f`. Der stabile Windows-Kanal bietet 1.1.1 diese Version an und antwortet für 1.1.2 mit HTTP 204. [Windows-ZIP](https://download.kico-dev.de/it-organizer-pro/1.1.2/IT-Organizer-Pro-1.1.2-windows-x86_64.zip) · [Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.2/SHA256SUMS) · [Windows-Build](https://github.com/ST1CKEL/it-organizer-pro-windows/actions/runs/47650536669)
+
+Der einmalige Update-Assistent erkennt die offene 1.1.1 und zeigt den Programmpfad zur Bestätigung an. Sein SHA-256-Wert lautet `ca55a53b4e5ce1c48889047a8089e3fc8da35546d94c19db94b5266b4c89f50f`. Die EXE entspricht bytegenau dem signierten Backend im Release-ZIP. Für künftige Windows-Updates bietet 1.1.2 unter **Einstellungen → App-Info** die Aktion **Update installieren und neu starten** an. [Update-Assistent für 1.1.1](https://download.kico-dev.de/it-organizer-pro/1.1.2/IT-Organizer-Update-1.1.2.exe)
+
+Unter Windows 11 wechselte die veröffentlichte 1.1.1 mit dem separat gestarteten Update-Assistenten auf 1.1.2. In einem zweiten Durchlauf verwendete ein eigens gebauter Testclient mit Versionskennung 1.1.1 und dem neuen Updater den Knopf **Update installieren und neu starten**. Beide bezogen das signierte Paket aus dem öffentlichen stabilen Kanal. Die App startete jeweils am bisherigen Speicherort neu, öffnete denselben verschlüsselten Bestand mit der bisherigen Passphrase und bestätigte anschließend den aktuellen Versionsstand. [Testclient-Build](https://github.com/ST1CKEL/it-organizer-pro-windows/actions/runs/47650539289)
+
+## Windows x64 1.1.1
+
+Der Windows-Build enthält fünf Programme mit der Produktversion 1.1.1. Jedes trägt eine Authenticode-Signatur von Martin Stickelbroeck mit dem bereits für den signierten 1.1.0-Direktdownload verwendeten Zertifikat und einem RFC-3161-Zeitstempel. Das Zertifikat ist selbst ausgestellt. [Quellstand](https://github.com/ST1CKEL/it-organizer-pro-windows/commit/42fdd3ad2d71285c001b333a9676f9fc9ade5c51) · [Windows-Build](https://github.com/ST1CKEL/it-organizer-pro-windows/actions/runs/47646255972)
+
+Das fertige ZIP umfasst 51.891.605 Bytes und hat den SHA-256-Wert `75c86d544c125bc7a91781479279ee74d6b123206516e7fe42a9d8fc6ffd3669`. Für den stabilen Kanal trägt es zusätzlich die KICO-Archivsignatur mit dem signierten Kommentar `it-organizer-pro 1.1.1 windows x86_64`. [Windows-ZIP](https://download.kico-dev.de/it-organizer-pro/1.1.1/IT-Organizer-Pro-1.1.1-windows-x86_64.zip) · [Prüfsumme](https://download.kico-dev.de/it-organizer-pro/1.1.1/SHA256SUMS)
+
+Der stabile Windows-x64-Feed bietet Version 1.1.0 das Update an. Für Version 1.1.1 antwortet er mit HTTP 204. Linux x64 und macOS auf Intel und Apple Silicon erhalten weiter ihre plattformspezifischen Pakete der Version 1.1.0.
+
+Im Live-Test unter Windows 11 lud die veröffentlichte Version 1.1.0 das Update über **Einstellungen → App-Info** und bestätigte Paketgröße, Prüfsumme und Herausgebersignatur. Nach dem Schließen der App und manuellen Entpacken des ZIPs öffnete 1.1.1 denselben verschlüsselten Arbeitsbereich mit der bisherigen Passphrase. ID, Name und Adresse des Testservers blieben erhalten. Die abschließende Updateprüfung meldete „Für dieses System ist keine neuere Ausgabe verfügbar.“ Windows bestätigte für alle fünf Programme den erwarteten Zertifikatfingerabdruck und einen gültigen Sectigo-Zeitstempel. Mit dem Standard-Vertrauensspeicher meldete Windows für das selbst ausgestellte Zertifikat `UntrustedRoot`.
+
+## Stabiles KICO-Release 1.1.0 vom 5. Dezember 2026
+
+Der KICO-Katalog und die Update-Funktion liefern pro Plattform dasselbe Archiv im Kanal `stable`. Der Updater prüft die Archivsignatur mit dem im Client hinterlegten öffentlichen Schlüssel. [Offizielle Produktseite](https://stickelbroeck.com/#it-organizer-pro) · [Downloadkatalog](https://kico-dev.de/#it-organizer-pro)
+
+| Plattform | Download | SHA-256 |
+|---|---|---|
+| Linux x86_64 | [TAR.GZ](https://download.kico-dev.de/it-organizer-pro/1.1.0/IT-Organizer-Pro-1.1.0-linux-x86_64.tar.gz) | `692a1efcd5a664065f1cd8c745b0a368726fc1d25e094274d6ff16dd7c5786e1` |
+| Windows x64 | [ZIP](https://download.kico-dev.de/it-organizer-pro/1.1.0/IT-Organizer-Pro-1.1.0-windows-x86_64.zip) | `172fe80b7ca28b07ad0ce2e1d357455915e3be6c1c690d704e330efd70abd7c9` |
+| macOS 15 oder neuer, Apple Silicon | [ZIP](https://download.kico-dev.de/it-organizer-pro/1.1.0/IT-Organizer-Pro-1.1.0-macos-aarch64.zip) | `5a92be8cd2b2d10f017b51f6ed44382978444c70e6377c423a5109581b1b8e57` |
+| macOS 15 oder neuer, Intel | [ZIP](https://download.kico-dev.de/it-organizer-pro/1.1.0/IT-Organizer-Pro-1.1.0-macos-x86_64.zip) | `fe991c42bea9ad830e9f8788721fd996bb76b07c9899e05c4d9db68742f2f7e1` |
+
+Ein isolierter Testbuild mit Versionskennung 1.0.9 hat je Plattform das öffentliche Paket vollständig heruntergeladen und dessen Größe, SHA-256 und Herausgebersignatur geprüft. Die veröffentlichte Version 1.1.0 hat gemeldet „Für dieses System ist keine neuere Ausgabe verfügbar.“
+
+Für Windows 1.1.0 gibt es zusätzlich einen Direktdownload. Seine fünf EXE-Dateien tragen eine Authenticode-Signatur von Martin Stickelbroeck mit selbst ausgestelltem Zertifikat. Das ursprüngliche KICO-Archiv für automatische Updates hat den in der Tabelle angegebenen Hash. [Windows-Direktdownload](https://download.kico-dev.de/it-organizer-pro/1.1.0/IT-Organizer-Pro-1.1.0-windows-x86_64-authenticode.zip) · [Signierrichtlinie und Zertifikat](https://github.com/ST1CKEL/it-organizer-pro-windows#code-signing-policy)
+
+Windows 11 erkannte bei allen fünf EXE-Dateien das Herausgeberzertifikat und den Sectigo-Zeitstempel. In den Standard-Vertrauensspeichern war das selbst ausgestellte Zertifikat unbekannt (`UntrustedRoot`). Die separate Prüfung gegen den veröffentlichten Zertifikatfingerabdruck war erfolgreich. Bei einer Testkopie mit einem veränderten Byte meldete Windows `HashMismatch`.
+
+Für Apple Silicon und Intel werden die macOS-Apps ohne Apple Developer ID und ohne Apple-Notarisierung angeboten. Der Paketbau versieht die Apps mit einer lokalen Ad-hoc-Signatur und prüft diese vor dem Packen. Beide ZIP-Archive erhalten zusätzlich die KICO-Updatesignatur.
+
+## Ein natives Update für KICO vorbereiten
+
+Der native Updater erwartet die App-ID `it-organizer-pro` im Kanal `stable`. Das Werkzeug `prepare-kico-release.py` erstellt lokal einen Release-Ordner mit den geprüften Archiven und den Katalogdaten der Ausgabe. Es verwendet den im Projekt hinterlegten öffentlichen Herausgeberschlüssel. Benötigt werden Python ab 3.10 und das Paket `cryptography`. [Öffentlicher KICO-Katalog](https://update.kico-dev.de/v1/apps) · [KICO-Schnittstellen](https://update.kico-dev.de/.well-known/kico-update-server)
+
+1. Baue die neue Version mit dem nativen Paketbau. Der lokale Linux-Build liefert ein TAR.GZ mit `BUILD-INFO.json`, der plattformbezogene CI-Build ein ZIP mit `build-status.json`. Mit `package-ci.py PLATTFORM --stable-candidate` kennzeichnet der Paketer ein ZIP als Kandidaten für den stabilen Kanal. Die Versionsnummer im Archiv muss der angekündigten Version entsprechen. Für macOS übernimmt die Release-Vorbereitung die Mindestversion aus der signierten `Info.plist`.
+2. Signiere die fertigen Archivbytes in der Signierumgebung mit dem bestehenden Herausgeberschlüssel. Der signierte Kommentar lautet exakt `it-organizer-pro VERSION OS ARCH`. Für Linux x64 beispielsweise `minisign -S -s /pfad/zum/herausgeberschluessel -m linux-x64.tar.gz -t 'it-organizer-pro 1.2.0 linux x86_64'`. Die Signatur darf als vierzeilige Minisign-Datei oder als deren Base64-Darstellung vorliegen. [Minisign-Anleitung](https://jedisct1.github.io/minisign/)
+3. Bereite die geforderten Plattformen zusammen vor. Jede Plattform erhält genau ein Archiv für Download und Updater. Derzeit erzeugt das Projekt Pakete für `linux x86_64`, `windows x86_64`, `macos x86_64` und `macos aarch64`.
+
+```bash
+python3 native/distribution/prepare-kico-release.py \
+  --version 1.2.0 --notes 'Überarbeitetes Serververzeichnis' \
+  --artifact linux x86_64 linux-x64.tar.gz linux-x64.tar.gz.minisig \
+  --artifact windows x86_64 windows-x64.zip windows-x64.zip.minisig
+```
+
+Das Beispiel erzeugt `native/output/kico/it-organizer-pro/1.2.0/`. Die Datei `release.json` enthält die Felder des öffentlichen Katalogobjekts `latest`, darunter Dateigröße, SHA-256, URL und Signatur für jedes Archiv. Sie dient als Datengrundlage für den KICO-Publisher auf dem Server. Die Übernahme in dessen Verwaltung erfolgt beim späteren Veröffentlichungsschritt. Dort müssen sowohl `/v1/apps/it-organizer-pro/latest` als auch `/v1/tauri/it-organizer-pro/…` dasselbe signierte Archiv auf `download.kico-dev.de` anbieten.
+
+`python3 native/tests/kico_release_test.py` prüft die lokale Vorbereitung mit temporären Archiven und einem eigenen Testschlüssel.
+
+## Windows mit dem eigenen Zertifikat signieren
+
+Martin Stickelbroeck prüft und genehmigt die Freigabe. Der manuelle Workflow **Windows release candidate** baut die unsignierten Programme auf einem Windows-Runner. Für Version 1.1.0 diente das ursprüngliche, per Minisign geprüfte KICO-Archiv als Ausgangsstand. Vor jeder Freigabe die Herkunft des ZIPs und seinen erwarteten SHA-256-Wert prüfen.
+
+Das erste Herausgeberzertifikat gilt bis 5. Dezember 2029. Die verschlüsselte PKCS#12-Datei und das zugehörige öffentliche PEM liegen beim Herausgeber im privaten Verzeichnis `~/.local/share/it-organizer-release/windows-authenticode/`. Das Passwort liegt im Desktop-Schlüsselbund unter dem Zertifikatfingerabdruck. Beide sind für künftige Signierungen erforderlich. Die Signierung benötigt Python 3 und `osslsigncode` (geprüft mit Version 2.13).
+
+```bash
+set -o pipefail
+identity_dir="$HOME/.local/share/it-organizer-release/windows-authenticode"
+fingerprint=9975d603f4b1dd1acea832c643bbf4b5f5dc9e8db695f10cdc49bd181b6cc611
+secret-tool lookup application it-organizer-pro purpose windows-authenticode certificate-sha256 "$fingerprint" |
+  python3 native/scripts/sign-windows-release.py windows-x64.zip windows-x64-authenticode.zip \
+    --pkcs12 "$identity_dir/identity.p12" --pass-file - \
+    --certificate "$identity_dir/certificate.pem" --fingerprint "$fingerprint" \
+    --timestamp-url https://timestamp.sectigo.com
+```
+
+Das Skript prüft alle fünf Programme gegen den ursprünglichen PE-Inhalt, den festgelegten Zertifikatfingerabdruck und das Vertrauen in den RFC-3161-Zeitstempel. Windows behandelt das Herausgeberzertifikat auf Geräten mit den Standardeinstellungen als unbekannt. Das öffentliche DER-Zertifikat und die Prüfsummen stehen beim Direktdownload. Für ein höher versioniertes KICO-Update anschließend das fertige Archiv mit dem separaten KICO-Herausgeberschlüssel signieren.
+
+## Website-Downloads
 
 Ziel: https://stickelbroeck.com/#it-organizer-pro
 

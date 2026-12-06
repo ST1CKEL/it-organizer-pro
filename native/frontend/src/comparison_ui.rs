@@ -48,14 +48,14 @@ impl App {
                 "Geänderte Einträge",
             )
         };
-        let total = value[total_key]
-            .as_u64()
-            .unwrap_or(list(&value, list_key).len() as u64);
-        if total == 0 {
+        let shown = value[list_key]
+            .as_array()
+            .map_or(0, |rows| rows.len() as u64);
+        let total = value[total_key].as_u64().unwrap_or(shown);
+        if total <= page_size {
             return;
         }
         let offset = value[offset_key].as_u64().unwrap_or(0);
-        let shown = list(value, list_key).len() as u64;
         let mut target = None;
         ui.horizontal_wrapped(|ui| {
             ui.strong(format!(
@@ -63,28 +63,26 @@ impl App {
                 offset + 1,
                 offset + shown
             ));
-            if total > page_size {
-                ui.add_enabled_ui(!self.busy.contains("team-comparison-page"), |ui| {
-                    if ui
-                        .add_enabled_ui(offset > 0, |ui| {
-                            button(ui, &format!("{list_key}-previous"), "Vorige Seite")
-                        })
-                        .inner
-                        .clicked()
-                    {
-                        target = Some(offset.saturating_sub(page_size));
-                    }
-                    if ui
-                        .add_enabled_ui(offset + shown < total, |ui| {
-                            button(ui, &format!("{list_key}-next"), "Weitere Seite")
-                        })
-                        .inner
-                        .clicked()
-                    {
-                        target = Some(offset + shown);
-                    }
-                });
-            }
+            ui.add_enabled_ui(!self.busy.contains("team-comparison-page"), |ui| {
+                if ui
+                    .add_enabled_ui(offset > 0, |ui| {
+                        button(ui, &format!("{list_key}-previous"), "Vorige Seite")
+                    })
+                    .inner
+                    .clicked()
+                {
+                    target = Some(offset.saturating_sub(page_size));
+                }
+                if ui
+                    .add_enabled_ui(offset + shown < total, |ui| {
+                        button(ui, &format!("{list_key}-next"), "Weitere Seite")
+                    })
+                    .inner
+                    .clicked()
+                {
+                    target = Some(offset + shown);
+                }
+            });
         });
         if let Some(target) = target {
             let mut args = json!({"comparisonId":value["comparisonId"],"entryOffset":value["entryOffset"].as_u64().unwrap_or(0),"conflictOffset":value["conflictOffset"].as_u64().unwrap_or(0)});
@@ -173,10 +171,45 @@ impl App {
         let mut next = false;
         let mut copy = false;
         ui.horizontal_wrapped(|ui| {
-            back = ui
-                .add_enabled_ui(!busy, |ui| {
-                    button(ui, "comparison-value-back", "Zurück zum Vergleich")
-                })
+            ui.heading("Vollständiger Vergleichswert");
+            let link = ui.add_enabled(!busy, egui::Link::new("Zurück zum Vergleich"));
+            team_ui::track(ui, "comparison-value-back", &link);
+            back = link.clicked();
+        });
+        ui.label(title);
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(match side.as_str() {
+                "before" => "Vorher",
+                "mine" => "Mein Entwurf",
+                _ => "Gemeinsamer Stand",
+            });
+            ui.weak(format!("Abschnitt {page}"));
+        });
+        if busy {
+            ui.spinner();
+        } else {
+            let mut text = data["text"].as_str().unwrap_or_default();
+            let height =
+                (ui.clip_rect().bottom() - ui.next_widget_position().y - 66.0).clamp(72.0, 520.0);
+            egui::ScrollArea::vertical()
+                .id_salt(("comparison-value-text", &detail.key, &side, page))
+                .max_height(height)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(&mut text)
+                            .font(egui::TextStyle::Monospace)
+                            .desired_width(f32::INFINITY)
+                            .desired_rows(4),
+                    );
+                });
+        }
+        design::dialog_footer(ui, |ui| {
+            next = ui
+                .add_enabled_ui(
+                    !busy && data["nextOffset"].as_u64() < data["totalLength"].as_u64(),
+                    |ui| button(ui, "comparison-value-next", "Nächster Abschnitt"),
+                )
                 .inner
                 .clicked();
             previous = ui
@@ -185,44 +218,13 @@ impl App {
                     egui::Button::new("Voriger Abschnitt"),
                 )
                 .clicked();
-            next = ui
-                .add_enabled_ui(
-                    !busy && data["nextOffset"].as_u64() < data["totalLength"].as_u64(),
-                    |ui| button(ui, "comparison-value-next", "Nächster Abschnitt"),
-                )
-                .inner
-                .clicked();
             copy = ui
                 .add_enabled(
                     !busy && !data.is_null(),
-                    egui::Button::new("Abschnitt kopieren"),
+                    egui::Button::new("Abschnitt kopieren").frame_when_inactive(false),
                 )
                 .clicked();
         });
-        ui.heading("Vollständiger Vergleichswert");
-        ui.label(title);
-        ui.strong(match side.as_str() {
-            "before" => "Vorher",
-            "mine" => "Mein Entwurf",
-            _ => "Gemeinsamer Stand",
-        });
-        ui.small(format!("Abschnitt {page}"));
-        if busy {
-            ui.spinner();
-        } else {
-            let text = s(&data, "text");
-            egui::ScrollArea::vertical()
-                .id_salt("comparison-value-text")
-                .max_height(520.0)
-                .show(ui, |ui| {
-                    ui.add(
-                        egui::TextEdit::multiline(&mut text.as_str())
-                            .font(egui::TextStyle::Monospace)
-                            .desired_width(f32::INFINITY)
-                            .desired_rows(16),
-                    );
-                });
-        }
         if back {
             self.teams.detail = None;
         } else if previous {

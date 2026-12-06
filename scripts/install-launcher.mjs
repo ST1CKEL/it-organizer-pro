@@ -1,11 +1,19 @@
-import { copyFile, mkdir, access } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-const root=fileURLToPath(new URL('../',import.meta.url));
-const source=join(root,'output/linux/IT-Organizer Pro.desktop');
-await access(join(root,'output/linux/IT-Organizer-Pro'));await access(source);
-const directory=join(process.env.XDG_DATA_HOME||join(homedir(),'.local/share'),'applications');
-await mkdir(directory,{recursive:true});
-await copyFile(source,join(directory,'de.it-organizer.pro.desktop'));
-console.log('IT-Organizer Pro ist im persönlichen App-Menü eingetragen.');
+import { resolveExecutable, root } from './app-paths.mjs';
+
+if (process.platform !== 'linux') {
+  console.error('Die Menüinstallation ist für Linux vorgesehen.');
+  process.exit(1);
+}
+const classic = process.argv.includes('--tauri');
+const executable = await resolveExecutable(classic);
+if (!executable) {
+  console.error(classic
+    ? 'IT-Organizer Classic fehlt. Die Tauri-Ausgabe mit npm run build erstellen.'
+    : 'Das native Paket fehlt. Zuerst bash native/scripts/build-linux.sh ausführen.');
+  process.exit(1);
+}
+const args = [join(root, 'native/scripts/install-launcher.sh'), '--executable', executable];
+if (classic) args.push('--classic-icon', join(root, 'src-tauri/icons/128x128.png'));
+execFileSync('bash', args, { stdio: 'inherit' });

@@ -16,6 +16,7 @@ pub(super) fn app_icon() -> egui::IconData {
 }
 
 pub(super) struct Branding {
+    product: egui::TextureHandle,
     publisher: egui::TextureHandle,
 }
 
@@ -29,6 +30,17 @@ impl Branding {
             image.as_raw(),
         );
         Self {
+            product: {
+                let icon = app_icon();
+                ctx.load_texture(
+                    "it-organizer-product",
+                    egui::ColorImage::from_rgba_unmultiplied(
+                        [icon.width as usize, icon.height as usize],
+                        &icon.rgba,
+                    ),
+                    egui::TextureOptions::LINEAR,
+                )
+            },
             publisher: ctx.load_texture(
                 "stickelbroeck-labs-publisher",
                 pixels,
@@ -37,55 +49,62 @@ impl Branding {
         }
     }
 
-    pub fn info(&self, ui: &mut egui::Ui) {
-        let panel = crate::design::surface(ui).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new("App-Info").size(20.0).strong());
-            ui.add_space(12.0);
-            ui.label(RichText::new("IT-Organizer Pro").size(22.0).strong());
-            ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
-            ui.weak("Native Desktop-Ausgabe");
-            ui.add_space(20.0);
-            ui.horizontal(|ui| {
-                let size = self.publisher.size_vec2();
-                egui::Frame::new()
-                    .fill(Color32::from_rgb(11, 59, 102))
-                    .corner_radius(10)
-                    .inner_margin(12)
-                    .show(ui, |ui| {
-                        ui.add(
-                            egui::Image::new((self.publisher.id(), size * (48.0 / size.x)))
-                                .alt_text("Original-Logo von Stickelbroeck Labs"),
-                        );
-                    });
-                ui.add_space(8.0);
-                ui.vertical(|ui| {
-                    ui.weak("Entwickelt von");
-                    ui.strong("Stickelbroeck Labs");
-                    let link = ui.hyperlink_to("stickelbroeck.com", "https://stickelbroeck.com/");
-                    crate::team_ui::track(ui, "publisher-website", &link);
-                    #[cfg(feature = "ui-test")]
-                    {
-                        let focused = link.has_focus();
-                        ui.ctx().data_mut(|d| {
-                            d.insert_temp(egui::Id::unique("test-publisher-link-focus"), focused);
-                        });
-                    }
+    pub fn product(&self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.add(egui::Image::new((
+                self.product.id(),
+                egui::Vec2::splat(36.0),
+            )));
+            ui.label(RichText::new("IT-Organizer Pro").font(egui::FontId::new(
+                21.0,
+                egui::FontFamily::Name("Red Hat Medium".into()),
+            )));
+        });
+    }
+
+    pub fn home_button(&self, ui: &mut egui::Ui) -> egui::Response {
+        let icon = egui::Image::new((self.product.id(), egui::Vec2::splat(32.0)));
+        let name = RichText::new("IT-Organizer Pro").font(egui::FontId::new(
+            21.0,
+            egui::FontFamily::Name("Red Hat Medium".into()),
+        ));
+        ui.scope(|ui| {
+            ui.spacing_mut().button_padding = egui::vec2(4.0, 2.0);
+            ui.add(egui::Button::new((icon, name)).frame_when_inactive(false))
+        })
+            .inner
+            .accessible_name("Zur Startseite")
+            .on_hover_text("Zur Startseite")
+    }
+
+    pub fn publisher(&self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            let size = self.publisher.size_vec2();
+            egui::Frame::new()
+                .fill(Color32::from_rgb(11, 59, 102))
+                .corner_radius(10)
+                .inner_margin(12)
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::Image::new((self.publisher.id(), size * (48.0 / size.x)))
+                            .alt_text("Original-Logo von Stickelbroeck Labs"),
+                    );
                 });
+            ui.add_space(8.0);
+            ui.vertical(|ui| {
+                ui.weak("Entwickelt von");
+                ui.strong("Stickelbroeck Labs");
+                let link = ui.hyperlink_to("stickelbroeck.com", "https://stickelbroeck.com/");
+                crate::team_ui::track(ui, "publisher-website", &link);
+                #[cfg(feature = "ui-test")]
+                {
+                    let focused = link.has_focus();
+                    ui.ctx().data_mut(|d| {
+                        d.insert_temp(egui::Id::unique("test-publisher-link-focus"), focused);
+                    });
+                }
             });
         });
-        #[cfg(feature = "ui-test")]
-        {
-            let visible = ui.clip_rect().contains_rect(panel.response.rect);
-            ui.ctx().data_mut(|d| {
-                d.insert_temp(egui::Id::unique("test-app-info-visible"), visible);
-            });
-            if std::env::var("ITOP_UI_VIEW").as_deref() == Ok("app-info") {
-                panel.response.scroll_to_me(Some(egui::Align::Center));
-            }
-        }
-        #[cfg(not(feature = "ui-test"))]
-        let _ = panel;
     }
 }
 

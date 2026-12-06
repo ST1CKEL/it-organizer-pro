@@ -16,6 +16,7 @@ public sealed partial class Workspace : IDisposable
     int generation;
     bool needsUpgrade;
     long catalogRevision;
+    public long CatalogRevision { get { lock (gate) return catalogRevision; } }
     public string DirectoryPath { get; }
     public string FilePath => Path.Combine(DirectoryPath, "workspace.itvault");
     public Action? Locked;
@@ -98,6 +99,7 @@ public sealed partial class Workspace : IDisposable
             try
             {
                 var next = e is null ? new WorkspaceStore() : CryptoStore.DecryptStore(e, k);
+                next.MigrateBackupSettings();
                 var d = next.Local;
                 if (create)
                     CryptoStore.WriteAtomic(FilePath, CryptoStore.Encrypt(d, k, s));
@@ -158,6 +160,7 @@ public sealed partial class Workspace : IDisposable
             data = null;
             store = null;
             selectedTeam = null;
+            backupFailures.Clear();
             editBases.Clear();
             comparisonSession = null;
             Locked?.Invoke();
@@ -194,21 +197,30 @@ public sealed partial class Workspace : IDisposable
         var encrypted = format3 ? CryptoStore.EncryptStore(next, key!, salt!) : CryptoStore.Encrypt(next.Local, key!, salt!);
         CryptoStore.WriteAtomic(FilePath, encrypted, true);
         next.NativeV3 = format3;
+        var previous = store!;
         store = next;
+        ClearObsoleteBackupFailures(next);
         if (selectedTeam is null) data = next.Local;
         needsUpgrade = false;
+        CleanTeamFiles(next, previous);
     }
 
-    public void Replace(WorkspaceData next, string password)
+    public void Replace(WorkspaceData next, string password) => ReplaceStore(new WorkspaceStore { Local = next }, password);
+
+    internal void ReplaceStore(WorkspaceStore next, string password, long? revision = null, int? expectedGeneration = null)
     {
         lock (gate)
         {
+            if (revision.HasValue && (catalogRevision != revision || generation != expectedGeneration))
+                throw new InvalidOperationException("Der Zielbestand hat sich geändert. Wiederherstellung erneut prüfen.");
             Validation.Password(password);
-            Validation.Check(next);
+            next.Check();
             var s = RandomNumberGenerator.GetBytes(32);
             var k = CryptoStore.Derive(password, s);
             try
             {
+                var encrypted = next.NativeV3 || next.Teams.Count != 0
+                    ? CryptoStore.EncryptStore(next, k, s) : CryptoStore.Encrypt(next.Local, k, s);
                 if (File.Exists(FilePath + ".pre-v2"))
                     File.Move(
                         FilePath + ".pre-v2",
@@ -216,7 +228,7 @@ public sealed partial class Workspace : IDisposable
                     );
                 if (File.Exists(FilePath + ".pre-v3"))
                     File.Move(FilePath + ".pre-v3", FilePath + ".pre-v3.restore-" + Guid.NewGuid().ToString("N"));
-                CryptoStore.WriteAtomic(FilePath, CryptoStore.Encrypt(next, k, s), true);
+                CryptoStore.WriteAtomic(FilePath, encrypted, true);
                 Lock();
             }
             finally
@@ -279,6 +291,7 @@ public sealed partial class Workspace : IDisposable
             key = k;
             salt = s;
             needsUpgrade = false;
+            catalogRevision++;
         }
     }
 
@@ -351,6 +364,9 @@ public sealed partial class Workspace : IDisposable
                 d.Settings.BackupRetention,
                 d.Settings.LastBackup,
                 d.Settings.LastBackupPath,
+                lastBackupAt = BackupDate(d.Settings.LastBackup),
+                nextBackupAt = d.Settings.LastAutomaticBackup > 0
+                    ? BackupDate(d.Settings.LastAutomaticBackup + d.Settings.BackupHours * 3600L) : "",
             },
         });
 

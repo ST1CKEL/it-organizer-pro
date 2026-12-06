@@ -7,16 +7,41 @@ pub(super) struct Commands {
     cursor: usize,
     focus: bool,
     previous_focus: Option<egui::Id>,
+    search_context: Option<egui::Context>,
+    index: Option<CommandIndex>,
 }
 impl Commands {
-    pub fn clear(&mut self) {
+    pub fn invalidate_index(&mut self) {
+        self.index = None;
+    }
+
+    fn close(&mut self) {
+        self.open = false;
         self.query.zeroize();
-        *self = Self::default();
+        if let Some(ctx) = self.search_context.take() {
+            // TextEdit also retains previous queries for Undo under its widget id.
+            ctx.data_mut(|data| {
+                data.remove::<egui::text_edit::TextEditState>(egui::Id::unique("command-search"));
+            });
+        }
+        if let Some(index) = &mut self.index {
+            index.filtered_query = None;
+            index.hits.clear();
+        }
+        self.cursor = 0;
+        self.focus = false;
+        self.previous_focus = None;
+    }
+
+    pub fn clear(&mut self) {
+        self.close();
+        self.invalidate_index();
     }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Action {
     Navigate(Section),
+    Settings(settings_ui::Page),
     Server(String),
     Session(Section),
     NewServer,
@@ -28,20 +53,28 @@ enum Action {
     OpenVnc,
     Lock,
 }
-#[derive(Clone)]
 struct Entry {
     label: String,
     detail: String,
+    document: String,
     action: Action,
 }
-fn entries(snapshot: &Value, selected: &str, ssh: bool, vnc: bool) -> Vec<Entry> {
+impl Entry {
+    fn new(label: String, detail: String, action: Action) -> Self {
+        let document = search::normalize(&format!("{label} {detail}"));
+        Self {
+            label,
+            detail,
+            document,
+            action,
+        }
+    }
+}
+
+fn context_commands(snapshot: &Value, selected: &str, ssh: bool, vnc: bool) -> Vec<Entry> {
     let mut result = Vec::new();
     let mut push = |label: &str, detail: &str, action| {
-        result.push(Entry {
-            label: label.into(),
-            detail: detail.into(),
-            action,
-        })
+        result.push(Entry::new(label.into(), detail.into(), action))
     };
     if ssh {
         push(
@@ -63,10 +96,23 @@ fn entries(snapshot: &Value, selected: &str, ssh: bool, vnc: bool) -> Vec<Entry>
         (Section::AllMaintenance, "Alle Termine"),
         (Section::AllAi, "KI-Freigaben"),
         (Section::Templates, "Vorlagen"),
-        (Section::Settings, "Einstellungen"),
         (Section::Workspaces, "Arbeitsbereiche"),
+        (Section::Home, "Startseite"),
     ] {
         push(label, "Arbeitsbereich öffnen", Action::Navigate(section));
+    }
+    for page in settings_ui::Page::ALL {
+        let detail = match page {
+            settings_ui::Page::Appearance => "Farbschema, Abstände und Tastatur",
+            settings_ui::Page::Backups => "Sicherungsplan und Wiederherstellung",
+            settings_ui::Page::Security => "Master-Passphrase, Sperrzeit und Bestandsverwaltung",
+            settings_ui::Page::About => "Version, Updates und Herausgeber",
+        };
+        push(
+            page.label(),
+            &format!("Einstellungen / {detail}"),
+            Action::Settings(page),
+        );
     }
     let editable = snapshot["context"]["readOnly"] != true;
     if editable {
@@ -81,11 +127,12 @@ fn entries(snapshot: &Value, selected: &str, ssh: bool, vnc: bool) -> Vec<Entry>
             Action::NewCredential,
         );
     }
-    let server = list(snapshot, "servers")
-        .into_iter()
-        .find(|s| s["id"] == selected);
-    if let Some(server) = server {
-        let name = s(&server, "name");
+    let servers = snapshot["servers"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    if let Some(server) = servers.iter().find(|s| s["id"] == selected) {
+        let name = s(server, "name");
         for (label, action) in [
             ("Server bearbeiten", Action::EditServer),
             ("Adresse kopieren", Action::CopyAddress),
@@ -97,8 +144,12 @@ fn entries(snapshot: &Value, selected: &str, ssh: bool, vnc: bool) -> Vec<Entry>
             push(label, &name, action);
         }
         if server["archived"] != true {
-            if s(&server, "protocol") == "SSH" {
-                push("SSH verbinden", &name, Action::ConnectSsh);
+            if s(server, "protocol") == "SSH" {
+                push(
+                    workspace_ui::ssh_step(snapshot, server).label(),
+                    &name,
+                    Action::ConnectSsh,
+                );
             }
             push("VNC öffnen", &name, Action::OpenVnc);
         }
@@ -120,37 +171,90 @@ fn entries(snapshot: &Value, selected: &str, ssh: bool, vnc: bool) -> Vec<Entry>
         "Arbeitsbereich und laufende Verbindungen schließen",
         Action::Lock,
     );
-    let mut servers = list(snapshot, "servers");
-    servers.sort_by(|a, b| navigation::natural_cmp(&s(a, "name"), &s(b, "name")));
-    for server in servers {
-        let detail = format!(
-            "{}{}{}",
-            s(&server, "host"),
-            if s(&server, "project").is_empty() {
-                String::new()
-            } else {
-                format!(" / {}", s(&server, "project"))
-            },
-            if server["archived"] == true {
-                " / Archiv"
-            } else {
-                ""
-            }
-        );
-        result.push(Entry {
-            label: s(&server, "name"),
-            detail,
-            action: Action::Server(s(&server, "id")),
-        });
-    }
     result
 }
-fn matching(entries: Vec<Entry>, query: &str) -> Vec<Entry> {
-    let query = search::Query::new(query);
-    entries
-        .into_iter()
-        .filter(|entry| query.matches(&format!("{} {}", entry.label, entry.detail)))
-        .collect()
+
+/// Server names and addresses change with the snapshot. The much smaller set of
+/// contextual commands also follows the selected server and connected sessions.
+struct CommandIndex {
+    servers: Vec<Entry>,
+    commands: Vec<Entry>,
+    context: Option<(String, bool, bool)>,
+    filtered_query: Option<zeroize::Zeroizing<String>>,
+    hits: Vec<usize>,
+}
+
+impl CommandIndex {
+    fn new(snapshot: &Value) -> Self {
+        let mut servers: Vec<_> = snapshot["servers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|server| {
+                let mut detail = s(server, "host");
+                if let Some(project) = server["project"].as_str().filter(|p| !p.is_empty()) {
+                    detail.push_str(" / ");
+                    detail.push_str(project);
+                }
+                if server["archived"] == true {
+                    detail.push_str(" / Archiv");
+                }
+                Entry::new(s(server, "name"), detail, Action::Server(s(server, "id")))
+            })
+            .collect();
+        servers.sort_by(|a, b| navigation::natural_cmp(&a.label, &b.label));
+        Self {
+            servers,
+            commands: Vec::new(),
+            context: None,
+            filtered_query: None,
+            hits: Vec::new(),
+        }
+    }
+
+    fn refresh(
+        &mut self,
+        snapshot: &Value,
+        selected: &str,
+        ssh: bool,
+        vnc: bool,
+        query: &str,
+    ) -> bool {
+        if !self.context.as_ref().is_some_and(|(id, old_ssh, old_vnc)| {
+            id == selected && *old_ssh == ssh && *old_vnc == vnc
+        }) {
+            self.commands = context_commands(snapshot, selected, ssh, vnc);
+            self.context = Some((selected.into(), ssh, vnc));
+            self.filtered_query = None;
+        }
+        if self
+            .filtered_query
+            .as_ref()
+            .is_some_and(|previous| previous.as_str() == query)
+        {
+            return false;
+        }
+        self.filtered_query = Some(zeroize::Zeroizing::new(query.to_owned()));
+        let query = search::Query::new(query);
+        self.hits.clear();
+        self.hits.extend(
+            self.commands
+                .iter()
+                .chain(&self.servers)
+                .enumerate()
+                .filter_map(|(i, entry)| query.matches_normalized(&entry.document).then_some(i)),
+        );
+        true
+    }
+
+    fn result(&self, position: usize) -> Option<&Entry> {
+        let &i = self.hits.get(position)?;
+        if i < self.commands.len() {
+            self.commands.get(i)
+        } else {
+            self.servers.get(i - self.commands.len())
+        }
+    }
 }
 pub(super) fn shortcut(events: &[egui::Event]) -> bool {
     events.iter().any(|event| matches!(event,egui::Event::Key { key:egui::Key::P, pressed:true, repeat:false, modifiers,.. } if modifiers.command && modifiers.shift && !modifiers.alt))
@@ -162,7 +266,9 @@ impl App {
             || self.scan.is_some()
             || !self.secret.is_empty()
             || self.output.is_some()
-            || !list(&self.status["broker"], "pending").is_empty()
+            || self.status["broker"]["pending"]
+                .as_array()
+                .is_some_and(|items| !items.is_empty())
     }
     pub(super) fn open_commands(&mut self, ctx: &egui::Context) {
         if !self.unlocked || self.has_dialog() {
@@ -170,6 +276,7 @@ impl App {
         }
         if !self.commands.open {
             self.commands.previous_focus = ctx.memory(|m| m.focused());
+            self.commands.search_context = Some(ctx.clone());
             self.commands.query.zeroize();
             self.commands.cursor = 0;
         }
@@ -180,7 +287,7 @@ impl App {
     }
     fn close_commands(&mut self, ctx: &egui::Context) {
         let previous = self.commands.previous_focus;
-        self.commands.clear();
+        self.commands.close();
         if let Some(id) = previous {
             ctx.memory_mut(|m| m.request_focus(id));
         }
@@ -206,30 +313,71 @@ impl App {
             return;
         }
         let mut chosen = None;
-        let response=egui::Modal::new(egui::Id::unique("commands")).frame(design::dialog(ctx)).show(ctx,|ui| {
-            ui.set_width((ctx.content_rect().width()-80.0).clamp(260.0,620.0));
-            ui.horizontal(|ui| { ui.heading("Befehle");ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui| {ui.weak("Strg/Cmd + Umschalt + P");}); });
-            let search=ui.add(egui::TextEdit::singleline(&mut self.commands.query).id(egui::Id::unique("command-search")).hint_text("Server, Bereich oder Aktion suchen …").desired_width(f32::INFINITY));
-            if self.commands.focus {search.request_focus();self.commands.focus=false;}
-            if search.changed() {self.commands.cursor=0;}
-            let entries=matching(entries(&self.snapshot,&self.selected,self.ssh_connected,self.vnc_connected),&self.commands.query);
-            if down {self.commands.cursor=(self.commands.cursor+1).min(entries.len().saturating_sub(1));}
-            if up {self.commands.cursor=self.commands.cursor.saturating_sub(1);}
-            self.commands.cursor=self.commands.cursor.min(entries.len().saturating_sub(1));
-            ui.separator();
-            egui::ScrollArea::vertical().id_salt("command-results").max_height((ctx.content_rect().height()-250.0).clamp(100.0,400.0)).auto_shrink([false,false]).show(ui,|ui| {
-                if entries.is_empty() {ui.label("Keine passenden Server oder Befehle. Versuche einen anderen Suchbegriff.");}
-                for (index,entry) in entries.iter().enumerate() {
-                    let selected=index==self.commands.cursor;
-                    let response=design::nav(ui,selected,&format!("{}\n{}",entry.label,entry.detail),52.0);
-                    if response.clicked() {chosen=Some(entry.action.clone());}
-                    if selected && (up || down || search.changed()) {response.scroll_to_me(Some(egui::Align::Center));}
+        let response = design::modal(ctx, "commands").show(ctx, |ui| {
+                ui.set_width(design::dialog_width(ctx, 600.0));
+                ui.horizontal(|ui| {
+                    design::dialog_header(ui, "Befehle");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(RichText::new(if cfg!(target_os = "macos") {
+                            "⌘ + Umschalt + P"
+                        } else {
+                            "Strg + Umschalt + P"
+                        }).small().weak());
+                    });
+                });
+                let input = ui.add(egui::TextEdit::singleline(&mut self.commands.query)
+                    .id(egui::Id::unique("command-search"))
+                    .hint_text("Server, Bereich oder Aktion suchen …")
+                    .desired_width(f32::INFINITY))
+                    .accessible_name("Server, Bereich oder Aktion suchen");
+                if self.commands.focus {
+                    input.request_focus();
+                    self.commands.focus = false;
+                }
+                let index = self.commands.index.get_or_insert_with(|| CommandIndex::new(&self.snapshot));
+                let changed = index.refresh(&self.snapshot, &self.selected, self.ssh_connected, self.vnc_connected, &self.commands.query);
+                let count = index.hits.len();
+                if changed {
+                    self.commands.cursor = 0;
+                }
+                if down {
+                    self.commands.cursor = (self.commands.cursor + 1).min(count.saturating_sub(1));
+                }
+                if up {
+                    self.commands.cursor = self.commands.cursor.saturating_sub(1);
+                }
+                let row_height = if ui.available_width() >= 460.0 { 34.0 } else { 48.0 };
+                let row_step = row_height + ui.spacing().item_spacing.y;
+                let height = (ctx.content_rect().height() - 210.0).clamp(48.0, 360.0)
+                    .min((count.max(1) as f32 * row_step).max(48.0));
+                let mut scroll = egui::ScrollArea::vertical().id_salt("command-results")
+                    .max_height(height).auto_shrink([false, true]);
+                if changed || up || down {
+                    // The keyboard selection may be outside the virtualized range.
+                    let top = self.commands.cursor as f32 * row_step;
+                    scroll = scroll.vertical_scroll_offset((top - (height - row_height) * 0.5).max(0.0));
+                }
+                if count == 0 {
+                    scroll.show(ui, |ui| { ui.label("Keine passenden Server oder Befehle. Versuche einen anderen Suchbegriff."); });
+                } else {
+                    scroll.show_rows(ui, row_height, count, |ui, visible| {
+                        for position in visible {
+                            let entry = index.result(position).expect("visible row is a result");
+                            if navigation::result_row(ui, position == self.commands.cursor, &entry.label, &entry.detail, row_height).clicked() {
+                                chosen = Some(entry.action.clone());
+                            }
+                        }
+                    });
+                }
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    ui.small(format!("{count} Treffer"));
+                    ui.label(RichText::new("↑ ↓ auswählen   Eingabe öffnen   Esc schließen").small().weak());
+                });
+                if enter {
+                    chosen = index.result(self.commands.cursor).map(|entry| entry.action.clone());
                 }
             });
-            ui.separator();
-            ui.small(format!("{} Treffer · ↑ ↓ Auswählen · Eingabe Öffnen · Esc Schließen",entries.len()));
-            if enter {chosen=entries.get(self.commands.cursor).map(|entry|entry.action.clone());}
-        });
         if let Some(action) = chosen {
             self.close_commands(ctx);
             self.run_command(action);
@@ -243,17 +391,19 @@ impl App {
         }
         let server = self.server();
         match action {
+            Action::Navigate(Section::Home) => self.show_home(),
             Action::Navigate(section) => self.section = section,
+            Action::Settings(page) => {
+                self.settings_page = page;
+                self.section = Section::Settings;
+            }
             Action::Server(id) => {
-                if let Some(server) = list(&self.snapshot, "servers")
-                    .iter()
-                    .find(|server| server["id"] == id)
+                if let Some(server) = self.snapshot["servers"]
+                    .as_array()
+                    .and_then(|servers| servers.iter().find(|server| server["id"] == id))
                 {
                     let archived = server["archived"] == true;
-                    self.reset_server_filters();
-                    self.archived = archived;
-                    self.selected = id;
-                    self.section = Section::Overview;
+                    self.open_directory_server(id, archived, Section::Overview);
                 }
             }
             Action::Session(section) => self.show_session(section),
@@ -267,27 +417,14 @@ impl App {
                 self.form = Some(forms::server(server, &self.snapshot))
             }
             Action::NewNote if !server.is_null() => self.note_form(Value::Null),
-            Action::CopyAddress if !server.is_null() => self.copy_text(
-                format!(
-                    "{}{}:{}",
-                    if s(&server, "user").is_empty() {
-                        String::new()
-                    } else {
-                        format!("{}@", s(&server, "user"))
-                    },
-                    s(&server, "host"),
-                    server["port"]
-                ),
-                false,
-            ),
+            Action::CopyAddress if !server.is_null() => {
+                self.copy_text(workspace_ui::endpoint(&server), false)
+            }
             Action::ConnectSsh if !server.is_null() && server["archived"] != true => {
                 self.start_ssh(&server)
             }
             Action::OpenVnc if !server.is_null() && server["archived"] != true => {
-                self.section = Section::Vnc;
-                if !server["vnc"].is_object() {
-                    self.vnc_form(&server);
-                }
+                self.open_vnc(&server);
             }
             _ => {}
         }
@@ -299,44 +436,98 @@ mod tests {
     #[test]
     fn command_results_search_visible_fields_and_keep_context_safe() {
         let snapshot = json!({"servers":[{"id":"opaque-id","name":"München 2","host":"192.0.2.5","project":"Produktion","protocol":"SSH","password":"secret-not-searchable"},{"id":"old","name":"Archiv","archived":true,"host":"old.example","protocol":"SSH"}],"credentials":[{"name":"hidden-credential","value":"hidden-value"}]});
-        let all = entries(&snapshot, "opaque-id", true, true);
-        let results = matching(all.clone(), "muenchen produktion");
-        assert_eq!(results.len(), 1);
-        assert_eq!(results[0].action, Action::Server("opaque-id".into()));
+        let mut index = CommandIndex::new(&snapshot);
+        assert!(index.refresh(&snapshot, "opaque-id", true, true, "muenchen produktion"));
+        assert_eq!(index.hits.len(), 1);
+        assert_eq!(
+            index.result(0).unwrap().action,
+            Action::Server("opaque-id".into())
+        );
         for value in [
             "secret-not-searchable",
             "opaque-id",
             "hidden-credential",
             "hidden-value",
         ] {
-            assert!(matching(all.clone(), value).is_empty());
+            index.refresh(&snapshot, "opaque-id", true, true, value);
+            assert!(index.hits.is_empty());
         }
-        assert!(all.iter().any(|e| e.action == Action::ConnectSsh));
+        let has = |index: &CommandIndex, action| {
+            (0..index.hits.len()).any(|i| index.result(i).unwrap().action == action)
+        };
+        index.refresh(&snapshot, "opaque-id", true, true, "");
+        assert!(has(&index, Action::ConnectSsh) && has(&index, Action::Session(Section::Ssh)));
+        assert!(!index.refresh(&snapshot, "opaque-id", true, true, ""));
+        assert!(index.refresh(&snapshot, "old", false, false, ""));
+        assert!(!has(&index, Action::ConnectSsh) && !has(&index, Action::OpenVnc));
         assert!(
-            all.iter()
-                .any(|e| e.action == Action::Session(Section::Ssh))
-        );
-        assert!(
-            !entries(&snapshot, "old", false, false)
-                .iter()
-                .any(|e| e.action == Action::ConnectSsh || e.action == Action::OpenVnc)
+            !has(&index, Action::Session(Section::Ssh))
+                && !has(&index, Action::Session(Section::Vnc))
         );
     }
+
+    #[test]
+    fn invalidation_rebuilds_large_catalog_and_lock_drops_search_data() {
+        let mut servers = (0..3000)
+            .rev()
+            .map(|i| {
+                json!({
+                    "id":i.to_string(), "name":format!("Knoten {i}"), "host":"old.example"
+                })
+            })
+            .collect::<Vec<_>>();
+        let snapshot = json!({"servers":servers});
+        let mut palette = Commands::default();
+        let index = palette.index.insert(CommandIndex::new(&snapshot));
+        index.refresh(&snapshot, "", false, false, "old.example");
+        assert_eq!(index.hits.len(), 3000);
+        assert_eq!(index.result(2999).unwrap().label, "Knoten 2999");
+        assert!(!index.refresh(&snapshot, "", false, false, "old.example"));
+        palette.query = "old.example".into();
+        palette.close();
+        assert!(
+            palette.query.is_empty() && palette.index.as_ref().unwrap().filtered_query.is_none()
+        );
+        servers.truncate(1);
+        servers[0]["host"] = json!("new.example");
+        let new_snapshot = json!({"servers":servers});
+        palette.invalidate_index();
+        let index = palette
+            .index
+            .get_or_insert_with(|| CommandIndex::new(&new_snapshot));
+        index.refresh(&new_snapshot, "", false, false, "old.example");
+        assert!(index.hits.is_empty());
+        index.refresh(&new_snapshot, "", false, false, "new.example");
+        assert_eq!(index.result(0).unwrap().label, "Knoten 2999");
+        let ctx = egui::Context::default();
+        let widget_id = egui::Id::unique("command-search");
+        egui::text_edit::TextEditState::default().store(&ctx, widget_id);
+        palette.search_context = Some(ctx.clone());
+        palette.clear();
+        assert!(palette.index.is_none() && palette.query.is_empty());
+        assert!(egui::text_edit::TextEditState::load(&ctx, widget_id).is_none());
+    }
+
     #[test]
     fn readonly_workspace_keeps_navigation_and_copy_without_edit_commands() {
         let snapshot = json!({"context":{"readOnly":true},"servers":[{"id":"server","name":"Production","host":"192.0.2.8","protocol":"SSH"}]});
-        let actions = entries(&snapshot, "server", false, false)
-            .into_iter()
-            .map(|e| e.action)
+        let mut index = CommandIndex::new(&snapshot);
+        index.refresh(&snapshot, "server", false, false, "");
+        let actions = (0..index.hits.len())
+            .map(|i| &index.result(i).unwrap().action)
             .collect::<Vec<_>>();
-        assert!(actions.contains(&Action::CopyAddress));
-        assert!(actions.contains(&Action::Server("server".into())));
-        assert!(actions.contains(&Action::Navigate(Section::Workspaces)));
+        assert!(actions.contains(&&Action::CopyAddress));
+        assert!(actions.contains(&&Action::Server("server".into())));
+        assert!(actions.contains(&&Action::Navigate(Section::Workspaces)));
+        for page in settings_ui::Page::ALL {
+            assert!(actions.contains(&&Action::Settings(page)));
+        }
         assert!(!actions.iter().any(|a| matches!(
             a,
             Action::NewServer | Action::NewCredential | Action::EditServer | Action::NewNote
         )));
     }
+
     #[test]
     fn shortcut_requires_explicit_command_shift_and_does_not_repeat() {
         let key = |modifiers, repeat| egui::Event::Key {

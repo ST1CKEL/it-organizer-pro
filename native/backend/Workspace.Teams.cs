@@ -42,20 +42,10 @@ public sealed partial class Workspace
         if (new FileInfo(path).Length > limit) throw new InvalidDataException("Lokale Teamdatei ist zu groß.");
         return File.ReadAllBytes(path);
     }
-    TeamState Cache(TeamProfile profile) => JsonSerializer.Deserialize<TeamState>(ReadTeamFile(profile.Id, ".cache"), TeamJson.Options)
+    static string CacheSuffix(TeamProfile profile) => profile.CacheHash.Length == 0 ? ".cache" : ".cache-" + profile.CacheHash;
+    TeamState Cache(TeamProfile profile) => JsonSerializer.Deserialize<TeamState>(ReadTeamFile(profile.Id, CacheSuffix(profile)), TeamJson.Options)
         ?? throw new InvalidDataException("Lokaler Teamstand fehlt.");
     static string OutboxSuffix(TeamPending pending, string kind) => "." + kind + "-" + pending.OperationId.ToString("N");
-    void DropDraftFiles(Guid id, TeamPending? pending)
-    {
-        if (pending is null) return;
-        foreach (var suffix in new[] { ".draft", ".base" })
-        {
-            var path = TeamPath(id, OutboxSuffix(pending, suffix[1..]));
-            try { CryptoStore.SafePath(path); if (File.Exists(path)) File.Delete(path); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
-    }
     public IDisposable ExpectEdit(string context, long revision, string token = "")
     {
         var previous = editExpectation.Value;
@@ -126,7 +116,8 @@ public sealed partial class Workspace
             profiles = store!.Teams.Select(p => new
             {
                 id = p.Id.ToString("N"), teamId = p.TeamId, p.Name, p.MemberName, p.Address, p.Recipient,
-                p.Joined, p.Revoked, pending = p.Pending?.Kind ?? "", cached = File.Exists(TeamPath(p.Id, ".cache")),
+                p.Joined, p.Revoked, pending = p.Pending?.Kind ?? "", pendingInventory = p.Pending?.InventoryDigest is { Length: > 0 },
+                cached = File.Exists(TeamPath(p.Id, CacheSuffix(p))),
             }).ToArray(),
             members = (active?.State.Members ?? []).Select(m => new { m.Id, m.Name, role = m.Role.ToString().ToLowerInvariant(), m.Recipient }).ToArray(),
             invitations = (active?.State.Invitations ?? []).Select(i => new { i.Id, i.Name, role = i.Role.ToString().ToLowerInvariant(), i.Recipient, i.ExpiresAt }).ToArray(),
@@ -135,14 +126,18 @@ public sealed partial class Workspace
     void SavePersonal(WorkspaceData draft)
     {
         var next = Json.Clone(store!);
+        var planChanged = draft.Settings.BackupDirectory != data!.Settings.BackupDirectory
+            || draft.Settings.BackupPassphrase != data.Settings.BackupPassphrase;
         if (selectedTeam is null) next.Local = draft;
         else
         {
-            next.Local.Settings = Json.Clone(draft.Settings);
+            next.Local.Settings.IdleMinutes = draft.Settings.IdleMinutes;
             var profile = next.Teams.Single(p => p.Id == selectedTeam.Profile);
+            profile.BackupSettings = Json.Clone(draft.Settings);
             profile.HostPins = Json.Clone(draft.HostPins); profile.Audit = Json.Clone(draft.Audit);
         }
         SaveStore(next); data = draft; catalogRevision++;
+        if (planChanged) backupFailures.Remove(BackupId(selectedTeam?.Profile));
     }
     T ChangeCore<T>(Func<WorkspaceData, T> action)
     {
@@ -225,13 +220,21 @@ public sealed partial class Workspace
     }
     static string[] Recipients(TeamState state) => state.Members.Select(m => m.Recipient)
         .Concat(state.Invitations.Where(i => i.ExpiresAt > state.ServerTime).Select(i => i.Recipient)).Distinct().ToArray();
-    async Task<WorkspaceData> Decode(TeamProfile profile, TeamState state, Work work)
+    static void ValidateTeamState(TeamProfile profile, TeamState state)
     {
-        if (state.Id != profile.TeamId || state.Revision < 1 || state.Members.Length is < 1 or > 64
-            || state.Invitations.Length > 64 || state.Members.Select(m => m.Id).Distinct().Count() != state.Members.Length
+        if (state.Id != profile.TeamId || state.Revision < 1 || state.Members is not { Length: >= 1 and <= 64 }
+            || state.Ciphertext is null || state.Invitations is not { Length: <= 64 } || state.Members.Select(m => m.Id).Distinct().Count() != state.Members.Length
             || !state.Members.Any(m => m.Id == profile.MemberId && m.Recipient == profile.Recipient))
             throw new InvalidDataException("Teamstand passt nicht zur bestätigten Mitgliedschaft.");
-        var plain = await TeamCrypto.Decrypt(profile.Identity, state.Ciphertext, work.Cancel);
+    }
+    Task<WorkspaceData> Decode(TeamProfile profile, TeamState state, Work work)
+    {
+        ValidateTeamState(profile, state);
+        return DecodePayload(profile, state.Ciphertext, work.Cancel);
+    }
+    async Task<WorkspaceData> DecodePayload(TeamProfile profile, byte[] cipher, CancellationToken cancel)
+    {
+        var plain = await TeamCrypto.Decrypt(profile.Identity, cipher, cancel);
         try
         {
             return (JsonSerializer.Deserialize<SharedPayload>(plain, Json.Options)
@@ -243,7 +246,6 @@ public sealed partial class Workspace
     void CommitState(Guid profileId, TeamState state, WorkspaceData content, bool clearPending)
     {
         var next = Json.Clone(store!); var profile = next.Teams.Single(p => p.Id == profileId);
-        var priorPending = profile.Pending;
         if (selectedTeam?.Profile == profileId && state.Revision < selectedTeam.State.Revision)
             throw new InvalidDataException("Der Dienst hat einen älteren Stand geliefert. Wiederherstellung ausdrücklich prüfen.");
         profile.Name = state.Name; profile.MemberName = state.Members.Single(m => m.Id == profile.MemberId).Name;
@@ -255,16 +257,17 @@ public sealed partial class Workspace
         }
         profile.IssuedInvitations.RemoveAll(i => !state.Invitations.Any(p => p.Id == i.Id));
         if (clearPending) { profile.Pending = null; comparisonSession = null; }
-        WriteTeamFile(profileId, ".cache", JsonSerializer.SerializeToUtf8Bytes(state, TeamJson.Options));
+        var cacheBytes = JsonSerializer.SerializeToUtf8Bytes(state, TeamJson.Options);
+        profile.CacheHash = Convert.ToHexStringLower(SHA256.HashData(cacheBytes));
+        WriteTeamFile(profileId, CacheSuffix(profile), cacheBytes);
         SaveStore(next);
         if (selectedTeam?.Profile == profileId)
         {
             content.HostPins = Json.Clone(profile.HostPins); content.Audit = Json.Clone(profile.Audit);
-            content.Settings = Json.Clone(store!.Local.Settings);
+            content.Settings = TeamSettings(profile);
             selectedTeam.State = state; selectedTeam.Connection = "online"; selectedTeam.OfflineOnly = false; data = content;
         }
         catalogRevision++;
-        if (clearPending) DropDraftFiles(profileId, priorPending);
     }
     void RecordTeamFailure(Guid id, Work work, Exception exception)
     {
@@ -291,7 +294,7 @@ public sealed partial class Workspace
             lock (gate)
             {
                 Current(work);
-                var profile = new TeamProfile { Identity = identity.Identity, Recipient = identity.Recipient, Token = TeamStoreToken() };
+                var profile = new TeamProfile { Identity = identity.Identity, Recipient = identity.Recipient, Token = TeamStoreToken(), BackupSettings = new Settings() };
                 var next = Json.Clone(store!); next.Teams.Add(profile); SaveStore(next); catalogRevision++;
                 return new { id = profile.Id.ToString("N"), profile.Recipient };
             }
@@ -300,7 +303,8 @@ public sealed partial class Workspace
     }
     static string TeamStoreToken() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
     static string TokenHash(string token) => Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));
-    public async Task<object> CreateTeam(Guid profileId, string address, string name, string memberName, string bootstrap, bool shareLocal)
+    public async Task<object> CreateTeam(Guid profileId, string address, string name, string memberName, string bootstrap, bool shareLocal,
+        InventorySelection? inventory = null, string inventoryDigest = "", bool confirmed = false)
     {
         address = TeamClient.ValidateAddress(address).AbsoluteUri;
         Validation.Text(name, 128, "Arbeitsbereich", true); Validation.Text(memberName, 128, "Mitglied", true);
@@ -313,17 +317,36 @@ public sealed partial class Workspace
             {
                 Current(work); profile = Json.Clone(Profile(profileId));
                 if (profile.Joined || profile.Pending is { Kind: not "create" }) throw new InvalidOperationException("Einen neuen vorbereiteten Zugang wählen.");
+                if (inventory is not null || profile.Pending?.InventoryDigest is { Length: > 0 })
+                {
+                    if (!confirmed || shareLocal)
+                        throw new InvalidOperationException("Die geprüfte Inventarfreigabe separat und ausdrücklich bestätigen.");
+                    if (inventory is not null && profile.Pending is { } pending
+                        && (pending.InventoryDigest.Length == 0 || pending.InventoryDigest != inventoryDigest))
+                        throw new InvalidOperationException("Die vorbereitete Freigabe gehört zu einer anderen Auswahl.");
+                }
                 if (profile.Pending is not null && (profile.Address != address || profile.Name != name || profile.MemberName != memberName))
                     throw new InvalidOperationException("Unbestätigte Einrichtung mit denselben Angaben erneut prüfen.");
             }
             if (profile.Pending is null)
             {
                 byte[] plain;
-                lock (gate) { Current(work); plain = JsonSerializer.SerializeToUtf8Bytes(SharedPayload.From(shareLocal ? store!.Local : new WorkspaceData()), Json.Options); }
-                try { cipher = await TeamCrypto.Encrypt([profile.Recipient], plain, work.Cancel); }
+                lock (gate)
+                {
+                    Current(work);
+                    var payload = inventory is null ? SharedPayload.From(shareLocal ? store!.Local : new WorkspaceData())
+                        : ProjectInventory(profileId, inventory);
+                    plain = JsonSerializer.SerializeToUtf8Bytes(payload, Json.Options);
+                }
+                try
+                {
+                    if (inventory is not null && Convert.ToHexStringLower(SHA256.HashData(plain)) != inventoryDigest)
+                        throw new InvalidOperationException("Die Inventarvorschau passt nicht mehr zur Auswahl. Vorschau erneut prüfen.");
+                    cipher = await TeamCrypto.Encrypt([profile.Recipient], plain, work.Cancel);
+                }
                 finally { CryptographicOperations.ZeroMemory(plain); }
                 profile.Address = address; profile.Name = name; profile.MemberName = memberName; profile.TeamId = Guid.NewGuid();
-                profile.Pending = new TeamPending { Kind = "create" };
+                profile.Pending = new TeamPending { Kind = "create", InventoryDigest = inventory is null ? "" : inventoryDigest };
                 lock (gate)
                 {
                     Current(work); WriteTeamFile(profileId, OutboxSuffix(profile.Pending, "draft"), cipher);
@@ -411,7 +434,7 @@ public sealed partial class Workspace
                 else
                 {
                     content.HostPins = Json.Clone(profile.HostPins); content.Audit = Json.Clone(profile.Audit);
-                    content.Settings = Json.Clone(store!.Local.Settings); data = content; catalogRevision++;
+                    content.Settings = TeamSettings(profile); data = content; catalogRevision++;
                 }
                 return Snapshot();
             }

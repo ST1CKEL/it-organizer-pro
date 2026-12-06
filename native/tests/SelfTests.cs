@@ -49,8 +49,10 @@ public static class SelfTests
             var status = JsonSerializer.SerializeToElement(await Call("status", new { }), Json.Options);
             Check(
                 status.GetProperty("workspace").GetProperty("version").GetString() == Updates.Current
-                    && Version.Parse(Updates.Current) == new Version(1, 1, 0),
-                "workspace status and update comparison report the current 1.1.0 release"
+                    && Updates.Current == (OperatingSystem.IsLinux()
+                        ? File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "linux-version.txt")).Trim()
+                        : "1.1.0"),
+                "workspace status and update comparison report the current platform release"
             );
             Check(
                 w.Clone().Servers.Count == 0 && w.Clone().Keys.Count == 0,
@@ -72,7 +74,7 @@ public static class SelfTests
                 !onDisk.Contains("own-server") && !onDisk.Contains("192.0.2.100"),
                 "server metadata encrypted at rest"
             );
-            await Call("generate-key", new { name = "first-key", serverId = server.Id });
+            await Call("generate-key", new { name = "first-key", serverId = server.Id, expectedKeyId = "" });
             var d = w.Clone();
             var key = d.Keys.Single();
             Check(
@@ -83,6 +85,12 @@ public static class SelfTests
                 Keys.Parse(d.PrivateKeys[key.Id].Pem, "", "").Fingerprint == key.Fingerprint,
                 "generated key accepted by independent SSH.NET parser"
             );
+            await Rejected(
+                () => Call("generate-key", new { name = "stale", serverId = server.Id, expectedKeyId = "" }),
+                "a changed assignment invalidates a previous confirmation"
+            );
+            Check(w.Clone().Keys.Count == 1 && w.Clone().Servers.Single().KeyId == key.Id,
+                "a stale confirmation creates no key and preserves the assignment");
             await Call(
                 "save-credential",
                 new
@@ -137,6 +145,11 @@ public static class SelfTests
                 }
             );
             Check(w.Clone().Servers.Single().Repositories.Count == 1, "Git assignment persists");
+            var repository = w.Clone().Servers.Single().Repositories.Single();
+            await Rejected(
+                () => Call("assign-key", new { keyId = key.Id, serverId = server.Id, repositoryId = repository.Id, expectedKeyId = "outdated" }),
+                "repository assignment also requires its confirmed prior key"
+            );
             var reminder = new Reminder
             {
                 Title = "Review",
@@ -392,19 +405,7 @@ public static class SelfTests
             },
             "changed signed metadata rejected"
         );
-        Check(
-            Updates.TrustedUrl(
-                "https://stickelbroeck.com/downloads/it-organizer-pro/native/pkg.tar.gz"
-            )
-                && !Updates.TrustedUrl(
-                    "https://stickelbroeck.com.evil.test/downloads/it-organizer-pro/pkg"
-                )
-                && !Updates.TrustedUrl("http://stickelbroeck.com/downloads/it-organizer-pro/pkg")
-                && !Updates.TrustedUrl(
-                    "https://stickelbroeck.com/downloads/it-organizer-pro/pkg?token=x"
-                ),
-            "update downloads constrained to intended HTTPS origin and directory"
-        );
+        await UpdateTests.Run(dir);
         using (var w = new Workspace(Path.Combine(dir, "recovery-tests")))
         using (var broker = new Broker(w))
         {
@@ -481,6 +482,33 @@ public static class SelfTests
                 File.Exists(foreign) && w.Clone().Settings.LastBackup > 0,
                 "automatic backup verified without deleting another workspace's backup"
             );
+            var savedPlan = w.Clone().Settings;
+            var oldForm = JsonSerializer.SerializeToElement(await Call("snapshot", new { }), Json.Options)
+                .GetProperty("settings");
+            await Call("save-settings", new { backupContext = "local", settings = oldForm });
+            await Call("save-settings", new { backupContext = "local", settings = new { idleMinutes = 9 } });
+            var afterLockChange = w.Clone().Settings;
+            Check(afterLockChange.IdleMinutes == 9
+                && afterLockChange.BackupPassphrase == savedPlan.BackupPassphrase
+                && afterLockChange.LastAutomaticBackup == savedPlan.LastAutomaticBackup
+                && afterLockChange.LastBackupPath == savedPlan.LastBackupPath,
+                "security page and legacy snapshot keep the active backup plan and verified history");
+            await Task.WhenAll(
+                Task.Run(() => Call("save-settings", new { settings = new { idleMinutes = 11 } })),
+                Task.Run(() => Call("save-settings", new { settings = new {
+                    backupDirectory = backupDir, backupPassphrase = "", backupHours = 48, backupRetention = 3
+                } }))
+            );
+            await Rejected(() => Call("save-settings", new { settings = new { idleMinutes = 10, backupRetention = 0 } }),
+                "invalid partial settings rejected atomically");
+            w.Lock();
+            w.Unlock("new-master-passphrase", false);
+            var edited = w.Clone().Settings;
+            Check(edited.IdleMinutes == 11 && edited.BackupDirectory == backupDir && edited.BackupHours == 48
+                && edited.BackupRetention == 3 && edited.BackupPassphrase == savedPlan.BackupPassphrase
+                && edited.LastAutomaticBackup == 0 && edited.LastBackup == savedPlan.LastBackup
+                && edited.LastBackupPath == savedPlan.LastBackupPath,
+                "concurrent edits from both settings pages survive reopen with their combined values");
             var legacy = JsonSerializer.SerializeToElement(
                 new
                 {

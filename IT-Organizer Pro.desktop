@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=IT-Organizer Pro
+Comment=Server, Zugänge und Dokumentation auf deinem Gerät
+Exec=sh -c "exec node \\"\\$(dirname -- \\"\\$1\\")/scripts/launch.mjs\\"" it-organizer %k
+Icon=network-server
+Terminal=false
+Categories=Utility;

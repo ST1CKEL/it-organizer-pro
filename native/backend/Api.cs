@@ -27,13 +27,9 @@ public sealed class Api(Workspace workspace)
 
     public Broker Broker { get; set; } = null!;
     public SystemLock? Monitor { get; set; }
-    readonly System.Collections.Concurrent.ConcurrentDictionary<
-        string,
-        (WorkspaceData Data, long Expires, string Kind)
-    > previews = new();
+    sealed record PreviewEntry(WorkspaceData Data, WorkspaceStore? Device, long Revision, int Generation, long Expires, string Kind);
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, PreviewEntry> previews = new();
     readonly object previewGate = new();
-    long backupRetryAfter;
-    string backupError = "";
 
     public static string S(JsonElement a, string name, string fallback = "") =>
         a.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String
@@ -59,14 +55,15 @@ public sealed class Api(Workspace workspace)
             return new
             {
                 workspace = Workspace.Status(),
+                today = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
                 broker = Broker.State(),
                 systemLock = Monitor?.Status(),
-                backupError,
+                backupError = Workspace.BackupError,
             };
         if (method == "unlock")
         {
-            Monitor?.RequireUnlockedDesktop();
-            Workspace.Unlock(S(a, "password"), B(a, "create"));
+            if (Monitor is null) Workspace.Unlock(S(a, "password"), B(a, "create"));
+            else Monitor.Unlock(S(a, "password"), B(a, "create"));
             return Workspace.Snapshot();
         }
         if (method == "lock")
@@ -80,7 +77,7 @@ public sealed class Api(Workspace workspace)
                 JsonSerializer.SerializeToElement(
                     new { path = Workspace.FilePath + ".previous", password = S(a, "password") }
                 ),
-                "backup"
+                "previous"
             );
         if (method == "preview-backup")
             return Preview(a, "backup");
@@ -89,10 +86,21 @@ public sealed class Api(Workspace workspace)
             if (!B(a, "confirmed"))
                 throw new InvalidOperationException("Ersetzen ausdrücklich bestätigen.");
             Validation.Password(S(a, "password"));
-            var d = TakePreview(S(a, "id"), "backup");
-            d.Settings.BackupDirectory = "";
-            d.Settings.BackupPassphrase = "";
-            Workspace.Replace(d, S(a, "password"));
+            var entry = TakePreview(S(a, "id"), "backup");
+            var device = entry.Device;
+            if (device is null)
+            {
+                device = new WorkspaceStore { Local = Json.Clone(entry.Data) };
+                var settings = device.Local.Settings;
+                settings.BackupDirectory = "";
+                settings.BackupPassphrase = "";
+                settings.LastBackup = 0;
+                settings.LastBackupPath = "";
+                settings.LastAutomaticBackup = 0;
+            }
+            else
+                Workspace.ValidateRecoveryFiles(device);
+            Workspace.ReplaceStore(device, S(a, "password"), entry.Revision, entry.Generation);
             previews.Clear();
             return true;
         }
@@ -123,17 +131,7 @@ public sealed class Api(Workspace workspace)
                 or "download-update"
         )
         {
-            var output = Path.GetFullPath(S(a, "path"));
-            if (
-                output.Equals(Workspace.DirectoryPath, StringComparison.OrdinalIgnoreCase)
-                || output.StartsWith(
-                    Workspace.DirectoryPath + Path.DirectorySeparatorChar,
-                    StringComparison.OrdinalIgnoreCase
-                )
-            )
-                throw new InvalidDataException(
-                    "Exportziel außerhalb des internen Datenverzeichnisses wählen."
-                );
+            Workspace.CheckExportPath(S(a, "path"));
         }
         switch (method)
         {
@@ -146,7 +144,11 @@ public sealed class Api(Workspace workspace)
                 return true;
             case "team-create":
                 if (B(a, "shareLocal") && !B(a, "confirmed")) throw new InvalidOperationException("Freigabe des lokalen Bestands einschließlich aller Geheimnisse ausdrücklich bestätigen.");
-                return await Workspace.CreateTeam(Guid.Parse(S(a, "profileId")), S(a, "address"), S(a, "name"), S(a, "memberName"), S(a, "bootstrap"), B(a, "shareLocal"));
+                var supportInventory = a.TryGetProperty("inventory", out _) ? D<Workspace.InventorySelection>(a, "inventory") : null;
+                return await Workspace.CreateTeam(Guid.Parse(S(a, "profileId")), S(a, "address"), S(a, "name"), S(a, "memberName"), S(a, "bootstrap"),
+                    B(a, "shareLocal"), supportInventory, S(a, "inventoryDigest"), B(a, "confirmed"));
+            case "team-preview-inventory":
+                return Workspace.PreviewInventory(Guid.Parse(S(a, "profileId")), D<Workspace.InventorySelection>(a, "inventory"));
             case "team-join":
                 return await Workspace.JoinTeam(Guid.Parse(S(a, "profileId")), S(a, "invitation"));
             case "team-preview-invitation":
@@ -182,6 +184,8 @@ public sealed class Api(Workspace workspace)
                 return await Workspace.RemoveTeamProfile(Guid.Parse(S(a, "id")), B(a, "confirmed"));
             case "check-update":
                 return await updates.Check();
+            case "install-update":
+                return await updates.Install(a.GetProperty("frontendPid").GetInt32());
             case "download-update":
                 return await updates.Download(S(a, "path"));
             case "activity":
@@ -300,7 +304,7 @@ public sealed class Api(Workspace workspace)
                 {
                     var s = Find(d, S(a, "serverId"));
                     s.Repositories.RemoveAll(r => r.Id == S(a, "id"));
-                    foreach (var c in d.Credentials.Where(c => c.RepositoryId == S(a, "id")))
+                    foreach (var c in d.Credentials.Where(c => c.ServerId == s.Id && c.RepositoryId == S(a, "id")))
                         c.RepositoryId = "";
                     Broker.RevokeServer(s.Id);
                     History(s, "Git-Zuordnung entfernt");
@@ -383,12 +387,14 @@ public sealed class Api(Workspace workspace)
                     var repositoryId = S(a, "repositoryId");
                     if (repositoryId.Length == 0)
                     {
+                        CheckExpectedKey(a, server.KeyId);
                         if (!remove || server.KeyId == key.Id)
                             server.KeyId = remove ? "" : key.Id;
                     }
                     else
                     {
                         var repository = server.Repositories.Single(r => r.Id == repositoryId);
+                        CheckExpectedKey(a, repository.KeyId);
                         if (!remove || repository.KeyId == key.Id)
                             repository.KeyId = remove ? "" : key.Id;
                     }
@@ -404,7 +410,7 @@ public sealed class Api(Workspace workspace)
             case "generate-key":
             {
                 var (key, material) = Keys.Generate(S(a, "name"));
-                return SaveKey(key, material, S(a, "serverId"));
+                return SaveKey(key, material, a);
             }
             case "import-key":
             {
@@ -419,7 +425,7 @@ public sealed class Api(Workspace workspace)
                 var key = material is null
                     ? Keys.Public(text, S(a, "name", Path.GetFileName(path)))
                     : Keys.Parse(text, material.Passphrase, S(a, "name", Path.GetFileName(path)));
-                return SaveKey(key, material, S(a, "serverId"));
+                return SaveKey(key, material, a);
             }
             case "save-key":
                 return Workspace.Change(d =>
@@ -545,12 +551,11 @@ public sealed class Api(Workspace workspace)
             case "preview-import":
                 return Preview(a, "import");
             case "apply-import":
-                var imported = Import(
-                    TakePreview(S(a, "id"), "import"),
-                    S(a, "mode", "copy"),
-                    B(a, "confirmed")
-                );
-                previews.Clear();
+                var previewId = S(a, "id");
+                var entry = TakePreview(previewId, "import");
+                var imported = Import(Json.Clone(entry.Data), entry.Revision, S(a, "mode", "copy"),
+                    B(a, "confirmed"), S(a, "credentialMode", "keep"));
+                previews.TryRemove(previewId, out _);
                 return imported;
             case "import-ssh":
                 return ImportSsh(S(a, "text"), B(a, "confirmed"));
@@ -609,35 +614,57 @@ public sealed class Api(Workspace workspace)
             case "delete-template":
                 return Workspace.Change(d => d.Templates.RemoveAll(s => s.Id == S(a, "id")));
             case "backup":
-            {
-                var d = Workspace.Clone();
-                d.Settings.BackupPassphrase = "";
-                d.Settings.BackupDirectory = "";
-                CryptoStore.Export(d, S(a, "path"), S(a, "password"));
-                Workspace.Change(d =>
-                {
-                    d.Settings.LastBackup = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                    d.Settings.LastBackupPath = S(a, "path");
-                    return true;
-                });
+                Workspace.ManualBackup(S(a, "path"), S(a, "password"), S(a, "backupContext"));
                 return true;
-            }
+            case "retry-backup":
+                Workspace.RetryAutomaticBackups();
+                return true;
             case "save-settings":
                 return Workspace.Change(d =>
                 {
-                    var s = D<Settings>(a, "settings");
-                    if (s.BackupPassphrase.Length == 0)
-                        s.BackupPassphrase = d.Settings.BackupPassphrase;
-                    if (s.BackupDirectory.Length > 0)
+                    Workspace.RequireBackupContext(S(a, "backupContext"));
+                    var s = Json.Clone(d.Settings);
+                    foreach (var field in a.GetProperty("settings").EnumerateObject())
+                    {
+                        switch (field.Name.ToLowerInvariant())
+                        {
+                            case "idleminutes":
+                                s.IdleMinutes = field.Value.Deserialize<int>(Json.Options);
+                                break;
+                            case "backuphours":
+                                s.BackupHours = field.Value.Deserialize<int>(Json.Options);
+                                break;
+                            case "backupretention":
+                                s.BackupRetention = field.Value.Deserialize<int>(Json.Options);
+                                break;
+                            case "backupdirectory":
+                                s.BackupDirectory = field.Value.GetString()
+                                    ?? throw new InvalidDataException("Sicherungsverzeichnis muss Text sein.");
+                                break;
+                            case "backuppassphrase":
+                                var password = field.Value.GetString()
+                                    ?? throw new InvalidDataException("Sicherungs-Passphrase muss Text sein.");
+                                if (password.Length > 0) s.BackupPassphrase = password;
+                                break;
+                            // Older forms send the entire snapshot or Settings object.
+                            // Backup history belongs to the writer, including its scheduling timestamp.
+                            case "lastbackup" or "lastbackuppath" or "lastautomaticbackup" or "lastbackupat" or "nextbackupat":
+                                break;
+                            default:
+                                throw new InvalidDataException("Unbekannte Einstellung.");
+                        }
+                    }
+                    var planChanged = !Organizer.Workspace.SameBackupPlan(s, d.Settings);
+                    if (planChanged && s.BackupDirectory.Length > 0)
                     {
                         Validation.Password(s.BackupPassphrase);
                         if (!Path.IsPathFullyQualified(s.BackupDirectory))
                             throw new InvalidDataException(
                                 "Absolutes Sicherungsverzeichnis wählen."
                             );
+                        Workspace.CheckExportPath(s.BackupDirectory);
                     }
-                    s.LastBackup = d.Settings.LastBackup;
-                    s.LastBackupPath = d.Settings.LastBackupPath;
+                    if (planChanged) s.LastAutomaticBackup = 0;
                     d.Settings = s;
                     return true;
                 });
@@ -738,9 +765,22 @@ public sealed class Api(Workspace workspace)
         }
     }
 
-    object SaveKey(KeyRecord key, KeyMaterial? material, string serverId) =>
+    static void CheckExpectedKey(JsonElement args, string currentKeyId)
+    {
+        if (args.TryGetProperty("expectedKeyId", out var expected)
+            && (expected.ValueKind != JsonValueKind.String || expected.GetString() != currentKeyId))
+            throw new InvalidOperationException(
+                "Die Schlüsselzuordnung hat sich geändert. Bitte die aktuelle Zuordnung prüfen."
+            );
+    }
+
+    object SaveKey(KeyRecord key, KeyMaterial? material, JsonElement args) =>
         Workspace.Change(d =>
         {
+            var serverId = S(args, "serverId");
+            var server = serverId.Length > 0 ? Find(d, serverId) : null;
+            if (server is not null)
+                CheckExpectedKey(args, server.KeyId);
             var existing = d.Keys.FirstOrDefault(k => k.Fingerprint == key.Fingerprint);
             if (existing is not null)
                 key = existing;
@@ -748,12 +788,11 @@ public sealed class Api(Workspace workspace)
                 d.Keys.Add(key);
             if (material is not null)
                 d.PrivateKeys[key.Id] = material;
-            if (serverId.Length > 0)
+            if (server is not null)
             {
-                var s = Find(d, serverId);
-                s.KeyId = key.Id;
-                History(s, "SSH-Schlüssel zugeordnet: " + key.Name);
-                Broker.RevokeServer(s.Id);
+                server.KeyId = key.Id;
+                History(server, "SSH-Schlüssel zugeordnet: " + key.Name);
+                Broker.RevokeServer(server.Id);
             }
             return key.Id;
         });
@@ -767,16 +806,18 @@ public sealed class Api(Workspace workspace)
     object PreviewCore(JsonElement a, string kind)
     {
         var generation = Workspace.Generation;
+        var revision = Workspace.CatalogRevision;
         var path = S(a, "path");
         CryptoStore.SafePath(path);
         WorkspaceData d;
+        WorkspaceStore? device = null;
         if (new FileInfo(path).Length is <= 0 or > 64_000_000)
             throw new InvalidDataException("Datei ist leer oder zu groß.");
         using (var file = File.OpenRead(path))
         {
             var header = new byte[22];
             var count = file.Read(header);
-            if (Encoding.ASCII.GetString(header, 0, count).StartsWith("age-encryption.org/"))
+            if (kind != "previous" && Encoding.ASCII.GetString(header, 0, count).StartsWith("age-encryption.org/"))
                 d = LegacyImport.Read(path, S(a, "password"));
             else
             {
@@ -784,7 +825,14 @@ public sealed class Api(Workspace workspace)
                 var key = CryptoStore.Derive(S(a, "password"), envelope.Salt);
                 try
                 {
-                    d = CryptoStore.Decrypt(envelope, key);
+                    if (kind == "previous")
+                    {
+                        device = CryptoStore.DecryptStore(envelope, key);
+                        Workspace.ValidateRecoveryFiles(device);
+                        d = device.Local;
+                    }
+                    else
+                        d = CryptoStore.Decrypt(envelope, key);
                 }
                 finally
                 {
@@ -794,9 +842,11 @@ public sealed class Api(Workspace workspace)
         }
         if (generation != Workspace.Generation)
             throw new InvalidOperationException("APP_LOCKED");
+        if (revision != Workspace.CatalogRevision)
+            throw new InvalidOperationException("Der Zielbestand hat sich geändert. Vorschau erneut öffnen.");
         previews.Clear();
         var id = Guid.NewGuid().ToString("N");
-        previews[id] = (d, Environment.TickCount64 + 300000, kind);
+        previews[id] = new(d, device, revision, generation, Environment.TickCount64 + 300000, kind == "previous" ? "backup" : kind);
         return new
         {
             id,
@@ -806,124 +856,58 @@ public sealed class Api(Workspace workspace)
             credentials = d.Credentials.Count,
             notes = d.Servers.Sum(s => s.Notes.Count),
             attachments = d.Attachments.Count,
+            restoreImpact = kind == "import" ? null : Workspace.RestoreImpact(device, d),
+            replaceImpact = kind == "import" && Workspace.Unlocked
+                ? Workspace.Read(local => ServerPackageImport.ReplaceImpact(local, d)) : [],
             conflicts = Workspace.Unlocked
                 ? Workspace.Read(local =>
-                    d.Servers.Where(s => local.Servers.Any(x => x.Id == s.Id || x.Name == s.Name))
-                        .Select(s => s.Name)
+                    ServerPackageImport.Match(local, d).Where(item => item.Existing is not null)
+                        .Select(item => item.Source.Name)
                         .ToArray()
                 )
                 : [],
         };
     }
 
-    WorkspaceData TakePreview(string id, string kind)
+    PreviewEntry TakePreview(string id, string kind)
     {
         if (
             !previews.TryGetValue(id, out var p)
             || p.Kind != kind
+            || p.Generation != Workspace.Generation
             || p.Expires < Environment.TickCount64
         )
             throw new InvalidOperationException("Vorschau ist abgelaufen. Datei erneut öffnen.");
-        return Json.Clone(p.Data);
+        return p;
     }
 
-    object Import(WorkspaceData incoming, string mode, bool confirmed) =>
-        Workspace.Change(d =>
+    object Import(WorkspaceData incoming, long revision, string mode, bool confirmed, string credentialMode)
+    {
+        if (mode is not ("copy" or "replace" or "skip") || credentialMode is not ("keep" or "replace"))
+            throw new InvalidDataException("Unbekannte Importoption.");
+        if (mode == "replace" && !confirmed)
+            throw new InvalidOperationException("Ersetzen ausdrücklich bestätigen.");
+
+        void RequirePreviewRevision()
         {
-            if (mode is not "copy" and not "replace" and not "skip")
-                throw new InvalidDataException("Unbekannte Importart.");
-            if (mode == "replace" && !confirmed)
-                throw new InvalidOperationException("Ersetzen ausdrücklich bestätigen.");
-            var keyMap = new Dictionary<string, string>();
-            foreach (var k in incoming.Keys)
-            {
-                var oldId = k.Id;
-                var existing = d.Keys.FirstOrDefault(x => x.Fingerprint == k.Fingerprint);
-                if (existing is not null)
-                    keyMap[oldId] = existing.Id;
-                else
-                {
-                    k.Id = Guid.NewGuid().ToString("N");
-                    keyMap[oldId] = k.Id;
-                    d.Keys.Add(k);
-                }
-                if (incoming.PrivateKeys.TryGetValue(oldId, out var material))
-                    d.PrivateKeys[keyMap[oldId]] = material;
-            }
-            var fileMap = new Dictionary<string, string>();
-            foreach (var file in incoming.Attachments)
-            {
-                var id = Guid.NewGuid().ToString("N");
-                fileMap[file.Key] = id;
-                d.Attachments[id] = file.Value;
-            }
-            var serverMap = new Dictionary<string, string>();
-            var credentialMap = new Dictionary<string, string>();
-            var importedServers = new List<Server>();
-            int added = 0;
-            foreach (var s in incoming.Servers)
-            {
-                var existing = d.Servers.FirstOrDefault(x => x.Id == s.Id || x.Name == s.Name);
-                if (existing is not null && mode == "skip")
-                    continue;
-                var source = s.Id;
-                s.Id =
-                    existing is not null && mode == "replace"
-                        ? existing.Id
-                        : Guid.NewGuid().ToString("N");
-                if (existing is not null && mode == "replace")
-                {
-                    d.Servers.Remove(existing);
-                    d.Credentials.RemoveAll(c => c.ServerId == existing.Id);
-                }
-                else
-                {
-                    var name = s.Name;
-                    int n = 2;
-                    while (d.Servers.Any(x => x.Name == s.Name))
-                        s.Name = name + " (" + n++ + ")";
-                }
-                if (keyMap.TryGetValue(s.KeyId, out var mapped))
-                    s.KeyId = mapped;
-                foreach (var r in s.Repositories)
-                    if (keyMap.TryGetValue(r.KeyId, out mapped))
-                        r.KeyId = mapped;
-                foreach (var note in s.Notes)
-                    note.Attachments = note
-                        .Attachments.Select(f => f with { Id = fileMap[f.Id] })
-                        .ToList();
-                d.Servers.Add(s);
-                foreach (var c in incoming.Credentials.Where(c => c.ServerId == source))
-                {
-                    var oldCredential = c.Id;
-                    c.Id = Guid.NewGuid().ToString("N");
-                    credentialMap[oldCredential] = c.Id;
-                    c.ServerId = s.Id;
-                    d.Credentials.Add(c);
-                }
-                serverMap[source] = s.Id;
-                importedServers.Add(s);
-                History(s, "Serverpaket importiert");
-                added++;
-            }
-            foreach (var server in importedServers)
-            {
-                if (server.Vnc is not { } profile)
-                    continue;
-                if (profile.GatewayId.Length > 0)
-                    profile.GatewayId = serverMap.GetValueOrDefault(
-                        profile.GatewayId,
-                        "unresolved"
-                    );
-                if (profile.CredentialId.Length > 0)
-                    profile.CredentialId = credentialMap.GetValueOrDefault(
-                        profile.CredentialId,
-                        "unresolved"
-                    );
-            }
-            Broker.RevokeAll();
-            return new { added };
+            if (revision != Workspace.CatalogRevision)
+                throw new InvalidOperationException("Der Bestand wurde seit der Vorschau geändert. Paket erneut prüfen.");
+        }
+        if (mode == "skip" && incoming.Servers.Count > 0 && Workspace.Read(d =>
+        {
+            RequirePreviewRevision();
+            return ServerPackageImport.Match(d, incoming).All(item => item.Existing is not null);
+        }))
+            return new ServerPackageImport.Result(0, 0, incoming.Servers.Count);
+
+        var result = Workspace.Change(d =>
+        {
+            RequirePreviewRevision();
+            return ServerPackageImport.Apply(d, incoming, mode, credentialMode == "keep");
         });
+        Broker.RevokeAll();
+        return result;
+    }
 
     object ImportSsh(string text, bool confirmed)
     {
@@ -1012,60 +996,6 @@ public sealed class Api(Workspace workspace)
         Workspace.Tick();
         Workspace.PollTeam();
         Broker.Expire();
-        if (!Workspace.Unlocked || Environment.TickCount64 < backupRetryAfter)
-            return;
-        try
-        {
-            var settings = Workspace.Read(d => Json.Clone(d.Settings));
-            if (
-                settings.BackupDirectory.Length == 0
-                || DateTimeOffset.UtcNow.ToUnixTimeSeconds() - settings.LastBackup
-                    < settings.BackupHours * 3600L
-            )
-                return;
-            CryptoStore.SafePath(settings.BackupDirectory);
-            Directory.CreateDirectory(settings.BackupDirectory);
-            var prefix =
-                "itop-auto-"
-                + Convert.ToHexString(
-                    SHA256.HashData(Encoding.UTF8.GetBytes(Workspace.DirectoryPath))
-                )[..16]
-                + "-";
-            var path = Path.Combine(
-                settings.BackupDirectory,
-                prefix
-                    + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")
-                    + "-"
-                    + Guid.NewGuid().ToString("N")
-                    + ".itbackup"
-            );
-            var data = Workspace.Clone();
-            data.Settings.BackupPassphrase = "";
-            data.Settings.BackupDirectory = "";
-            CryptoStore.Export(data, path, settings.BackupPassphrase);
-            Workspace.Change(x =>
-            {
-                x.Settings.LastBackup = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                x.Settings.LastBackupPath = path;
-                return true;
-            });
-            // Delete only this workspace's own verified backups, after verifying the new file.
-            foreach (
-                var old in Directory
-                    .GetFiles(settings.BackupDirectory, prefix + "*.itbackup")
-                    .OrderDescending()
-                    .Skip(settings.BackupRetention)
-            )
-            {
-                CryptoStore.SafePath(old);
-                File.Delete(old);
-            }
-            backupError = "";
-        }
-        catch (Exception e)
-        {
-            backupError = e.Message;
-            backupRetryAfter = Environment.TickCount64 + 300000;
-        }
+        Workspace.AutomaticBackups();
     }
 }

@@ -162,6 +162,8 @@ public sealed class Settings
     public int BackupRetention { get; set; } = 10;
     public long LastBackup { get; set; }
     public string LastBackupPath { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long LastAutomaticBackup { get; set; }
 }
 
 public static class Validation
@@ -220,6 +222,26 @@ public static class Validation
             throw new InvalidDataException(
                 "Dienst-URL ohne Passwort, Token oder Abfrageparameter angeben."
             );
+    }
+
+    static bool ValidGitRemote(string value)
+    {
+        if (value.Length == 0) return true;
+        if (value.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)) || value.IndexOfAny(['?', '#', '\\']) >= 0)
+            return false;
+        if (value.Contains("://", StringComparison.Ordinal))
+        {
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Host.Length == 0)
+                return false;
+            return uri.Scheme switch
+            {
+                "http" or "https" => uri.UserInfo.Length == 0,
+                "ssh" => !uri.UserInfo.Contains(':') && uri.AbsolutePath.Length > 1,
+                _ => false,
+            };
+        }
+        return System.Text.RegularExpressions.Regex.IsMatch(value,
+            @"\A(?:[\w.-]+@)?(?:[\w.-]+|\[[0-9a-fA-F:]+\]):[\w./~%+@-]+\z");
     }
 
     public static void Check(WorkspaceData d)
@@ -321,16 +343,11 @@ public static class Validation
                 Text(r.Path, 4096, "Pfad");
                 if (r.KeyId.Length > 0 && !keys.Contains(r.KeyId))
                     throw new InvalidDataException("Git-Schlüssel fehlt.");
-                if (r.Remote.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-                    Url(r.Remote);
-                else if (
-                    r.Remote.Length > 0
-                    && !System.Text.RegularExpressions.Regex.IsMatch(
-                        r.Remote,
-                        @"^(ssh://[\w.-]+@[^/?#]+/[\w./-]+|[\w.-]+@[^:/?#]+:[\w./-]+)$"
-                    )
-                )
-                    throw new InvalidDataException("Git-Remote ist ungültig.");
+                if (!ValidGitRemote(r.Remote))
+                    throw new InvalidDataException(
+                        $"Server „{s.Name}“, Repository „{r.Name}“: Git-Adresse prüfen. "
+                        + "Eine HTTP(S)- oder SSH-Adresse ohne Passwort oder Abfrageparameter verwenden, "
+                        + "z. B. ssh://git.example/team/projekt.git.");
                 if (
                     r.Path.Length > 0
                     && (!r.Path.StartsWith('/') || r.Path.Split('/').Contains(".."))
