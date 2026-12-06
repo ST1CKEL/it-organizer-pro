@@ -24,6 +24,8 @@ chmod u+x ./IT-Organizer-Update-1.1.2-linux-x86_64
 ./IT-Organizer-Update-1.1.2-linux-x86_64
 ```
 
+Beide Updatewege wurden unter Fedora 45 gegen den öffentlichen stabilen Kanal geprüft. Beim Wechsel von der veröffentlichten 1.1.0 startete der Assistent die neue Version im bisherigen Programmordner. Die verschlüsselte Bestandsdatei war danach bytegleich. In einem separaten Testclient mit Versionskennung 1.1.0 führte die neue In-App-Schaltfläche denselben Wechsel vollständig aus. Die ursprüngliche Passphrase öffnete den Testbestand mit derselben Server-ID.
+
 ## Windows x64 1.1.2
 
 Die fünf Windows-Programme tragen die Authenticode-Signatur von Martin Stickelbroeck und je einen RFC-3161-Zeitstempel. Das KICO-signierte ZIP umfasst 51.906.887 Bytes und hat die SHA-256-Prüfsumme `144726d694bd29e1d5f38aac50e635356db76fc7f4658a63731bd1ed694bd51f`. Der stabile Windows-Kanal bietet 1.1.1 diese Version an und antwortet für 1.1.2 mit HTTP 204. [Windows-ZIP](https://download.kico-dev.de/it-organizer-pro/1.1.2/IT-Organizer-Pro-1.1.2-windows-x86_64.zip) · [Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.2/SHA256SUMS) · [Windows-Build](https://github.com/ST1CKEL/it-organizer-pro-windows/actions/runs/47650536669)
