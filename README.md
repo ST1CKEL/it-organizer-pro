@@ -2,6 +2,8 @@
 
 IT-Organizer Pro bündelt Server, SSH-Schlüssel, Zugangsdaten, Git-Repositories und Betriebsdokumentation in einer lokalen Desktop-App. Wer einen Server öffnet, findet dort auch die zugehörigen Notizen, Wartungstermine und Verbindungen. Der persönliche Arbeitsbereich liegt verschlüsselt auf dem Gerät. Für einen gemeinsamen Bestand kann ein Team einen eigenen Koordinationsdienst betreiben.
 
+Die Projektwebsite führt zu den Downloads, der Installation für dein Betriebssystem und dem Handbuch. [IT-Organizer Pro auf GitHub Pages](https://st1ckel.github.io/it-organizer-pro/)
+
 ## Installieren und starten
 
 Wähle im Downloadkatalog das Paket für dein System. Die vorgebauten Pakete enthalten die .NET-Laufzeit. [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) · [Paketversionen, Prüfsummen und Signaturen](native/distribution/README.md)

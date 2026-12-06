@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#122f4b">
+  <title>IT-Organizer Pro – Serververwaltung für den Desktop</title>
+  <meta name="description" content="Server, SSH-Schlüssel, Zugangsdaten und Betriebsdokumentation in einem lokal verschlüsselten Arbeitsbereich verwalten. Open Source für Linux, Windows und macOS.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="IT-Organizer Pro">
+  <meta property="og:description" content="Ein lokales, verschlüsseltes Serververzeichnis mit SSH, VNC und optionalem Teamdienst.">
+  <meta property="og:url" content="https://st1ckel.github.io/it-organizer-pro/">
+  <meta property="og:image" content="https://st1ckel.github.io/it-organizer-pro/assets/serveransicht.webp">
+  <meta property="og:image:alt" content="Serverübersicht in IT-Organizer Pro mit Beispieldaten">
+  <meta property="og:locale" content="de_DE">
+  <link rel="canonical" href="https://st1ckel.github.io/it-organizer-pro/">
+  <link rel="icon" type="image/png" href="assets/app-icon.png">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip" href="#inhalt">Zum Inhalt</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="./"><img src="assets/app-icon.png" alt="" width="42" height="42">IT-Organizer Pro</a>
+      <nav aria-label="Hauptnavigation">
+        <a href="#installation">Installation</a>
+        <a href="https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/README.md">Handbuch</a>
+        <a class="repo" href="https://github.com/ST1CKEL/it-organizer-pro">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+  <main id="inhalt">
+    <section class="hero" aria-labelledby="titel">
+      <div class="wrap hero-inner">
+        <div class="pitch">
+          <h1 id="titel">Ein Verzeichnis für deine Server.</h1>
+          <p>Öffne SSH und VNC direkt am Servereintrag. Schlüssel, Zugänge und Betriebsdokumentation liegen im verschlüsselten Arbeitsbereich auf deinem Gerät.</p>
+          <a class="button" href="https://kico-dev.de/#it-organizer-pro">Zum Downloadkatalog <span aria-hidden="true">↗</span></a>
+          <span class="systems">Für Linux, Windows und macOS</span>
+        </div>
+        <figure class="preview">
+          <a class="screen" href="assets/serveransicht.webp" aria-label="Serveransicht mit Beispieldaten in voller Größe öffnen">
+            <img src="assets/serveransicht.webp" width="1280" height="860" alt="Serverübersicht mit Serververzeichnis, Wartungsnotiz und zugeordneten Zugängen im dunklen Modus" fetchpriority="high">
+          </a>
+          <figcaption>Serveransicht mit Beispieldaten <span aria-hidden="true">/</span> <a href="assets/serveransicht.webp">Vollbild</a></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section id="installation" class="setup wrap" aria-labelledby="install-title">
+      <div class="section-intro">
+        <h2 id="install-title">Installation</h2>
+        <p>Wähle im Downloadkatalog das Paket für dein System. Die .NET-Laufzeit ist enthalten.</p>
+        <a href="https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/distribution/README.md">Versionen und Prüfsummen</a>
+      </div>
+      <dl class="platforms">
+        <div><dt>Linux <small>x86_64</small></dt><dd>Das TAR.GZ-Archiv in einen dauerhaften Ordner entpacken und <code>IT-Organizer-Pro</code> starten.</dd></div>
+        <div><dt>Windows <small>x64</small></dt><dd>Das ZIP vollständig entpacken und im Programmordner <code>IT-Organizer-Pro.exe</code> öffnen.</dd></div>
+        <div><dt>macOS <small>ab Version 15</small></dt><dd>Das ZIP für Apple Silicon oder Intel entpacken und die App in den Programme-Ordner verschieben. Die App ist ad hoc signiert und wird ohne Apple-Notarisierung angeboten.</dd></div>
+      </dl>
+    </section>
+    <section class="guides" aria-labelledby="guide-title">
+      <div class="wrap guides-inner">
+        <div class="section-intro">
+          <h2 id="guide-title">Mit dem Organizer arbeiten</h2>
+          <p>Lege beim ersten Start eine Master-Passphrase fest und füge deinen ersten Server mit Name und Adresse hinzu.</p>
+        </div>
+        <div class="guide-links">
+          <a href="https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/README.md"><strong>Bedienungsanleitung</strong><span>Verbindungen, Tresor, Sicherungen und Umzug</span></a>
+          <a href="https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/team/README.md"><strong>Teamdienst einrichten</strong><span>Einen gemeinsamen Bestand selbst betreiben</span></a>
+          <a href="https://github.com/ST1CKEL/it-organizer-pro#aus-dem-quellcode-bauen"><strong>Aus dem Quellcode bauen</strong><span>Werkzeuge, Build-Befehle und Tests</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap footer-inner">
+      <a class="publisher" href="https://stickelbroeck.com/#it-organizer-pro">Stickelbroeck Labs</a>
+      <nav aria-label="Projekt und Herausgeber">
+        <a href="https://github.com/ST1CKEL/it-organizer-pro/releases">Quellreleases</a>
+        <a href="LICENSE.txt">MIT-Lizenz</a>
+        <a href="https://stickelbroeck.com/imprint">Impressum</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
