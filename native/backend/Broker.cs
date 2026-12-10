@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.IO.Pipes;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -514,7 +515,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
                     listener = OpenListener();
                     clients.Add(HandlePipe(connected));
                 }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                catch (Exception e) when (e is IOException or SocketException or UnauthorizedAccessException)
                 {
                     listener?.Dispose();
                     listener = null;
