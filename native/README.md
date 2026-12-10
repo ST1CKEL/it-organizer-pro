@@ -4,6 +4,8 @@ C#/.NET 10 enthält die Daten- und Sicherheitslogik. Rust/egui stellt die native
 
 Für Linux x64, Windows x64 und macOS ab Version 15 (Apple Silicon und Intel) gibt es fertige Desktop-Pakete. Im Downloadkatalog stehen die stabilen Versionen je Plattform. Die Mac-Apps tragen eine Ad-hoc-Signatur und werden ohne Apple-Notarisierung angeboten. [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) · [Prüfsummen und Plattformtests](distribution/README.md)
 
+Am 10. Dezember 2026 liefert der stabile Updatekanal **1.1.2 für Linux und Windows** sowie **1.1.0 für macOS auf Apple Silicon und Intel**. In den dokumentierten Updatetests unter Fedora 45 und Windows 11 ließ sich der verschlüsselte Arbeitsbereich nach dem Neustart mit der bisherigen Passphrase öffnen. [Paketdaten und Updatetests](distribution/README.md)
+
 ## Bedienung
 
 Die native Arbeitsfläche orientiert sich am Devolutions Remote Desktop Manager. Die obere Leiste enthält den Arbeitsbereichswechsler, **Befehle**, **Importieren** und **Sperren**. Die **Einstellungen** haben vier Seiten. Unter **Darstellung** wählst du Farbschema, Abstände und reduzierte Bewegung. **Sicherungen** enthält Sicherungsplan und Wiederherstellung. **Sicherheit** bündelt Sperrzeit, Master-Passphrase und Freigaben für die Bestandsverwaltung. **App-Info** zeigt Version, Herausgeber und Updateprüfung. Die Gerätepräferenzen liegen in `preferences.json`. Die App berücksichtigt beim Lesen auch eine frühere `appearance`-Datei.
@@ -25,6 +27,14 @@ Diese Ausgabe verwendet ein eigenes Datenverzeichnis. Der bisherige Tauri-Arbeit
 Unter Windows das ZIP vollständig in einen dauerhaften Ordner entpacken und `IT-Organizer-Pro.exe` aus diesem Ordner starten. Ein Grafiktreiber mit OpenGL 2.0 oder neuer ist erforderlich. Das Paket enthält die Laufzeitbibliotheken.
 
 Unter macOS das ZIP für Apple Silicon oder Intel entpacken und `IT-Organizer Pro.app` in den Programme-Ordner verschieben. Die Pakete setzen mindestens macOS 15 voraus. Details zu Signaturen und den geprüften Paketen stehen im [Veröffentlichungsprotokoll](distribution/README.md).
+
+Die frühere Vorschau vom 3. November erschien für Apple Silicon. [Prüfbericht zur November-Vorschau](../docs/MACOS-RELEASE-2026-11-03.md)
+
+### Lokaler Build unter macOS
+
+`native/scripts/build-macos.sh` erstellt auf einem Apple-Silicon-Mac ein ARM64-Paket, auf einem Intel-Mac ein x64-Paket. Benötigt werden Xcode Command Line Tools, .NET SDK 10, Rust (geprüft mit 1.98.1) und Python ab 3.11. `DOTNET_BIN`, `CARGO_BIN` und `PYTHON_BIN` erlauben eigene Werkzeugpfade; .NET wird auch unter `~/.local/share/it-organizer-dev/dotnet/` und Cargo unter `~/.cargo/bin/` gesucht.
+
+Die eigenständige App liegt anschließend unter `~/Library/Developer/IT-Organizer-Pro/builds/<Git-Kurzkennung>/macos-arm64/IT-Organizer Pro.app` beziehungsweise im Unterordner `macos-x64`, daneben das ZIP mit SHA-256-Prüfsumme. Dieser Ausgabeort liegt außerhalb synchronisierter Dokumente: Dateianbieter können dort nachträglich Finder-Metadaten an `.app`-Ordner anhängen, die eine strenge Signaturprüfung verhindern. Zum Installieren die App in den Programme-Ordner kopieren. Eine zusätzliche .NET-Laufzeit ist nicht erforderlich. Der Build signiert lokal ad hoc; eine Apple-Developer-Signatur und Notarisierung sind nicht enthalten. Für erneute Builds mit `ITOP_OUTPUT_ROOT=/absoluter/neuer/ordner` einen freien, nicht synchronisierten Ausgabeordner wählen; vorhandene Pakete werden nicht überschrieben.
 
 ## Einrichten und umziehen
 

@@ -105,6 +105,20 @@ Das Skript prüft alle fünf Programme gegen den ursprünglichen PE-Inhalt, den 
 
 Ziel: https://stickelbroeck.com/#it-organizer-pro
 
+## macOS Apple Silicon vom 3. November 2026
+
+`2026-11-03-macos-arm64-63d55e5`, Quellstand `63d55e5`, ist veröffentlicht und auf der Produktseite auf Deutsch und Englisch verlinkt. Version 1.1.0 enthält die Korrektur der macOS-Signierreihenfolge. Das Paket ist eigenständig, ad hoc signiert und nicht Apple-notarisiert; Intel und ältere macOS-Versionen sind nicht freigegeben.
+
+- [Mac-App](https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-03-macos-arm64-63d55e5/macos/IT-Organizer-Pro-1.1.0-preview-macos-arm64.zip)
+- [Prüfsummen](https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-03-macos-arm64-63d55e5/macos/SHA256SUMS), [öffentlicher Prüfbericht](https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-03-macos-arm64-63d55e5/macos/VALIDATION.txt)
+- 48.908.702 Bytes, SHA-256 `5fa9fed922a2a8b73ad93204e326251df096f1d6b6dd92d39356bb5f744fb7b3`.
+
+Frisch geprüft: Paketierungsregression, 28 Rust-Frontend- und 6 Migrations-/Kryptografietests, Paket-/Sicherungs-/Altformatprüfung, Unicode, 12 SSH-/VNC-/Schlüsselexportprüfungen, 35 Katalog-MCP-Prüfungen sowie tatsächlicher Mac-App-Start und reguläres Schließen mit beendetem Backend. Signaturen am endgültigen Ausgabeort und nach ZIP-Entpacken gültig. Die zuvor geprüften 33 Grafikansichten und zwei Tastaturabläufe betreffen unveränderten Anwendungscode.
+
+Öffentlicher HTTPS-Download in Größe, SHA-256, allen fünf Programmen und ausführbaren Dateirechten identisch mit dem geprüften Paket. Website separat gebaut und vorgeprüft, genau eine Organizer-Inhaltsdatei aktiviert, Live-Container gesund, beide Sprachansichten im Browser bestätigt. Bestehende Downloads und Updatekanäle bleiben erhalten. [Vollständiger lokaler Veröffentlichungsbericht](../../docs/MACOS-RELEASE-2026-11-03.md).
+
+`macos-release-2026-11-03.json` ist der begrenzte Website-Datensatz für diese Ergänzung; `apply-website-release.py <source> --record <record>` erlaubt die Auswahl.
+
 ## Aktuelle Icon- und App-Info-Vorschau vom 1. November 2026
 
 `2026-11-01-fluent-icon`, Produktcode `b8bfa23`, ist auf [stickelbroeck.com](https://stickelbroeck.com/#it-organizer-pro) veröffentlicht. Die App besitzt ein eigenes Serverregister-Icon für Fenster und Pakete; das originale Stickelbroeck-Labs-Logo steht in der App-Info. Die Produktseite enthält die Icon-Vorschau und zwei neue App-Info-Aufnahmen.

@@ -7,8 +7,9 @@ import re
 
 parser = argparse.ArgumentParser()
 parser.add_argument('source', type=pathlib.Path)
+parser.add_argument('--record', type=pathlib.Path, default=pathlib.Path(__file__).with_name('website-release.json'))
 args = parser.parse_args()
-record = json.loads(pathlib.Path(__file__).with_name('website-release.json').read_text())
+record = json.loads(args.record.read_text())
 for relative, expected in record['sourceHashes'].items():
     assert hashlib.sha256((args.source / relative).read_bytes()).hexdigest() == expected, f'Website changed: {relative}'
 

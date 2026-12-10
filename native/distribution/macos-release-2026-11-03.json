@@ -1,0 +1,207 @@
+{
+  "releaseId": "2026-11-03-macos-arm64-63d55e5",
+  "validationScope": "macos-native",
+  "project": {
+    "slug": "it-organizer-pro",
+    "name": "IT-Organizer Pro",
+    "tagline": "A native workspace for servers, SSH, VNC and encrypted credentials.",
+    "description": "Manage servers, credentials, SSH keys and documentation in a native encrypted workspace. This preview adds a distinct blue server-register app icon, optically sized platform icons and App-Info with the original Stickelbroeck Labs publisher logo. It includes the existing Fluent-inspired interface, command search, SSH terminals, direct or tunneled VNC and shared encrypted workspaces with roles, invitations and conflict comparison. Shared workspaces require a separately operated team service, also available for Linux.",
+    "category": "Infrastructure · DevOps",
+    "status": "Beta",
+    "version": "2026 · Fluent icon preview",
+    "technologies": [
+      "C# / .NET 10",
+      "Rust",
+      "egui",
+      "SSH / VNC",
+      "MCP"
+    ],
+    "features": [
+      "Distinct native app icon and App-Info with the original publisher logo",
+      "Fluent-inspired native workspace with light, dark and system appearance",
+      "Searchable command palette and keyboard navigation",
+      "Encrypted password, token and SSH key vaults with a password generator",
+      "Native SSH terminal with Unicode, colors, vim and htop",
+      "VNC directly or over SSH through the target server or a separate gateway",
+      "Combined server filters, documentation, attachments and maintenance dates",
+      "Encrypted server packages and complete backup restoration",
+      "Scoped local MCP access with individual approvals",
+      "Shared encrypted workspaces with roles, invitations and explicit conflict comparison"
+    ],
+    "repository": "https://stickelbroeck.com/#it-organizer-pro",
+    "isPublicRepo": false,
+    "homepage": "https://stickelbroeck.com/#it-organizer-pro",
+    "platforms": [
+      "Linux x64 · native preview",
+      "Windows x64 · native preview",
+      "macOS Apple Silicon · native preview"
+    ],
+    "accentColor": "#0EA5A8",
+    "screenshots": [
+      {
+        "url": "/assets/projects/it-organizer/fluent-2026-overview-dark.png",
+        "caption": "Native Fluent preview – server workspace with synthetic test data",
+        "isCover": true
+      },
+      {
+        "url": "/assets/projects/it-organizer/fluent-2026-overview-light.png",
+        "caption": "Native Fluent preview – light appearance with synthetic test data"
+      },
+      {
+        "url": "/assets/projects/it-organizer/fluent-team-members-dark.png",
+        "caption": "Shared workspace members and invitations – synthetic test data"
+      },
+      {
+        "url": "/assets/projects/it-organizer/app-info-light.png",
+        "caption": "App-Info with original publisher logo – light mode, synthetic workspace"
+      },
+      {
+        "url": "/assets/projects/it-organizer/app-info-dark.png",
+        "caption": "App-Info with original publisher logo – dark mode, synthetic workspace"
+      },
+      {
+        "url": "/assets/projects/it-organizer/server-register-preview.png",
+        "caption": "Distinct server-register icon at desktop sizes"
+      }
+    ],
+    "downloads": [
+      {
+        "type": "tar.gz",
+        "label": "Linux x64 · App herunterladen",
+        "labelEn": "Linux x64 · Download app",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-icon/linux/IT-Organizer-Pro-2026-Fluent-preview-linux-x64.tar.gz"
+      },
+      {
+        "type": "zip",
+        "label": "Windows x64 · App herunterladen",
+        "labelEn": "Windows x64 · Download app",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-icon/windows/IT-Organizer-Pro-2026-Fluent-preview-windows-x64.zip"
+      },
+      {
+        "type": "zip",
+        "label": "macOS Apple Silicon · App herunterladen",
+        "labelEn": "macOS Apple Silicon · Download app",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-03-macos-arm64-63d55e5/macos/IT-Organizer-Pro-1.1.0-preview-macos-arm64.zip"
+      },
+      {
+        "type": "tar.gz",
+        "label": "Linux x64 · Optionaler Teamdienst",
+        "labelEn": "Linux x64 · Optional team service",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-native/linux/IT-Organizer-Team-Service-preview-linux-x64.tar.gz"
+      },
+      {
+        "type": "sha256",
+        "label": "Linux · SHA-256",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-icon/linux/SHA256SUMS"
+      },
+      {
+        "type": "validation",
+        "label": "Linux · Prüfbericht",
+        "labelEn": "Linux · Validation report",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-icon/linux/VALIDATION.txt"
+      },
+      {
+        "type": "sha256",
+        "label": "Windows · SHA-256",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-icon/windows/SHA256SUMS"
+      },
+      {
+        "type": "validation",
+        "label": "Windows · Prüfbericht",
+        "labelEn": "Windows · Validation report",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-01-fluent-icon/windows/VALIDATION.txt"
+      },
+      {
+        "type": "sha256",
+        "label": "macOS · SHA-256",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-03-macos-arm64-63d55e5/macos/SHA256SUMS"
+      },
+      {
+        "type": "validation",
+        "label": "macOS · Prüfbericht",
+        "labelEn": "macOS · Validation report",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/previews/2026-11-03-macos-arm64-63d55e5/macos/VALIDATION.txt"
+      }
+    ],
+    "downloadNotice": {
+      "de": "Entwicklungsvorschauen vom 1. November 2026 für Linux x64 und Windows x64 mit neuem Produkt-Icon und App-Info. Genau diese Pakete wurden mit Darstellungs-, Tastatur- und Produktionsstartprüfungen auf Linux und in einer Windows-11-VM geprüft; die weitergehende Funktionsabnahme der vorherigen Ausgabe ist im Prüfbericht separat verlinkt. .NET ist enthalten; OpenGL 2.0 oder neuer wird benötigt. Linux benötigt X11/Wayland und ein Desktop-Portal. Windows ohne Herausgebersignatur; VM-Prüfung mit separatem Software-Grafiktreiber. Gemeinsame Bestände benötigen einen selbst betriebenen Teamdienst. macOS Apple Silicon: geprüfte Entwicklungsvorschau vom 3. November 2026. .NET ist enthalten. Ad hoc signiert, nicht Apple-notarisiert; keine Intel-Freigabe.",
+      "en": "Development previews from November 1, 2026 for Linux x64 and Windows x64 with a distinct app icon and publisher App-Info. These exact packages passed visual, keyboard and production-start checks on Linux and in a Windows 11 VM; broader previous functional acceptance is linked separately in each report. .NET is bundled; OpenGL 2.0 or newer is required. Linux needs X11/Wayland and a desktop portal. Windows is unsigned; VM testing used a separate software graphics fixture. Shared workspaces require a self-hosted team service. macOS Apple Silicon: tested development preview from November 3, 2026. .NET is bundled. Ad-hoc signed, not Apple-notarized; Intel Macs are not accepted."
+    },
+    "legacyDownloads": [
+      {
+        "type": "rpm",
+        "label": "0.5.0 · Fedora RPM (x86_64)",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/0.5.0/linux/IT-Organizer-Pro-0.5.0-1.x86_64.rpm"
+      },
+      {
+        "type": "tar.gz",
+        "label": "0.5.0 · Linux (tar.gz, x86_64)",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/0.5.0/linux/IT-Organizer-Pro-0.5.0-linux-x86_64.tar.gz"
+      },
+      {
+        "type": "sha256",
+        "label": "0.5.0 · SHA-256",
+        "url": "https://stickelbroeck.com/downloads/it-organizer-pro/0.5.0/linux/SHA256SUMS"
+      }
+    ]
+  },
+  "german": {
+    "tagline": "Eine native Arbeitsfläche für Server, SSH, VNC und verschlüsselte Zugänge.",
+    "description": "Server, Zugänge, SSH-Schlüssel und Dokumentation in einer nativen App mit verschlüsseltem Datenbestand verwalten. Diese Vorschau ergänzt ein eigenständiges blaues Serverregister-Icon, angepasste Plattform-Icons und die App-Info mit dem originalen Stickelbroeck-Labs-Herausgeberlogo. Enthalten sind die bisherige Fluent-Oberfläche, Befehlsübersicht, SSH-Terminal, direkte oder getunnelte VNC-Verbindungen und gemeinsame verschlüsselte Bestände mit Rollen, Einladungen und Konfliktvergleich. Für gemeinsame Bestände wird ein separat betriebener Teamdienst benötigt, ebenfalls als Linux-Paket verfügbar.",
+    "features": [
+      "Eigenständiges App-Icon und App-Info mit originalem Herausgeberlogo",
+      "Native Arbeitsfläche mit Fluent-orientierter Gestaltung und System/Hell/Dunkel",
+      "Durchsuchbare Befehlsübersicht und Tastaturnavigation",
+      "Verschlüsselter Passwort-, Token- und SSH-Schlüsseltresor mit Passwortgenerator",
+      "Natives SSH-Terminal mit Unicode, Farben, vim und htop",
+      "VNC direkt oder per SSH über Zielserver oder separaten Gateway",
+      "Kombinierte Serverfilter, Dokumentation, Anhänge und Wartungstermine",
+      "Verschlüsselte Serverpakete und Wiederherstellung kompletter Sicherungen",
+      "Begrenzte lokale MCP-Freigaben mit Einzelbestätigung",
+      "Gemeinsame verschlüsselte Bestände mit Rollen, Einladungen und ausdrücklichem Konfliktvergleich"
+    ],
+    "status": "Beta",
+    "screenshots": [
+      {
+        "url": "/assets/projects/it-organizer/fluent-2026-overview-dark.png",
+        "caption": "Native Fluent-Vorschau – Serverarbeitsfläche mit künstlichen Testdaten",
+        "isCover": true
+      },
+      {
+        "url": "/assets/projects/it-organizer/fluent-2026-overview-light.png",
+        "caption": "Native Fluent-Vorschau – heller Modus mit künstlichen Testdaten"
+      },
+      {
+        "url": "/assets/projects/it-organizer/fluent-team-members-dark.png",
+        "caption": "Mitglieder und Einladungen im gemeinsamen Bestand – künstliche Testdaten"
+      },
+      {
+        "url": "/assets/projects/it-organizer/app-info-light.png",
+        "caption": "App-Info mit originalem Herausgeberlogo – heller Modus, Testbestand"
+      },
+      {
+        "url": "/assets/projects/it-organizer/app-info-dark.png",
+        "caption": "App-Info mit originalem Herausgeberlogo – dunkler Modus, Testbestand"
+      },
+      {
+        "url": "/assets/projects/it-organizer/server-register-preview.png",
+        "caption": "Eigenständiges Serverregister-Icon in Desktop-Größen"
+      }
+    ]
+  },
+  "sourceHashes": {
+    "src/types/project.ts": "228656559d4df3eaeec560478270be3e658fdcbddca36251fcdc216b2cd5eb2c",
+    "src/components/projects/ProjectsSection.tsx": "5796a94e011c94e680b6b3a1eed5a3426b9c94a717f687e8e28a1e77ea72b15e",
+    "src/content/projects/index.ts": "0d9587fa0ae3c2bb59046a0c454b3013e796eb462d44648e57c869094743c5ab",
+    "src/content/projects/it-organizer-release.ts": "4f9d5a8ad9ec60b037ddb2c413d5d1fdfc4aa2387d830ea74ab92898a18d9032"
+  },
+  "macos": {
+    "platform": "macos-arm64",
+    "codeCommit": "63d55e59c46764afa9a3a890bca93e5c97019423",
+    "sourcePackage": "native/output/website-release/2026-11-03-macos-arm64-63d55e5/macos/IT-Organizer-Pro-1.1.0-preview-macos-arm64.zip",
+    "bytes": 48908702,
+    "sha256": "5fa9fed922a2a8b73ad93204e326251df096f1d6b6dd92d39356bb5f744fb7b3",
+    "evidenceDirectory": "native/evidence/macos-release-2026-11-03",
+    "publisherSignature": "ad-hoc; not notarized"
+  }
+}
