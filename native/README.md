@@ -6,6 +6,8 @@ Für Linux x64, Windows x64 und macOS ab Version 15 (Apple Silicon und Intel) gi
 
 Am 10. Dezember 2026 liefert der stabile Updatekanal **1.1.2 für Linux und Windows** sowie **1.1.0 für macOS auf Apple Silicon und Intel**. In den dokumentierten Updatetests unter Fedora 45 und Windows 11 ließ sich der verschlüsselte Arbeitsbereich nach dem Neustart mit der bisherigen Passphrase öffnen. [Paketdaten und Updatetests](distribution/README.md)
 
+Auf `main` behebt der Quellstand `0be07a5` einen Verbindungsabbruch bei der MCP-Importvorschau auf Apple Silicon. Alle fünf CI-Jobs für diesen Stand waren erfolgreich. [Prüfbericht zum MCP-Fix](VALIDATION.md#mcp-verbindungen-auf-macos-arm64)
+
 ## Bedienung
 
 Die native Arbeitsfläche orientiert sich am Devolutions Remote Desktop Manager. Die obere Leiste enthält den Arbeitsbereichswechsler, **Befehle**, **Importieren** und **Sperren**. Die **Einstellungen** haben vier Seiten. Unter **Darstellung** wählst du Farbschema, Abstände und reduzierte Bewegung. **Sicherungen** enthält Sicherungsplan und Wiederherstellung. **Sicherheit** bündelt Sperrzeit, Master-Passphrase und Freigaben für die Bestandsverwaltung. **App-Info** zeigt Version, Herausgeber und Updateprüfung. Die Gerätepräferenzen liegen in `preferences.json`. Die App berücksichtigt beim Lesen auch eine frühere `appearance`-Datei.

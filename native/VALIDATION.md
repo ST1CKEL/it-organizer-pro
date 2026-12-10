@@ -1,5 +1,11 @@
 # Prüfstand – native Ausgaben
 
+## MCP-Verbindungen auf macOS ARM64
+
+Am 10. Dezember 2026 brach die erste Katalog-Importvorschau (`catalog_preview_import`) auf dem ARM64-Runner mit `Socket is not connected` ab. Der Broker öffnet jetzt die nächste Named Pipe, bevor er die aktuelle Anfrage verarbeitet. So bleibt der gemeinsame Unix-Socket auch bei schnell aufeinanderfolgenden Anfragen erreichbar. Nach einem vorübergehenden Socketfehler nimmt der Broker wieder Verbindungen an. [Ursprünglicher Fehlerlauf](https://github.com/ST1CKEL/it-organizer-pro/actions/runs/48547540717/job/149155683193)
+
+Der Regressionstest startet drei Clients parallel mit demselben Katalogprofil. Jeder sendet acht Pings. Der Test prüft alle 24 Antworten auf ID und Erfolg sowie einen abschließenden Ping des ursprünglichen Clients. Auf macOS ARM64 bestanden alle 36 Katalog-MCP-Prüfungen. Für Commit `0be07a5` waren die JavaScript-Prüfungen und alle vier Plattformjobs für Linux x64, Windows x64, macOS Intel und macOS ARM64 erfolgreich. [ARM64-Testprotokoll](https://github.com/ST1CKEL/it-organizer-pro/actions/runs/48552266262/job/149172533154) · [Vollständiger CI-Lauf](https://github.com/ST1CKEL/it-organizer-pro/actions/runs/48552266262)
+
 ## Eigenständiges Produkt-Icon und App-Info (1. November 2026)
 
 Die native App verwendet ein eigenes blaues Serverregister. Das unveränderte Stickelbroeck-Labs-Logo steht im Bereich **Einstellungen → App-Info** auf einer dunkelblauen Logofläche. Die ältere Tauri-Ausgabe und bestehende öffentliche Downloadarchive wurden dafür nicht ersetzt.
