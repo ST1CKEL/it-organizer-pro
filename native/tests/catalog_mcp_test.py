@@ -61,6 +61,25 @@ def content(response):
     return json.loads(response['result']['content'][0]['text'])
 def preview(mcp, batch):
     return content(tool(mcp, 'catalog_preview_import', {'batch': batch}))['previewId']
+
+def check_shared_profile(profile, mcp):
+    def ping_series(peer):
+        ids = range(peer * 8 + 1, (peer + 1) * 8 + 1)
+        requests = [json.dumps(dict(jsonrpc='2.0', id=i, method='ping')) for i in ids]
+        completed = subprocess.run(
+            [str(BACKEND), '--mcp', profile], input='\n'.join(requests) + '\n',
+            capture_output=True, text=True, env=ENV, check=True, timeout=15,
+        )
+        responses = [json.loads(line) for line in completed.stdout.splitlines()]
+        expected = [dict(jsonrpc='2.0', id=i, result={}) for i in ids]
+        assert sorted(responses, key=lambda response: response['id']) == expected, responses
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(ping_series, range(3)))
+    response = mcp.request('ping', mcp=True)
+    check(response == dict(jsonrpc='2.0', id=mcp.serial, result={}),
+          'shared catalog profile answers concurrent clients and a subsequent ping')
+
 def pending(rpc):
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
@@ -92,11 +111,13 @@ def run():
                 return result, client
             g, mcp = grant()
             check(rpc.call('snapshot')['servers'] == [], 'catalog grant works without a server or SSH key')
+            check_shared_profile(g['profile'], mcp)
             tools = mcp.request('tools/list', {}, True)['result']['tools']
             check({t['name'] for t in tools} == {'catalog_list','catalog_get_server','catalog_preview_import','catalog_apply_import'}, 'catalog tools exclude SSH commands and secret access')
-            check('error' in tool(mcp,'diagnostics'), 'catalog grant cannot run remote diagnostics')
-            check('error' in tool(mcp,'request_change', {'command':'true'}), 'catalog grant cannot request remote commands')
-            check('error' in tool(mcp,'server_context'), 'catalog grant cannot impersonate a server grant')
+            denied = dict(code=-32000, message='Werkzeug ist nicht freigegeben.')
+            check(tool(mcp,'diagnostics').get('error') == denied, 'catalog grant cannot run remote diagnostics')
+            check(tool(mcp,'request_change', {'command':'true'}).get('error') == denied, 'catalog grant cannot request remote commands')
+            check(tool(mcp,'server_context').get('error') == denied, 'catalog grant cannot impersonate a server grant')
             batch = dict(keys=[dict(id='inventory-key', name='Artificial test key', publicKey=public)],
                          servers=[dict(id='inventory-server',name='Artificial server',host='192.0.2.21',port=51122,user='root',keyId='inventory-key',notes=[dict(id='inventory-note', title='Inventory',text='Observed service metadata')])])
             ident = preview(mcp,batch)

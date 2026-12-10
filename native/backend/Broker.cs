@@ -484,30 +484,48 @@ public sealed class Broker(Workspace workspace) : IDisposable
                 }
             }
 
-        _ = Task.Run(async () =>
+        _ = Listen(lifetime.Token);
+    }
+
+    async Task Listen(CancellationToken stopping)
+    {
+        const int maxClients = 10;
+        NamedPipeServerStream OpenListener() => new(
+            pipeName, PipeDirection.InOut, maxClients + 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+        );
+
+        var clients = new List<Task>(maxClients);
+        NamedPipeServerStream? listener = null;
+        try
         {
-            while (!lifetime.IsCancellationRequested)
+            while (!stopping.IsCancellationRequested)
             {
-                var pipe = new NamedPipeServerStream(
-                    pipeName,
-                    PipeDirection.InOut,
-                    10,
-                    PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
-                );
+                if (clients.Count == maxClients)
+                    await Task.WhenAny(clients).WaitAsync(stopping);
+                clients.RemoveAll(client => client.IsCompleted);
                 try
                 {
-                    await pipe.WaitForConnectionAsync(lifetime.Token);
-                    _ = HandlePipe(pipe);
+                    listener ??= OpenListener();
+                    await listener.WaitForConnectionAsync(stopping);
+                    var connected = listener;
+                    // Unix removes the shared listening socket when the last instance closes.
+                    // Keep the next listener alive even if the request completes synchronously.
+                    listener = OpenListener();
+                    clients.Add(HandlePipe(connected));
                 }
-                catch
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    pipe.Dispose();
-                    if (!lifetime.IsCancellationRequested)
-                        await Task.Delay(200, lifetime.Token);
+                    listener?.Dispose();
+                    listener = null;
+                    await Task.Delay(200, stopping);
                 }
             }
-        });
+        }
+        finally
+        {
+            listener?.Dispose();
+        }
     }
 
     async Task HandlePipe(NamedPipeServerStream pipe)
