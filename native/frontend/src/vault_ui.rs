@@ -343,33 +343,121 @@ fn name_button(
         .accesskit_node_builder(response.id, |node| node.set_expanded(selection == id));
 }
 
-fn vault_header(ui: &mut egui::Ui, title: &str, action: &str, enabled: bool) -> egui::Response {
-    let wide = ui.available_width() >= 410.0;
-    ui.horizontal_wrapped(|ui| {
-        ui.heading(title);
-        let add = |ui: &mut egui::Ui| {
-            ui.add_enabled_ui(enabled, |ui| design::primary(ui, action))
-                .inner
-        };
-        if wide {
+fn vault_header(
+    ui: &mut egui::Ui,
+    icon: design::Icon,
+    title: &str,
+    action: &str,
+    enabled: bool,
+    scoped: bool,
+) -> egui::Response {
+    let width = ui.available_width();
+    let size = if width < 530.0 { 22.0 } else { 27.0 };
+    let heading = |ui: &mut egui::Ui| {
+        if scoped {
+            design::subheading(ui, icon, title);
+        } else {
+            design::title_icon(ui, icon, 44.0);
+            ui.add_space(4.0);
+            ui.heading(RichText::new(title).font(design::bold(size)));
+        }
+    };
+    let add = |ui: &mut egui::Ui| {
+        ui.add_enabled_ui(enabled, |ui| design::primary_icon(ui, design::Icon::Plus, action))
+            .inner
+    };
+    let response = if width < 460.0 {
+        ui.horizontal(heading);
+        add(ui)
+    } else {
+        ui.horizontal(|ui| {
+            heading(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add)
                 .inner
-        } else {
-            add(ui)
-        }
-    })
-    .inner
+        })
+        .inner
+    };
+    ui.add_space(if scoped || width < 530.0 { 4.0 } else { 10.0 });
+    response
+}
+
+fn vault_search(ui: &mut egui::Ui, query: &mut String, hint: &str, description: &str, width: f32) {
+    design::search_field(
+        ui,
+        egui::TextEdit::singleline(query).hint_text(hint).desired_width(width),
+        description,
+    ).on_hover_text(description);
+}
+fn vault_empty(
+    ui: &mut egui::Ui,
+    icon: design::Icon,
+    title: &str,
+    hint: &str,
+    action: impl FnOnce(&mut egui::Ui),
+) {
+    let palette = design::Palette::new(ui.visuals().dark_mode);
+    let margin = if ui.available_width() < 440.0 { 20 } else { 36 };
+    design::surface(ui)
+        .inner_margin(egui::Margin::symmetric(16, margin))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.vertical_centered(|ui| {
+                ui.spacing_mut().item_spacing.y = 10.0;
+                design::icon(ui, icon, 30.0, palette.accent);
+                design::section_title(ui, title);
+                ui.weak(hint);
+                action(ui);
+            });
+        });
+}
+
+fn vault_table(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
+    let inset = if ui.available_width() < 490.0 { 10 } else { 16 };
+    design::surface(ui)
+        .inner_margin(egui::Margin::symmetric(inset, 12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 4.0;
+            content(ui);
+        });
+}
+
+fn vault_identity(
+    ui: &mut egui::Ui,
+    width: f32,
+    subtitle: &str,
+    button: impl FnOnce(&mut egui::Ui),
+) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, 0.0),
+        egui::Layout::top_down(egui::Align::Min),
+        |ui| {
+            ui.set_width(width);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            button(ui);
+            if !subtitle.is_empty() {
+                ui.spacing_mut().interact_size.y = ui.text_style_height(&egui::TextStyle::Small);
+                ui.horizontal(|ui| {
+                    // Align the second line with the name after the disclosure arrow.
+                    ui.add_space(ui.spacing().button_padding.x + 14.0);
+                    ui.add(egui::Label::new(RichText::new(subtitle).small().weak()).truncate())
+                        .on_hover_text(subtitle);
+                });
+                ui.add_space(4.0);
+            }
+        },
+    );
 }
 
 fn detail_surface(ui: &egui::Ui) -> egui::Frame {
     egui::Frame::new()
         .fill(ui.visuals().faint_bg_color)
-        .corner_radius(6)
-        .inner_margin(egui::Margin::symmetric(16, 10))
+        .corner_radius(8)
+        .inner_margin(egui::Margin::symmetric(16, 12))
 }
 
 fn column_title(label: &str) -> RichText {
-    RichText::new(label).small().weak().strong()
+    RichText::new(label).font(design::bold(13.0)).weak()
 }
 
 fn column(ui: &mut egui::Ui, width: f32, text: impl Into<egui::WidgetText>) {
@@ -388,7 +476,9 @@ impl App {
         let scope = (!server.is_null()).then_some(&server);
         let editable = self.can_edit();
         let can_add = editable && server["archived"] != true;
-        let add = vault_header(ui, "SSH-Schlüssel", "Schlüssel hinzufügen", can_add);
+        let add = vault_header(
+            ui, design::Icon::Key, "SSH-Schlüssel", "Schlüssel hinzufügen", can_add, scope.is_some(),
+        );
         let popup = egui::Popup::menu(&add);
         ui.ctx().accesskit_node_builder(add.id, |node| {
             node.set_has_popup(egui::accesskit::HasPopup::Menu);
@@ -417,14 +507,16 @@ impl App {
                 }
             });
         }
-        ui.add_space(4.0);
         let search_hint = "Schlüsselname oder Fingerprint suchen";
-        ui.add(
-            egui::TextEdit::singleline(&mut self.search.keys)
-                .hint_text(search_hint)
-                .desired_width(ui.available_width().min(440.0)),
-        )
-        .accessible_name(search_hint);
+        let width = ui.available_width().min(480.0);
+        vault_search(
+            ui,
+            &mut self.search.keys,
+            if width < 330.0 { "Schlüssel suchen …" } else { search_hint },
+            search_hint,
+            width,
+        );
+        ui.add_space(6.0);
         let rows = key_rows(&self.snapshot, scope, &self.search.keys);
         if !rows
             .iter()
@@ -434,21 +526,42 @@ impl App {
         }
         if rows.is_empty() {
             if !self.search.keys.trim().is_empty() {
-                ui.label("Kein SSH-Schlüssel entspricht der Suche.");
-                if ui.button("Suche zurücksetzen").clicked() {
-                    self.search.keys.clear();
-                }
+                vault_empty(
+                    ui, design::Icon::Search, "Kein Schlüssel gefunden",
+                    "Versuche einen anderen Namen oder Fingerprint.",
+                    |ui| {
+                        if ui.button("Suche zurücksetzen").clicked() {
+                            self.search.keys.clear();
+                        }
+                    },
+                );
             } else if scope.is_some() {
-                ui.label("Diesem Server ist noch kein SSH-Schlüssel zugeordnet.");
-                if ui.link("Alle Schlüssel öffnen").clicked() {
-                    self.section = Section::AllKeys;
-                }
+                vault_empty(
+                    ui, design::Icon::Key, "Kein Schlüssel zugeordnet",
+                    "Im Schlüsseltresor siehst du alle verfügbaren Schlüssel.",
+                    |ui| {
+                        if ui.link("Alle Schlüssel öffnen").clicked() {
+                            self.section = Section::AllKeys;
+                        }
+                    },
+                );
             } else {
-                ui.label("Der Schlüsseltresor ist leer.");
+                vault_empty(
+                    ui, design::Icon::Key, "Noch keine SSH-Schlüssel",
+                    if can_add {
+                        "Über „Schlüssel hinzufügen“ kannst du einen Schlüssel importieren oder erzeugen."
+                    } else {
+                        "Hier erscheinen die Schlüssel deines Arbeitsbereichs."
+                    },
+                    |_| {},
+                );
             }
             return;
         }
+        vault_table(ui, |ui| self.key_table(ui, rows, scope));
+    }
 
+    fn key_table(&mut self, ui: &mut egui::Ui, rows: Vec<KeyRow>, scope: Option<&Value>) {
         let width = ui.available_width();
         let wide = width >= 570.0;
         let status_width = (width * 0.24).clamp(135.0, 230.0);
@@ -459,12 +572,12 @@ impl App {
         };
         if wide {
             ui.horizontal(|ui| {
-                column(ui, name_width, column_title("Name"));
+                column(ui, name_width, column_title("Schlüssel"));
                 column(ui, status_width, column_title("Status"));
                 ui.label(column_title("Verwendungen"));
             });
         }
-        for row in rows {
+        for (index, row) in rows.into_iter().enumerate() {
             let id = s(&row.key, "id");
             let name = s(&row.key, "name");
             let status = row.status();
@@ -475,24 +588,34 @@ impl App {
                 format!("{count} Verwendungen")
             };
             ui.push_id(("vault-key", &id), |ui| {
-                ui.separator();
+                if wide || index > 0 {
+                    ui.separator();
+                }
+                let description;
+                let subtitle = if !wide {
+                    description = format!("{status} · {uses}");
+                    description.as_str()
+                } else if self.vault_selection.key == id {
+                    ""
+                } else {
+                    row.key["fingerprint"].as_str().unwrap_or_default()
+                };
                 ui.horizontal(|ui| {
-                    name_button(
-                        ui,
-                        name_width,
-                        &name,
-                        &format!("{status}, {uses}"),
-                        &id,
-                        &mut self.vault_selection.key,
-                    );
+                    vault_identity(ui, name_width, subtitle, |ui| {
+                        name_button(
+                            ui,
+                            name_width,
+                            &name,
+                            &format!("{status}, {uses}"),
+                            &id,
+                            &mut self.vault_selection.key,
+                        );
+                    });
                     if wide {
                         column(ui, status_width, &status);
                         ui.label(count.to_string());
                     }
                 });
-                if !wide {
-                    ui.label(RichText::new(format!("{status} · {uses}")).small().weak());
-                }
                 if self.vault_selection.key == id {
                     detail_surface(ui).show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -616,23 +739,24 @@ impl App {
         text.zeroize();
     }
     pub(super) fn credentials(&mut self, ui: &mut egui::Ui, server_id: &str) {
-        if vault_header(ui, "Passwortmanager", "Zugang hinzufügen", self.can_edit()).clicked() {
+        if vault_header(
+            ui, design::Icon::Lock, "Passwortmanager", "Zugang hinzufügen", self.can_edit(), !server_id.is_empty(),
+        ).clicked() {
             self.credential_form(json!({"serverId":server_id,"kind":"password"}));
         }
-        ui.add_space(4.0);
         let search_hint = "Bezeichnung, Konto, Server oder Repository suchen";
         let global = server_id.is_empty();
         let facets = usize::from(!self.credential_kind.is_empty())
             + usize::from(global && !self.credential_server.is_empty());
         ui.horizontal_wrapped(|ui| {
-            let width = (ui.available_width() - 112.0).clamp(120.0, 440.0);
-            ui.add(
-                egui::TextEdit::singleline(&mut self.search.credentials)
-                    .hint_text("Zugänge suchen …")
-                    .desired_width(width),
-            )
-            .accessible_name(search_hint)
-            .on_hover_text(search_hint);
+            let width = (ui.available_width() - 112.0).clamp(120.0, 480.0);
+            vault_search(
+                ui,
+                &mut self.search.credentials,
+                if width < 420.0 { "Zugänge suchen …" } else { search_hint },
+                search_hint,
+                width,
+            );
             let label = if facets == 0 {
                 "Filter".to_owned()
             } else {
@@ -716,6 +840,7 @@ impl App {
                 }
             });
         });
+        ui.add_space(6.0);
         let rows = credential_rows(
             &self.snapshot,
             server_id,
@@ -730,21 +855,38 @@ impl App {
             self.vault_selection.credential.clear();
         }
         if rows.is_empty() {
-            ui.label(
-                if !self.search.credentials.trim().is_empty()
-                    || !self.credential_kind.is_empty()
-                    || (server_id.is_empty() && !self.credential_server.is_empty())
-                {
-                    "Kein Zugang entspricht der Suche und den gewählten Filtern."
-                } else if server_id.is_empty() {
-                    "Der Passwortmanager ist leer."
-                } else {
-                    "Für diesen Server sind noch keine Zugänge hinterlegt."
-                },
-            );
+            if !self.search.credentials.trim().is_empty() || facets > 0 {
+                vault_empty(
+                    ui, design::Icon::Search, "Kein Zugang gefunden",
+                    "Ändere den Suchbegriff oder die ausgewählten Filter.",
+                    |ui| {
+                        if ui.button("Suche und Filter zurücksetzen").clicked() {
+                            self.search.credentials.clear();
+                            self.credential_kind.clear();
+                            if global {
+                                self.credential_server.clear();
+                            }
+                        }
+                    },
+                );
+            } else {
+                vault_empty(
+                    ui, design::Icon::Lock,
+                    if global { "Noch keine Zugänge" } else { "Keine Zugänge für diesen Server" },
+                    if self.can_edit() {
+                        "Mit „Zugang hinzufügen“ kannst du Passwörter, Tokens und API-Schlüssel speichern."
+                    } else {
+                        "Hier erscheinen gespeicherte Passwörter, Tokens und API-Schlüssel."
+                    },
+                    |_| {},
+                );
+            }
             return;
         }
+        vault_table(ui, |ui| self.credential_table(ui, rows, global));
+    }
 
+    fn credential_table(&mut self, ui: &mut egui::Ui, rows: Vec<CredentialRow>, global: bool) {
         let width = ui.available_width();
         let copy_width: f32 = ["Konto", "Geheimnis"]
             .iter()
@@ -773,7 +915,7 @@ impl App {
                 ui.label(column_title("Kopieren"));
             });
         }
-        for row in rows {
+        for (index, row) in rows.into_iter().enumerate() {
             let c = &row.credential;
             let name = s(c, "name");
             let id = s(c, "id");
@@ -784,16 +926,32 @@ impl App {
                 _ => "Passwort",
             };
             ui.push_id(("vault-credential", &id), |ui| {
-                ui.separator();
+                if wide || index > 0 {
+                    ui.separator();
+                }
+                let mut subtitle = String::new();
+                if self.vault_selection.credential != id {
+                    subtitle.push_str(kind);
+                    if !wide && !account.is_empty() {
+                        subtitle.push_str(" · ");
+                        subtitle.push_str(&account);
+                    }
+                    if global && let Some(server) = &row.server {
+                        subtitle.push_str(" · ");
+                        subtitle.push_str(server);
+                    }
+                }
                 ui.horizontal(|ui| {
-                    name_button(
-                        ui,
-                        name_width,
-                        &name,
-                        &format!("{kind}, {account}"),
-                        &id,
-                        &mut self.vault_selection.credential,
-                    );
+                    vault_identity(ui, name_width, &subtitle, |ui| {
+                        name_button(
+                            ui,
+                            name_width,
+                            &name,
+                            &format!("{kind}, {account}"),
+                            &id,
+                            &mut self.vault_selection.credential,
+                        );
+                    });
                     if wide {
                         column(
                             ui,
@@ -878,23 +1036,7 @@ impl App {
         let name = s(credential, "name");
         let account = s(credential, "username");
         let copy = |ui: &mut egui::Ui, label: &str, enabled| {
-            let icon = egui::Atom::paint(egui::Vec2::splat(14.0), |ui, icon| {
-                let top = icon.rect.left_top();
-                let stroke = egui::Stroke::new(1.25, icon.fallback_text_color);
-                let back = [
-                    egui::vec2(2.0, 9.0),
-                    egui::vec2(2.0, 2.0),
-                    egui::vec2(9.0, 2.0),
-                ];
-                ui.painter().add(egui::Shape::line(
-                    back.map(|point| top + point).to_vec(),
-                    stroke,
-                ));
-                let front =
-                    egui::Rect::from_min_size(top + egui::vec2(5.0, 5.0), egui::vec2(7.5, 8.0));
-                ui.painter()
-                    .rect_stroke(front, 1, stroke, egui::StrokeKind::Inside);
-            });
+            let icon = design::Icon::Copy.atom(14.0);
             let description = format!("{label} von {name} kopieren");
             ui.add_enabled(
                 enabled,

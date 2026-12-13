@@ -1,26 +1,32 @@
 //! Short review and result dialogs share a title, a bounded reading area and an action row.
 use super::*;
 
-fn reading_area(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::new()
-        .fill(ui.visuals().faint_bg_color)
-        .corner_radius(6)
-        .inner_margin(12)
+pub(super) fn reading_area(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
+    let p = design::Palette::new(ui.visuals().dark_mode);
+    design::surface(ui)
+        .fill(p.navigation)
+        .inner_margin(egui::Margin::symmetric(14, 11))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 6.0;
             content(ui);
         });
 }
 
 fn read_only_text(ui: &mut egui::Ui, label: &str, mut text: &str) {
-    ui.add(
+    let response = ui.add(
         egui::TextEdit::multiline(&mut text)
             .font(egui::TextStyle::Monospace)
             .frame(egui::Frame::NONE)
+            .margin(egui::Margin::same(3))
             .desired_rows(1)
             .desired_width(f32::INFINITY),
     )
     .accessible_name(label);
+    if response.has_focus() {
+        let p = design::Palette::new(ui.visuals().dark_mode);
+        ui.painter().rect_stroke(response.rect, 5, (1.5, p.accent), egui::StrokeKind::Inside);
+    }
 }
 
 fn escape(ui: &egui::Ui) -> bool {
@@ -35,12 +41,15 @@ impl App {
             egui::ScrollArea::vertical()
                 .max_height((ctx.content_rect().height() - 210.0).clamp(48.0, 360.0))
                 .show(ui, |ui| {
-                    ui.label(s(scan, "notice"));
+                    ui.add(egui::Label::new(s(scan, "notice")).wrap());
+                    ui.add_space(4.0);
                     reading_area(ui, |ui| {
-                        ui.label(RichText::new("Server").small().weak());
-                        ui.monospace(format!("{}:{}", s(scan, "host"), scan["port"]));
+                        ui.label(RichText::new("Server").font(design::bold(14.0)));
+                        let address = format!("{}:{}", s(scan, "host"), scan["port"]);
+                        ui.add(egui::Label::new(RichText::new(address).monospace()).wrap().selectable(true));
                         ui.add_space(4.0);
-                        ui.label(RichText::new("Fingerprint").small().weak());
+                        ui.separator();
+                        ui.label(RichText::new("Fingerprint").font(design::bold(14.0)));
                         ui.add(
                             egui::Label::new(RichText::new(s(scan, "fingerprint")).monospace())
                                 .wrap()
@@ -69,19 +78,23 @@ impl App {
         let close = design::modal(ctx, "secret").show(ctx, |ui| {
             ui.set_width(design::dialog_width(ctx, 480.0));
             design::dialog_header(ui, "Geheimer Wert");
-            ui.label("Wird nach 15 Sekunden oder beim Schließen ausgeblendet.");
+            ui.horizontal_wrapped(|ui| {
+                let p = design::Palette::new(ui.visuals().dark_mode);
+                design::icon(ui, design::Icon::Lock, 17.0, p.accent);
+                ui.label("Wird nach 15 Sekunden oder beim Schließen ausgeblendet.");
+            });
             reading_area(ui, |ui| {
                 egui::ScrollArea::vertical()
                     .max_height((ctx.content_rect().height() - 260.0).clamp(40.0, 220.0))
                     .show(ui, |ui| read_only_text(ui, "Geheimer Wert", &self.secret));
             });
             ui.label(
-                RichText::new("Ein Verlauf deiner System-Zwischenablage kann Kopien behalten.")
+                RichText::new("Der Verlauf deiner Zwischenablage kann Kopien behalten.")
                     .small()
                     .weak(),
             );
             let done = design::dialog_footer(ui, |ui| {
-                let copy = ui.button("Für 30 Sekunden kopieren");
+                let copy = design::primary_icon(ui, design::Icon::Copy, "Für 30 Sekunden kopieren");
                 team_ui::track(ui, "secret-copy", &copy);
                 if copy.clicked() {
                     self.copy_text(self.secret.clone(), true);
@@ -110,12 +123,12 @@ impl App {
                 .max_height((ctx.content_rect().height() - 210.0).clamp(48.0, 390.0))
                 .show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        ui.strong(s(request, "label"));
-                        ui.separator();
-                        ui.label(self.grant_target(request));
-                        ui.separator();
+                        let p = design::Palette::new(ui.visuals().dark_mode);
+                        design::icon(ui, design::Icon::Shield, 18.0, p.accent);
+                        ui.label(RichText::new(s(request, "label")).font(design::bold(16.0)));
                         ui.weak(format!("Noch {}", remaining_time(request)));
                     });
+                    ui.add(egui::Label::new(self.grant_target(request)).wrap());
                     ui.label(if catalog {
                         "Prüfe alle Ergänzungen und Änderungen (vorher / nachher). Es werden nur die angezeigten Katalogdaten lokal gespeichert. Die Bestätigung gilt genau einmal."
                     } else {
@@ -123,7 +136,8 @@ impl App {
                     });
                     reading_area(ui, |ui| {
                         let label = if catalog { "Vorgesehene Änderungen" } else { "Angeforderter Befehl" };
-                        ui.label(RichText::new(label).small().weak());
+                        ui.label(RichText::new(label).font(design::bold(14.0)));
+                        ui.separator();
                         read_only_text(ui, label, request["command"].as_str().unwrap_or_default());
                     });
                 });
@@ -151,7 +165,7 @@ pub(super) fn output(ctx: &egui::Context, title: &str, text: &str) -> bool {
                     .max_height((ctx.content_rect().height() - 190.0).clamp(48.0, 430.0))
                     .show(ui, |ui| read_only_text(ui, title, text));
             });
-            design::dialog_footer(ui, |ui| ui.button("Schließen").clicked()) || escape(ui)
+            design::dialog_footer(ui, |ui| design::primary(ui, "Schließen").clicked()) || escape(ui)
         })
         .inner
 }

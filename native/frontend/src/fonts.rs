@@ -23,6 +23,10 @@ pub(super) fn definitions() -> egui::FontDefinitions {
             "Red Hat Medium",
             include_bytes!("../../../assets/fonts/RedHatText-Medium.otf").as_slice(),
         ),
+        (
+            "Red Hat Bold",
+            include_bytes!("../../../assets/fonts/RedHatText-Bold.otf").as_slice(),
+        ),
     ] {
         fonts
             .font_data
@@ -36,11 +40,11 @@ pub(super) fn definitions() -> egui::FontDefinitions {
         names.insert(0, primary.into());
         names.extend(["Unicode CJK fallback".into(), "Noto Emoji fallback".into()]);
     }
-    let mut medium = fonts.families[&egui::FontFamily::Proportional].clone();
-    medium.insert(0, "Red Hat Medium".into());
-    fonts
-        .families
-        .insert(egui::FontFamily::Name("Red Hat Medium".into()), medium);
+    for name in ["Red Hat Medium", "Red Hat Bold"] {
+        let mut faces = fonts.families[&egui::FontFamily::Proportional].clone();
+        faces.insert(0, name.into());
+        fonts.families.insert(egui::FontFamily::Name(name.into()), faces);
+    }
     fonts
 }
 #[cfg(test)]
@@ -65,6 +69,7 @@ mod tests {
                     egui::FontId::monospace(14.0),
                     egui::FontId::proportional(16.0),
                     egui::FontId::new(24.0, egui::FontFamily::Name("Red Hat Medium".into())),
+                    crate::design::bold(27.0),
                 ] {
                     for character in "Grüße € 漢字 日本語 한글 🔑".chars() {
                         assert!(

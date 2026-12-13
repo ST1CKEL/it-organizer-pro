@@ -178,6 +178,16 @@ impl App {
             .resizable(false)
             .frame(egui::Frame::NONE)
             .show(ui, |ui| self.sidebar_tools(ui));
+        ui.horizontal(|ui| {
+            if self.branding.home_button(ui).clicked() {
+                self.show_home();
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.toggle_directory(ui);
+            });
+        });
+        ui.separator();
+        ui.add_space(3.0);
         self.sidebar_body(ui);
     }
     pub(super) fn take_server_list(&mut self) -> server_list::ServerList {
@@ -236,54 +246,31 @@ impl App {
         };
         let width = ui.available_width();
         let (row, _) = ui.allocate_exact_size(egui::vec2(width, 42.0), egui::Sense::hover());
-        let mut left = row.left();
-        if width >= 224.0 {
-            let tile = egui::Rect::from_center_size(
-                row.left_center() + egui::vec2(16.0, 0.0),
-                egui::Vec2::splat(32.0),
-            );
-            ui.painter().rect_filled(tile, 7, p.selected);
-            design::server_glyph(
-                ui.painter(),
-                egui::Rect::from_center_size(tile.center(), egui::vec2(18.0, 16.0)),
-                p.accent,
-            );
-            left = tile.right() + 8.0;
-        }
         let button_rect = egui::Rect::from_center_size(
-            row.right_center() - egui::vec2(15.0, 0.0),
-            egui::Vec2::splat(30.0),
+            row.right_center() - egui::vec2(16.0, 0.0),
+            egui::Vec2::splat(32.0),
         );
         let mut caption = ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(row.with_min_x(left).with_max_x(button_rect.left() - 6.0))
+                .max_rect(row.with_min_x(row.left() + 4.0).with_max_x(button_rect.left() - 6.0))
                 .layout(egui::Layout::top_down(egui::Align::Min)),
         );
-        caption.spacing_mut().item_spacing.y = 1.0;
-        let title = RichText::new("Serververzeichnis").font(egui::FontId::new(
-            17.0,
-            egui::FontFamily::Name("Red Hat Medium".into()),
-        ));
+        caption.spacing_mut().item_spacing.y = 0.0;
+        let title = RichText::new("Serververzeichnis").font(design::bold(17.0));
+        caption.add(egui::Label::new(title).truncate());
         caption
-            .add(egui::Label::new(title).truncate())
-            .on_hover_text("Serververzeichnis");
-        caption
-            .add(egui::Label::new(RichText::new(&count).small().color(p.secondary)).truncate())
-            .on_hover_text(&count);
-        let plus = egui::Atom::paint(egui::Vec2::splat(14.0), |ui, args| {
-            let center = args.rect.center();
-            let stroke = (1.7, args.fallback_text_color);
-            ui.painter()
-                .hline(center.x - 5.0..=center.x + 5.0, center.y, stroke);
-            ui.painter()
-                .vline(center.x, center.y - 5.0..=center.y + 5.0, stroke);
-        });
+            .add(egui::Label::new(RichText::new(count).small().color(p.secondary)).truncate());
         let mut corner = ui.new_child(egui::UiBuilder::new().max_rect(button_rect));
         corner.spacing_mut().button_padding = egui::vec2(3.0, 3.0);
+        corner.spacing_mut().interact_size = button_rect.size();
+        let inactive = &mut corner.visuals_mut().widgets.inactive;
+        inactive.weak_bg_fill = p.selected;
+        inactive.fg_stroke.color = p.accent;
+        inactive.bg_stroke = egui::Stroke::NONE;
         if corner
             .add_enabled(
                 self.can_edit(),
-                egui::Button::new(plus).min_size(button_rect.size()),
+                egui::Button::new(design::Icon::Plus.atom(18.0)).min_size(button_rect.size()),
             )
             .accessible_name("Server hinzufügen")
             .on_hover_text("Server hinzufügen")
@@ -299,31 +286,51 @@ impl App {
         let palette = design::Palette::new(ui.visuals().dark_mode);
         self.directory_heading(ui, &list);
         let has_query = !self.search.servers.is_empty();
+        let shortcut = if matches!(self.section, Section::Ssh | Section::Vnc) {
+            design::Shortcut::REMOTE
+        } else {
+            design::Shortcut::SERVERS
+        };
+        let show_shortcut = !has_query
+            && ui.available_width() >= 166.0 + shortcut.width();
+        let right = if has_query {
+            34
+        } else if show_shortcut {
+            shortcut.width() as i8 + 14
+        } else {
+            10
+        };
         let search = ui
             .add(
                 egui::TextEdit::singleline(&mut self.search.servers)
                     .id(egui::Id::unique("server-search"))
                     .margin(egui::Margin {
-                        left: 30,
-                        right: if has_query { 30 } else { 8 },
-                        top: 5,
-                        bottom: 5,
+                        left: 35,
+                        right,
+                        top: 8,
+                        bottom: 8,
                     })
-                    .hint_text("Server suchen …")
+                    .hint_text(if self.archived { "Im Archiv suchen" } else { "Server suchen …" })
                     .return_key(None)
                     .desired_width(f32::INFINITY),
             )
             .accessible_name("Server, Adresse oder Dokumentation suchen")
             .on_hover_text("Mit den Pfeiltasten auswählen, mit Eingabe den Treffer öffnen.");
-        draw_search(
+        design::Icon::Search.paint(
             ui.painter(),
-            search.rect.left_center() + egui::vec2(15.0, 0.0),
-            palette.secondary,
+            egui::Rect::from_center_size(
+                search.rect.left_center() + egui::vec2(18.0, 0.0),
+                egui::Vec2::splat(17.0),
+            ),
+            if search.has_focus() { palette.accent } else { palette.secondary },
         );
+        if show_shortcut && !search.has_focus() {
+            shortcut.paint(ui, search.rect.right_center() - egui::vec2(8.0, 0.0));
+        }
         if has_query {
             let rect = egui::Rect::from_center_size(
-                search.rect.right_center() - egui::vec2(15.0, 0.0),
-                egui::Vec2::splat(24.0),
+                search.rect.right_center() - egui::vec2(18.0, 0.0),
+                egui::Vec2::splat(26.0),
             );
             let cross = egui::Atom::paint(egui::Vec2::splat(12.0), |ui, args| {
                 let c = args.rect.center();
@@ -335,8 +342,10 @@ impl App {
                     );
                 }
             });
-            if ui
-                .place(rect, egui::Button::new(cross).frame_when_inactive(false))
+            let mut clear = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+            clear.spacing_mut().button_padding = egui::Vec2::ZERO;
+            clear.spacing_mut().interact_size = rect.size();
+            if clear.add(egui::Button::new(cross).frame_when_inactive(false).min_size(rect.size()))
                 .accessible_name("Suchtext löschen")
                 .on_hover_text("Suchtext löschen")
                 .clicked()
@@ -361,27 +370,52 @@ impl App {
             + usize::from(!self.environment.is_empty())
             + usize::from(self.collection.is_some());
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.spacing_mut().item_spacing.x = 6.0;
             ui.spacing_mut().button_padding = egui::vec2(6.0, 3.0);
-            ui.spacing_mut().interact_size.y = 27.0;
-            for (archive, label, name) in [
-                (false, "Aktiv", "Aktive Server"),
-                (true, "Archiv", "Archivierte Server"),
-            ] {
-                if design::tab(ui, self.archived == archive, label)
-                    .accessible_name(name)
-                    .clicked()
-                {
-                    self.archived = archive;
-                }
-            }
+            ui.spacing_mut().interact_size.y = 28.0;
+            let segment_width = ((ui.available_width() - 112.0) / 2.0).clamp(60.0, 88.0);
+            egui::Frame::new()
+                .fill(palette.field)
+                .corner_radius(9)
+                .inner_margin(3)
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    ui.spacing_mut().interact_size.y = 26.0;
+                    for (archive, label, name) in [
+                        (false, "Aktiv", "Aktive Server"),
+                        (true, "Archiv", "Archivierte Server"),
+                    ] {
+                        let selected = self.archived == archive;
+                        let color = if selected { palette.accent } else { palette.secondary };
+                        let title = RichText::new(label).size(14.0).color(color);
+                        let button = egui::Button::selectable(selected, title)
+                            .min_size(egui::vec2(segment_width, 26.0))
+                            .corner_radius(6);
+                        if ui.add(button).accessible_name(name).clicked() {
+                            self.archived = archive;
+                        }
+                    }
+                });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = if facet_count > 0 {
                     format!("Filter ({facet_count})")
                 } else {
                     "Filter".into()
                 };
-                quiet_menu(ui, label, |ui| self.directory_filter_menu(ui, &list));
+                let full_width = if facet_count > 0 { 96.0 } else { 75.0 };
+                let button = if ui.available_width() >= full_width {
+                    egui::Button::new((design::Icon::Filter.atom(16.0), label.clone())).gap(5.0)
+                } else if facet_count > 0 {
+                    egui::Button::new((design::Icon::Filter.atom(16.0), facet_count.to_string()))
+                } else {
+                    egui::Button::new(design::Icon::Filter.atom(16.0))
+                };
+                let menu = button.selected(facet_count > 0).frame_when_inactive(facet_count > 0);
+                egui::containers::menu::MenuButton::from_button(menu)
+                    .ui(ui, |ui| self.directory_filter_menu(ui, &list))
+                    .0
+                    .accessible_name(label)
+                    .on_hover_text("Nach Sammlung, Umgebung und Favoriten filtern");
             });
         });
         if facet_count > 0 {
@@ -480,7 +514,13 @@ impl App {
                 } else {
                     "Keine Server passen zur aktuellen Auswahl."
                 };
-                ui.label(message);
+                ui.add_space(6.0);
+                ui.label(RichText::new(message).small().color(palette.secondary));
+                if self.has_directory_filters()
+                    && ui.link("Suche und Filter zurücksetzen").clicked()
+                {
+                    self.clear_server_facets();
+                }
                 if list.other_scope_matches > 0 {
                     let target = if self.archived {
                         "im aktiven Bestand"
@@ -740,18 +780,16 @@ impl App {
         self.favorites = false;
     }
     fn sidebar_tools(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(4.0);
+        use design::Icon;
+        let height = ui.spacing().interact_size.y;
+        ui.add_space(8.0);
         ui.spacing_mut().item_spacing.y = 2.0;
         for (section, label, icon) in [
-            (Section::Home, "Startseite", ToolIcon::Home),
-            (
-                Section::AllCredentials,
-                "Passwortmanager",
-                ToolIcon::Credential,
-            ),
+            (Section::Home, "Startseite", Icon::Home),
+            (Section::AllCredentials, "Passwortmanager", Icon::Lock),
         ] {
             let selected = self.section == section;
-            if design::nav(ui, selected, (icon.atom(selected), label), 28.0).clicked() {
+            if design::nav(ui, selected, (icon.atom(17.0), label), height).clicked() {
                 if section == Section::Home {
                     self.show_home();
                 } else {
@@ -759,23 +797,23 @@ impl App {
                 }
             }
         }
-        let tools = ui.horizontal(|ui| {
+        let tools = ui.vertical(|ui| {
             let sections = [
-                (Section::AllKeys, "SSH-Schlüssel"),
-                (Section::AllMaintenance, "Alle Termine"),
-                (Section::Templates, "Vorlagen"),
-                (Section::AllAi, "KI-Freigaben"),
-                (Section::Workspaces, "Arbeitsbereiche"),
+                (Section::AllKeys, "SSH-Schlüssel", Icon::Key),
+                (Section::AllMaintenance, "Alle Termine", Icon::Calendar),
+                (Section::Templates, "Vorlagen", Icon::File),
+                (Section::AllAi, "KI-Freigaben", Icon::Shield),
+                (Section::Workspaces, "Arbeitsbereiche", Icon::Users),
             ];
-            ui.spacing_mut().item_spacing.x = 2.0;
-            ui.spacing_mut().button_padding = egui::vec2(6.0, 3.0);
-            let active = sections.iter().any(|(section, _)| *section == self.section);
-            let button = egui::Button::selectable(active, ("Werkzeuge", menu_chevron()))
-                .frame_when_inactive(false);
+            let active = sections.iter().any(|(section, _, _)| *section == self.section);
+            let button = egui::Button::selectable(active, (Icon::Tools.atom(17.0), "Werkzeuge"))
+                .min_size(egui::vec2(ui.available_width(), height))
+                .right_text(menu_chevron())
+                .frame_when_inactive(active);
             egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
-                for (section, label) in sections {
+                for (section, label, icon) in sections {
                     if ui
-                        .selectable_label(self.section == section, label)
+                        .add(egui::Button::selectable(self.section == section, (icon.atom(16.0), label)))
                         .clicked()
                     {
                         self.section = section;
@@ -783,20 +821,14 @@ impl App {
                     }
                 }
             });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add(
-                        egui::Button::selectable(
-                            self.section == Section::Settings,
-                            "Einstellungen",
-                        )
-                        .frame_when_inactive(false),
-                    )
-                    .clicked()
-                {
-                    self.section = Section::Settings;
-                }
-            });
+            if design::nav(
+                ui,
+                self.section == Section::Settings,
+                (Icon::Settings.atom(17.0), "Einstellungen"),
+                height,
+            ).clicked() {
+                self.section = Section::Settings;
+            }
         });
         #[cfg(feature = "ui-test")]
         ui.ctx().data_mut(|data| {
@@ -914,53 +946,70 @@ impl App {
             }
         });
     }
-    pub(super) fn header(&mut self, ui: &mut egui::Ui) {
-        ui.style_mut().visuals = design::visuals(true);
-        let controls = &mut ui.visuals_mut().widgets.inactive;
-        controls.bg_stroke = egui::Stroke::NONE;
-        controls.weak_bg_fill = egui::Color32::from_rgb(44, 66, 87);
-        controls.bg_fill = controls.weak_bg_fill;
-        ui.spacing_mut().interact_size.y = 30.0;
-        ui.horizontal(|ui| {
-            let toggle = ui.add_sized(
-                [30.0, 30.0],
-                egui::Button::new("").frame_when_inactive(false),
-            );
-            let bounds = egui::Rect::from_center_size(toggle.rect.center(), egui::vec2(17.0, 14.0));
-            let stroke = egui::Stroke::new(1.5, ui.visuals().text_color());
-            ui.painter()
-                .rect_stroke(bounds, 2.0, stroke, egui::StrokeKind::Inside);
-            let divider = bounds.left() + 6.0;
-            ui.painter().line_segment(
-                [
-                    egui::pos2(divider, bounds.top()),
-                    egui::pos2(divider, bounds.bottom()),
-                ],
-                stroke,
-            );
-            if toggle
-                .accessible_name("Serverliste ein- oder ausblenden")
-                .on_hover_text("Serverliste ein- oder ausblenden")
-                .clicked()
-            {
+    fn toggle_directory(&mut self, ui: &mut egui::Ui) {
+        let label = if self.sidebar_open {
+            "Serverliste ausblenden"
+        } else {
+            "Serverliste einblenden"
+        };
+        let toggle = egui::Button::new(design::Icon::Sidebar.atom(19.0))
+            .min_size(egui::Vec2::splat(32.0))
+            .frame_when_inactive(false);
+        ui.scope(|ui| {
+            ui.spacing_mut().button_padding.x = 5.0;
+            if ui.add(toggle).accessible_name(label).on_hover_text(label).clicked() {
                 self.sidebar_open = !self.sidebar_open;
             }
-            if self.branding.home_button(ui).clicked() {
-                self.show_home();
+        });
+    }
+
+    pub(super) fn import_ssh_config(&mut self) {
+        self.form = Some(Form::new("SSH-Konfiguration importieren", "import-ssh").field(
+            "text",
+            "Inhalt aus ~/.ssh/config",
+            "",
+            Kind::Long,
+        ));
+    }
+
+    pub(super) fn header(&mut self, ui: &mut egui::Ui, sidebar_visible: bool) {
+        use design::Icon;
+        let p = design::Palette::new(self.dark);
+        ui.spacing_mut().interact_size.y = 34.0;
+        ui.spacing_mut().button_padding.x = 8.0;
+        ui.horizontal(|ui| {
+            if !sidebar_visible {
+                self.toggle_directory(ui);
+                if self.branding.home_button(ui).clicked() {
+                    self.show_home();
+                }
+                ui.separator();
             }
-            ui.add_space(4.0);
             self.workspace_picker(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let room = ui.available_width();
+                ui.spacing_mut().item_spacing.x = if room >= 510.0 { 12.0 } else { 6.0 };
+                let lock = if room < 360.0 {
+                    egui::Button::new(Icon::Lock.atom(17.0))
+                } else {
+                    egui::Button::new((Icon::Lock.atom(16.0), "Sperren")).gap(6.0)
+                };
                 if ui
-                    .add(egui::Button::new("Sperren").frame_when_inactive(false))
+                    .add(lock.frame_when_inactive(false))
                     .accessible_name("App sperren")
+                    .on_hover_text("App sperren")
                     .clicked()
                 {
                     self.clear();
                     self.call("lock", json!({}));
                 }
                 ui.separator();
-                quiet_menu(ui, "Importieren", |ui| {
+                let import = if room < 275.0 {
+                    egui::Button::new((Icon::Import.atom(17.0), menu_chevron()))
+                } else {
+                    egui::Button::new((Icon::Import.atom(17.0), "Importieren", menu_chevron())).gap(6.0)
+                }.frame_when_inactive(false);
+                let (import_button, _) = egui::containers::menu::MenuButton::from_button(import).ui(ui, |ui| {
                     if ui.button("Server- oder Schlüsselpaket").clicked() {
                         self.file_form(
                             "Paket importieren",
@@ -978,15 +1027,11 @@ impl App {
                         self.import_key(None);
                         ui.close();
                     }
-                    if ui.button("SSH-Konfiguration").clicked() {
-                        let mut f = Form::new("SSH-Konfiguration importieren", "import-ssh").field(
-                            "text",
-                            "Inhalt aus ~/.ssh/config",
-                            "",
-                            Kind::Long,
-                        );
-                        f.confirmation = None;
-                        self.form = Some(f);
+                    if ui.add_enabled(self.can_edit(), egui::Button::new("SSH-Konfiguration"))
+                        .on_disabled_hover_text("Zum Importieren brauchst du Schreibrechte.")
+                        .clicked()
+                    {
+                        self.import_ssh_config();
                         ui.close();
                     }
                     if ui.button("Komplettsicherung wiederherstellen").clicked() {
@@ -1000,21 +1045,26 @@ impl App {
                         ui.close();
                     }
                 });
-                if ui
-                    .add(
-                        egui::Button::new((
-                            egui::Atom::paint(egui::Vec2::splat(14.0), |ui, args| {
-                                draw_search(
-                                    ui.painter(),
-                                    args.rect.center(),
-                                    args.fallback_text_color,
-                                );
-                            }),
-                            "Befehle",
-                        ))
-                        .frame_when_inactive(false),
-                    )
-                    .on_hover_text("Server, Bereiche und Aktionen suchen (Strg/Cmd + Umschalt + P)")
+                import_button.accessible_name("Importieren").on_hover_text("Importieren");
+                let available = ui.available_width();
+                let search = if available >= 245.0 {
+                    let shortcut = design::Shortcut::COMMANDS;
+                    let keys = egui::Atom::paint(egui::vec2(shortcut.width(), 20.0), move |ui, args| {
+                        shortcut.paint(ui, args.rect.right_center());
+                    });
+                    egui::Button::new((Icon::Search.atom(17.0), RichText::new("Befehle suchen").color(p.secondary)))
+                        .gap(7.0)
+                        .min_size(egui::vec2(available.min(292.0), 34.0))
+                        .right_text(keys)
+                } else if available >= 100.0 {
+                    let label = if available >= 158.0 { "Befehle suchen" } else { "Befehle" };
+                    egui::Button::new((Icon::Search.atom(17.0), RichText::new(label).color(p.secondary))).gap(6.0)
+                } else {
+                    egui::Button::new(Icon::Search.atom(17.0))
+                }.fill(p.canvas);
+                if ui.add(search)
+                    .accessible_name("Befehle suchen")
+                    .on_hover_text(format!("Server, Bereiche und Aktionen suchen ({})", design::COMMAND_KEYS))
                     .clicked()
                 {
                     self.open_commands(ui.ctx());
@@ -1045,52 +1095,6 @@ fn menu_chevron() -> egui::Atom<'static> {
             egui::Stroke::new(1.3, args.fallback_text_color),
         ));
     })
-}
-
-fn draw_search(painter: &egui::Painter, center: egui::Pos2, color: egui::Color32) {
-    let stroke = egui::Stroke::new(1.5, color);
-    painter.circle_stroke(center - egui::vec2(1.5, 1.5), 4.2, stroke);
-    painter.line_segment(
-        [center + egui::vec2(1.5, 1.5), center + egui::vec2(5.5, 5.5)],
-        stroke,
-    );
-}
-
-#[derive(Clone, Copy)]
-enum ToolIcon {
-    Home,
-    Credential,
-}
-
-impl ToolIcon {
-    fn atom(self, selected: bool) -> egui::Atom<'static> {
-        egui::Atom::paint(egui::Vec2::splat(16.0), move |ui, args| {
-            let p = args.rect.center();
-            let palette = design::Palette::new(ui.visuals().dark_mode);
-            let color = if selected {
-                palette.accent
-            } else {
-                palette.secondary
-            };
-            let stroke = egui::Stroke::new(1.35, color);
-            let pt = |x, y| p + egui::vec2(x, y);
-            let painter = ui.painter();
-            match self {
-                Self::Home => design::home_glyph(painter, args.rect, color),
-                Self::Credential => {
-                    painter.rect_stroke(
-                        egui::Rect::from_center_size(p, egui::vec2(15.0, 11.0)),
-                        2,
-                        stroke,
-                        egui::StrokeKind::Inside,
-                    );
-                    painter.circle_stroke(pt(-3.0, 0.0), 1.7, stroke);
-                    painter.line_segment([pt(1.0, -1.5), pt(4.0, -1.5)], stroke);
-                    painter.line_segment([pt(1.0, 1.5), pt(3.0, 1.5)], stroke);
-                }
-            }
-        })
-    }
 }
 
 pub(super) fn tree_label(
@@ -1137,29 +1141,29 @@ fn collection_row(
         })
         .inner;
     let rect = open.rect;
-    let band = toggle.rect.union(rect).shrink2(egui::vec2(0.0, 3.0));
+    let band = toggle.rect.union(rect).shrink2(egui::vec2(0.0, 1.0));
     let painter = ui.painter();
-    let fill = if selected { p.selected } else { p.hover };
-    painter.rect_filled(band, 4, fill);
     if selected {
+        painter.rect_filled(band, 7, p.selected);
         let marker = egui::Rect::from_center_size(
             band.left_center() + egui::vec2(1.5, 0.0),
-            egui::vec2(3.0, (band.height() - 10.0).max(4.0)),
+            egui::vec2(3.0, (band.height() - 16.0).max(8.0)),
         );
         painter.rect_filled(marker, 1.5, p.accent);
+    } else if open.hovered() {
+        painter.rect_filled(band, 7, p.hover);
+    }
+    if toggle.hovered() {
+        let target = egui::Rect::from_center_size(toggle.rect.center(), egui::Vec2::splat(21.0));
+        painter.rect_filled(target, 5, p.hover);
     }
     for action in [&toggle, &open] {
         if action.clicked() {
             action.request_focus();
         }
-        if action.has_focus() || action.hovered() {
-            let stroke = if action.has_focus() {
-                (1.5, p.accent)
-            } else {
-                (1.0, p.secondary)
-            };
+        if action.has_focus() {
             painter.rect_stroke(
-                action.rect.intersect(band).shrink(1.0), 3, stroke, egui::StrokeKind::Inside,
+                action.rect.intersect(band).shrink(1.0), 6, (1.5, p.accent), egui::StrokeKind::Inside,
             );
         }
     }
@@ -1173,19 +1177,11 @@ fn collection_row(
     };
     ui.painter()
         .add(egui::Shape::line(chevron.to_vec(), stroke));
-    let point = |x, y| rect.left_center() + egui::vec2(x, y);
-    let folder = vec![
-        point(3.0, -5.0),
-        point(8.0, -5.0),
-        point(10.0, -3.0),
-        point(17.0, -3.0),
-        point(17.0, 5.0),
-        point(3.0, 5.0),
-    ];
-    ui.painter().add(egui::Shape::closed_line(
-        folder,
-        egui::Stroke::new(1.4, if selected { p.accent } else { p.secondary }),
-    ));
+    design::Icon::Folder.paint(
+        painter,
+        egui::Rect::from_center_size(rect.left_center() + egui::vec2(10.0, 0.0), egui::Vec2::splat(17.0)),
+        if selected || expanded { p.accent } else { p.secondary },
+    );
     let count_text = ui.painter().text(
         rect.right_center() - egui::vec2(10.0, 0.0),
         egui::Align2::RIGHT_CENTER,
@@ -1199,7 +1195,7 @@ fn collection_row(
         egui::TextStyle::Button,
         if selected { p.accent } else { p.text },
         egui::Rect::from_x_y_ranges(
-            (rect.left() + 24.0)..=(count_text.left() - 6.0),
+            (rect.left() + 26.0)..=(count_text.left() - 6.0),
             rect.y_range(),
         ),
     );
@@ -1237,7 +1233,7 @@ pub(super) fn server_row(
 ) -> egui::Response {
     let (selected, compact, indent, branch) = match layout {
         RowLayout::Tree { selected, compact, last_child } => {
-            (selected, compact, 36.0, Some(last_child))
+            (selected, compact, 46.0, Some(last_child))
         }
         RowLayout::Shortcut => (false, false, 20.0, None),
     };
@@ -1246,23 +1242,27 @@ pub(super) fn server_row(
     let rect = response.rect;
     if let Some(last_child) = branch {
         // Continue the guide on every visible row, even when the folder is scrolled out.
-        let x = rect.left() + 12.0;
+        let x = rect.left() + 23.0;
         let y = rect.center().y;
         let bottom = if last_child { y } else { rect.bottom() };
         ui.painter().vline(x, rect.top()..=bottom, (1.0, p.border));
-        ui.painter().hline(x..=x + 10.0, y, (1.0, p.border));
+        ui.painter().hline(x..=x + 8.0, y, (1.0, p.border));
         if response.has_focus() {
-            ui.painter().rect_stroke(rect.shrink(1.0), 4, (1.5, p.accent), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(rect.shrink(1.0), 7, (1.5, p.accent), egui::StrokeKind::Inside);
         }
     }
     let center = rect.left_center() + egui::vec2(indent, 0.0);
-    design::server_glyph(
+    design::Icon::Server.paint(
         ui.painter(),
-        egui::Rect::from_center_size(center, egui::vec2(16.0, 14.0)),
+        egui::Rect::from_center_size(center, egui::Vec2::splat(16.0)),
         if selected { p.accent } else { p.secondary },
     );
     let right = if favorite {
-        design::favorite_glyph(ui.painter(), rect.right_center() - egui::vec2(15.0, 0.0), p.accent);
+        design::Icon::Star.paint(
+            ui.painter(),
+            egui::Rect::from_center_size(rect.right_center() - egui::vec2(16.0, 0.0), egui::Vec2::splat(15.0)),
+            p.warning,
+        );
         rect.right() - 29.0
     } else {
         rect.right() - 7.0

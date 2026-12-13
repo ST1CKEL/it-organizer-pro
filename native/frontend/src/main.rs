@@ -842,14 +842,17 @@ impl App {
     }
     fn theme(&mut self, ui: &mut egui::Ui) {
         let before = self.preferences.clone();
-        ui.horizontal_wrapped(|ui| {
-            for theme in [
-                preferences::Theme::System,
-                preferences::Theme::Light,
-                preferences::Theme::Dark,
+        design::segments(ui, |ui| {
+            for (theme, icon) in [
+                (preferences::Theme::System, design::Icon::Monitor),
+                (preferences::Theme::Light, design::Icon::Sun),
+                (preferences::Theme::Dark, design::Icon::Moon),
             ] {
-                let response =
-                    ui.selectable_value(&mut self.preferences.theme, theme, theme.label());
+                let active = self.preferences.theme == theme;
+                let response = design::segment(ui, active, Some(icon), theme.label());
+                if response.clicked() {
+                    self.preferences.theme = theme;
+                }
                 team_ui::track(ui, &format!("theme-{}", theme.label()), &response);
             }
         });
@@ -943,23 +946,44 @@ impl App {
         self.form = Some(f.args(json!({"serverId":self.selected})));
     }
     fn templates(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Servervorlagen");
-        for template in list(&self.snapshot, "templates") {
-            ui.horizontal(|ui| {
-                ui.strong(s(&template, "name"));
-                if ui.button("Verwenden").clicked() {
-                    let mut server = template.clone();
-                    server.as_object_mut().unwrap().remove("id");
-                    server["host"] = json!("");
-                    server["name"] = json!("");
-                    self.form = Some(forms::server(server, &self.snapshot));
-                }
-                if ui.button("Entfernen").clicked() {
-                    self.call("delete-template", json!({"id":template["id"]}));
-                }
-            });
-        }
-        ui.weak("Vorlagen enthalten nur Grundeinstellungen. Adressen, Schlüssel, Zugänge und Dokumentation werden nicht kopiert.");
+        ui.horizontal(|ui| {
+            design::title_icon(ui, design::Icon::File, 44.0);
+            ui.heading("Servervorlagen");
+        });
+        ui.add_space(10.0);
+        design::surface(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.weak("Vorlagen enthalten nur Grundeinstellungen. Adressen, Schlüssel, Zugänge und Dokumentation werden nicht kopiert.");
+            let templates = list(&self.snapshot, "templates");
+            let editable = self.can_edit();
+            if templates.is_empty() {
+                ui.separator();
+                design::section_heading(ui, design::Icon::Server, "Noch keine Servervorlagen");
+                ui.weak("Öffne einen Server, um seine Grundeinstellungen als Vorlage zu speichern.");
+            }
+            for template in templates {
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(s(&template, "name")).font(design::bold(15.0)));
+                    if ui.add_enabled(editable, egui::Button::new("Verwenden"))
+                        .on_disabled_hover_text("Du brauchst Schreibrechte, um einen Server anzulegen.")
+                        .clicked()
+                    {
+                        let mut server = template.clone();
+                        server.as_object_mut().unwrap().remove("id");
+                        server["host"] = json!("");
+                        server["name"] = json!("");
+                        self.form = Some(forms::server(server, &self.snapshot));
+                    }
+                    if ui.add_enabled(editable, egui::Button::new("Entfernen").frame_when_inactive(false))
+                        .on_disabled_hover_text("Du brauchst Schreibrechte, um Vorlagen zu entfernen.")
+                        .clicked()
+                    {
+                        self.call("delete-template", json!({"id":template["id"]}));
+                    }
+                });
+            }
+        });
     }
     fn grant_catalog(&mut self) {
         self.form = Some(
@@ -969,7 +993,29 @@ impl App {
         );
     }
     fn ai(&mut self, ui: &mut egui::Ui, server: Value) {
-        ui.heading("KI-Freigaben");
+        ui.horizontal(|ui| {
+            if server.is_null() {
+                design::title_icon(ui, design::Icon::Shield, 44.0);
+                ui.heading("KI-Freigaben");
+            } else {
+                design::subheading(ui, design::Icon::Shield, "KI-Freigaben");
+            }
+        });
+        ui.add_space(10.0);
+        design::surface(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            design::section_heading(ui, design::Icon::Key, "Zugriff über MCP");
+            self.ai_access(ui, &server);
+        });
+        ui.add_space(10.0);
+        design::surface(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            design::section_heading(ui, design::Icon::File, "Zugriffsprotokoll");
+            self.ai_log(ui, &server);
+        });
+    }
+
+    fn ai_access(&mut self, ui: &mut egui::Ui, server: &Value) {
         ui.label("Codex und Claude Code greifen über den lokalen MCP-Broker zu. Private Schlüssel werden nicht an den KI-Client übergeben. Jede Änderung erfordert eine Einzelbestätigung.");
         if server.is_null() {
             ui.label("Bestandsverwaltung erlaubt Lesen und Importieren aller Servermetadaten und Notizen. Jeder Import benötigt eine Vorschau und deine Bestätigung. Private Schlüssel und Zugangstresor bleiben ausgeschlossen.");
@@ -1010,7 +1056,7 @@ impl App {
                 continue;
             }
             ui.separator();
-            ui.strong(s(&g, "label"));
+            ui.label(RichText::new(s(&g, "label")).font(design::bold(15.0)));
             ui.label(format!("{} · noch {}", self.grant_target(&g), remaining_time(&g)));
             let scopes = g["scopes"].as_array().into_iter().flatten().filter_map(|scope|
                 match scope.as_str()? {
@@ -1021,20 +1067,28 @@ impl App {
                     _ => None,
                 }).collect::<Vec<_>>().join(", ");
             ui.label(scopes);
-            if ui.button("MCP-Verbindung testen").clicked() {
-                self.call("mcp-test", json!({"id":g["id"]}));
-            }
-            if ui.button("Widerrufen").clicked() {
-                self.call("revoke", json!({"id":g["id"]}));
-            }
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("MCP-Verbindung testen").clicked() {
+                    self.call("mcp-test", json!({"id":g["id"]}));
+                }
+                if ui.button("Widerrufen").clicked() {
+                    self.call("revoke", json!({"id":g["id"]}));
+                }
+            });
         }
-        ui.add_space(15.0);
-        ui.heading("Zugriffsprotokoll");
-        for entry in list(&self.snapshot, "audit")
+    }
+
+    fn ai_log(&mut self, ui: &mut egui::Ui, server: &Value) {
+        let mut entries = list(&self.snapshot, "audit")
             .into_iter()
             .filter(|v| server.is_null() || v["serverId"] == server["id"])
             .take(50)
-        {
+            .peekable();
+        if entries.peek().is_none() {
+            ui.weak("Noch keine protokollierten Zugriffe.");
+        }
+        for entry in entries {
+            ui.separator();
             ui.horizontal_wrapped(|ui| {
                 ui.weak(s(&entry, "at"));
                 ui.label(format!(
@@ -1050,7 +1104,7 @@ impl App {
                 .set_file_name("zugriffsprotokoll.json")
                 .save_file()
             {
-                self.call("export-audit",json!({"path":path.to_string_lossy(),"id":if server.is_null(){String::new()}else{s(&server,"id")}}));
+                self.call("export-audit",json!({"path":path.to_string_lossy(),"id":if server.is_null(){String::new()}else{s(server,"id")}}));
             }
         }
     }
@@ -1228,7 +1282,12 @@ impl App {
             let kind = s(&preview, "kind");
             let dismissed = preview_ui::show(ctx, &kind, value, |ui| {
                 if kind == "preview-import" {
-                    self.import_actions(ui, value)
+                    if self.can_edit() {
+                        self.import_actions(ui, value)
+                    } else {
+                        ui.weak("Nur Vorschau. Zum Importieren brauchst du Schreibrechte.");
+                        false
+                    }
                 } else if design::primary(ui, "Wiederherstellung vorbereiten").clicked() {
                     self.form = Some(Form::new("Arbeitsbereich wiederherstellen", "restore-backup")
                         .field("password", "Neue Master-Passphrase", "", Kind::Password)
@@ -1337,25 +1396,44 @@ impl eframe::App for App {
                 self.sidebar_open = ctx.content_rect().width() >= 1000.0;
                 self.sidebar_initialized = true;
             }
+            let sidebar_visible = self.sidebar_open;
+            if sidebar_visible {
+                egui::Panel::left("sidebar")
+                    .resizable(true)
+                    .default_size(288.0)
+                    .size_range(248.0..=420.0)
+                    .frame(
+                        egui::Frame::new()
+                            .fill(design::Palette::new(true).navigation)
+                            .inner_margin(12),
+                    )
+                    .show(ui, |ui| {
+                        // The pine navigation rail keeps its contrast in both appearances.
+                        ui.style_mut().visuals = design::visuals(true);
+                        self.sidebar(ui);
+                    });
+            }
             egui::Panel::bottom("statusbar")
                 .resizable(false)
                 .frame(
                     egui::Frame::new()
-                        .fill(design::Palette::new(self.dark).navigation)
-                        .inner_margin(egui::Margin::symmetric(12, 4)),
+                        .fill(design::Palette::new(self.dark).surface)
+                        .inner_margin(egui::Margin::symmetric(16, 6)),
                 )
                 .show(ui, |ui| {
                     ui.spacing_mut().interact_size.y = 18.0;
                     ui.horizontal_wrapped(|ui| {
+                        let p = design::Palette::new(self.dark);
+                        design::icon(ui, design::Icon::Shield, 16.0, p.accent);
                         let context = &self.snapshot["context"];
                         if context["shared"] == true {
-                            ui.small("Gemeinsamer verschlüsselter Bestand");
+                            ui.label(RichText::new("Gemeinsamer verschlüsselter Bestand").small().color(p.secondary));
                             ui.small(team_ui::connection_label(&s(context, "connection")));
                             if context["connection"] != "revoked" {
                                 ui.small(team_ui::role_label(&s(context, "role")));
                             }
                         } else {
-                            ui.small("Lokaler verschlüsselter Bestand");
+                            ui.label(RichText::new("Lokaler verschlüsselter Bestand").small().color(p.secondary));
                         }
                         if !s(&self.status, "backupError").is_empty()
                             && ui.small_button("Sicherungsfehler prüfen").clicked()
@@ -1384,27 +1462,14 @@ impl eframe::App for App {
                 .resizable(false)
                 .frame(
                     egui::Frame::new()
-                        .fill(design::COMMAND_BAR)
-                        .inner_margin(egui::Margin::symmetric(10, 5)),
+                        .fill(design::Palette::new(self.dark).surface)
+                        .inner_margin(egui::Margin::symmetric(14, 12)),
                 )
-                .show(ui, |ui| self.header(ui));
+                .show(ui, |ui| self.header(ui, sidebar_visible));
             // Locking from the toolbar clears the workspace immediately.
             if !self.unlocked {
+                ctx.request_discard("replace the navigation rail with the lock screen");
                 return;
-            }
-            if self.sidebar_open {
-                egui::Panel::left("sidebar")
-                    .resizable(true)
-                    .default_size(280.0)
-                    .size_range(220.0..=420.0)
-                    .frame(
-                        egui::Frame::new()
-                            .fill(design::Palette::new(self.dark).navigation)
-                            .inner_margin(8),
-                    )
-                    .show(ui, |ui| {
-                        self.sidebar(ui);
-                    });
             }
             if self.snapshot["context"]["shared"] == true
                 && (!s(&self.snapshot["context"], "pending").is_empty()
@@ -1458,9 +1523,9 @@ impl eframe::App for App {
                     if session_workspace {
                         8.0
                     } else if ctx.content_rect().width() < 1000.0 {
-                        12.0
+                        14.0
                     } else {
-                        20.0
+                        26.0
                     },
                 ))
                 .show(ui, |ui| {
@@ -1485,7 +1550,7 @@ impl eframe::App for App {
                 });
         } else {
             egui::CentralPanel::default()
-                .frame(egui::Frame::central_panel(ui.style()).fill(design::Palette::new(self.dark).navigation))
+                .frame(egui::Frame::new().fill(design::Palette::new(self.dark).surface))
                 .show(ui, |ui| self.lock_screen(ui));
         }
         if self.section != Section::Vnc { self.vnc_draft.clear(); }

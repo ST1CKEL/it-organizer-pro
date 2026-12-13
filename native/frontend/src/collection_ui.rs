@@ -253,8 +253,8 @@ impl App {
         let palette = design::Palette::new(ui.visuals().dark_mode);
         let initial_change = table.update(view, &list, self.archived, sessions);
         ui.horizontal_wrapped(|ui| {
-            ui.add(egui::Label::new(RichText::new(group_label(&view.group)).heading()).truncate())
-                .on_hover_text(group_label(&view.group));
+            design::title_icon(ui, design::Icon::Folder, 44.0);
+            ui.add(egui::Label::new(RichText::new(group_label(&view.group)).heading()).truncate());
             let count = if table.rows.len() == table.total {
                 format!("{} Server", table.total)
             } else {
@@ -278,16 +278,16 @@ impl App {
             } else {
                 (ui.available_width() - 208.0).clamp(170.0, 340.0)
             };
-            let field = ui
-                .add(
-                    egui::TextEdit::singleline(&mut view.query)
-                        .id_salt("collection-search")
-                        .hint_text("Name, Adresse oder Rolle")
-                        .desired_width(width)
-                        .return_key(None),
-                )
-                .accessible_name("Sammlung nach Name, Adresse oder Rolle durchsuchen")
-                .on_hover_text("Mit den Pfeiltasten auswählen und mit Eingabe öffnen.");
+            let field = design::search_field(
+                ui,
+                egui::TextEdit::singleline(&mut view.query)
+                    .id_salt("collection-search")
+                    .hint_text("Name, Adresse oder Rolle")
+                    .desired_width(width)
+                    .return_key(None),
+                "Sammlung nach Name, Adresse oder Rolle durchsuchen",
+            )
+            .on_hover_text("Mit den Pfeiltasten auswählen und mit Eingabe öffnen.");
             search_has_focus = field.has_focus();
             if !narrow {
                 ui.checkbox(&mut view.open_only, "Nur offene Sitzungen");

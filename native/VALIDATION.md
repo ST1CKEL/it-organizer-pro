@@ -1,10 +1,22 @@
 # Prüfstand – native Ausgaben
 
+## Design der nativen App
+
+Am 13. Dezember 2026 wurde die überarbeitete Oberfläche auf macOS ARM64 mit temporären Testbeständen geprüft.
+
+- Alle 66 Rust-Frontend-Tests bestanden. Neue Prüfungen decken unter anderem die Kontraste in beiden Farbschemata, die Höhe nebeneinanderliegender Karten und die Ziele der Startseitenkarten in breiten und schmalen Fenstern ab.
+- Alle 72 Szenarien aus `gui_fluent_test.py` bestanden. Sie umfassen 69 Ansichten und drei Abläufe für Befehle, Passphrasen und verspätete Formularantworten. Die Startseite wurde auch mit leerem Bestand, einem einzelnen Server, ausschließlich archivierten Servern und mit Leserechten geprüft.
+- Die [Icon-Exporte](../assets/app-icon/README.md#erneut-exportieren) stimmten byteweise mit den erzeugten Dateien überein. Der lokale Paketierungstest bestand. Die App für Apple Silicon startete mit dem gebündelten Backend und beide Prozesse beendeten sich beim Schließen. Nach der Installation wurden die lokale Ad-hoc-Signatur, der erneute Start und die beibehaltenen Anzeigeeinstellungen geprüft.
+
+Der lokale Build verwendet weiterhin Version 1.1.0. Der Test umfasst keine Veröffentlichung im Updatekanal oder Apple-Notarisierung.
+
 ## MCP-Verbindungen auf macOS ARM64
 
 Am 10. Dezember 2026 brach die erste Katalog-Importvorschau (`catalog_preview_import`) auf dem ARM64-Runner mit `Socket is not connected` ab. Der Broker öffnet jetzt die nächste Named Pipe, bevor er die aktuelle Anfrage verarbeitet. So bleibt der gemeinsame Unix-Socket auch bei schnell aufeinanderfolgenden Anfragen erreichbar. Nach einem vorübergehenden Socketfehler nimmt der Broker wieder Verbindungen an. [Ursprünglicher Fehlerlauf](https://github.com/ST1CKEL/it-organizer-pro/actions/runs/48547540717/job/149155683193)
 
 Der Regressionstest startet drei Clients parallel mit demselben Katalogprofil. Jeder sendet acht Pings. Der Test prüft alle 24 Antworten auf ID und Erfolg sowie einen abschließenden Ping des ursprünglichen Clients. Auf macOS ARM64 bestanden alle 36 Katalog-MCP-Prüfungen. Für Commit `0be07a5` waren die JavaScript-Prüfungen und alle vier Plattformjobs für Linux x64, Windows x64, macOS Intel und macOS ARM64 erfolgreich. [ARM64-Testprotokoll](https://github.com/ST1CKEL/it-organizer-pro/actions/runs/48552266262/job/149172533154) · [Vollständiger CI-Lauf](https://github.com/ST1CKEL/it-organizer-pro/actions/runs/48552266262)
+
+Auch für den anschließenden Doku-Commit `524d420` bestanden alle fünf Jobs. [CI-Lauf zur MCP-Dokumentation](https://github.com/ST1CKEL/it-organizer-pro/actions/runs/48560712974)
 
 ## Eigenständiges Produkt-Icon und App-Info (1. November 2026)
 

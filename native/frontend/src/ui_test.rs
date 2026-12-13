@@ -65,7 +65,7 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
     }
     if app.unlocked {
         match std::env::var("ITOP_UI_VIEW").unwrap_or_default().as_str() {
-            view @ ("home" | "home-archive" | "directory-filtered" | "directory-archive")
+            view @ ("home" | "home-single" | "home-archive" | "directory-filtered" | "directory-archive")
                 if app.snapshot["servers"].as_array().is_some_and(Vec::is_empty) => {
                 let mut snapshot = app.snapshot.clone();
                 snapshot["servers"] = json!([
@@ -75,6 +75,9 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                      "reminders":[{"id":"home-access","title":"Dienstkonto prüfen","due":"2026-12-03"}]},
                     {"id":"home-web","name":"Kundenportal","host":"web-01.intern","project":"Produktion","favorite":true}
                 ]);
+                if view == "home-single" {
+                    snapshot["servers"] = json!([snapshot["servers"][2]]);
+                }
                 if view == "home-archive" {
                     for server in snapshot["servers"].as_array_mut().unwrap() {
                         server["archived"] = json!(true);
@@ -121,7 +124,8 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                 }]);
             }
             "notes" | "git" | "server" | "collection" | "ssh" | "vnc" | "credentials" | "keys" | "vault-key-detail" | "vault-credential-detail" | "credential-form" | "vnc-form"
-            | "settings" | "app-info" | "commands" | "maintenance" => {
+            | "settings" | "app-info" | "commands" | "maintenance"
+            | "connections" | "templates" | "ai-access" | "history" => {
                 if list(&app.snapshot, "servers").is_empty() {
                     app.snapshot["servers"] = json!([
                         {"id":"visual-1", "name":"Produktionsserver Berlin", "host":"192.0.2.10", "port":22, "user":"deploy", "protocol":"SSH", "project":"Produktion", "purpose":"Webanwendungen und zentrale Dienste", "notes":[], "repositories":[], "reminders":[]},
@@ -139,6 +143,18 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                     ]);
                     app.snapshot["servers"][0]["notes"] = json!([{"id":"visual-note","title":"Betrieb und Wartung","text":"Webportal und zentrale Dienste. Wartungsfenster am Samstag abstimmen.","date":"2026-10-31"}]);
                     match std::env::var("ITOP_UI_VIEW").as_deref() {
+                        Ok("templates") => {
+                            app.snapshot["templates"] = json!([
+                                {"id":"visual-template", "name":"Webserver Produktion"},
+                                {"id":"visual-template-2", "name":"Datenbank für Entwicklung und interne Testsysteme"}
+                            ]);
+                        }
+                        Ok("history") => {
+                            app.snapshot["servers"][0]["history"] = json!([
+                                {"date":"2026-12-01", "text":"Server angelegt"},
+                                {"date":"2026-12-02", "text":"Serverdaten bearbeitet"}
+                            ]);
+                        }
                         Ok("collection") => {
                             app.snapshot["servers"] = json!([
                                 {"id":"visual-1","name":"Datenbank Berlin","host":"db-01.intern","role":"PostgreSQL","project":"Produktion","environment":"Produktion"},
@@ -199,6 +215,10 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                 app.section = match std::env::var("ITOP_UI_VIEW").unwrap_or_default().as_str() {
                     "notes" => "Dokumentation",
                     "git" => "Git",
+                    "connections" => "Verbindungen",
+                    "templates" => "Vorlagen",
+                    "ai-access" => "Alle KI-Freigaben",
+                    "history" => "Verlauf",
                     "collection" => "Sammlung",
                     "ssh" => "SSH-Konsole",
                     "vnc" => "VNC Viewer",

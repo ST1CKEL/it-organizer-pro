@@ -2,10 +2,34 @@ use super::*;
 
 impl App {
     pub(super) fn lock_screen(&mut self, ui: &mut egui::Ui) {
-        let palette = design::Palette::new(self.dark);
-        let top = ((ui.available_height() - 480.0) * 0.38).clamp(0.0, 160.0);
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            let width = (ui.available_width() - 16.0).clamp(1.0, 496.0);
+        let bounds = ui.available_rect_before_wrap();
+        let mut panel = bounds;
+        let split = bounds.width() >= 780.0 && bounds.height() >= 450.0
+            && bounds.width() / bounds.height() >= 1.05;
+        if split {
+            let width = (bounds.width() * 0.45).min(bounds.height() * 0.88);
+            let mut art = bounds;
+            art.set_width(width);
+            panel.min.x = art.max.x;
+            self.branding.lock_background(ui, art);
+            let inset = art.shrink((width * 0.07).clamp(22.0, 44.0));
+            let mut brand = ui.new_child(egui::UiBuilder::new().max_rect(inset));
+            brand.visuals_mut().override_text_color = Some(egui::Color32::WHITE);
+            self.branding.product(&mut brand);
+            brand.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+                ui.horizontal(|ui| {
+                    let color = egui::Color32::from_rgb(204, 234, 215);
+                    design::icon(ui, design::Icon::Shield, 18.0, color);
+                    ui.label(RichText::new("Lokal verschlüsselt").color(color));
+                });
+            });
+        }
+        let mut right = ui.new_child(egui::UiBuilder::new().max_rect(panel));
+        let exists = self.status["workspace"]["exists"].as_bool();
+        let form_height = if exists == Some(true) { 310.0 } else { 390.0 };
+        egui::ScrollArea::vertical().show(&mut right, |ui| {
+            let width = (ui.available_width() - 48.0).clamp(1.0, 408.0);
+            let top = ((panel.height() - form_height - 82.0) * 0.45).max(12.0);
             ui.vertical_centered(|ui| {
                 ui.add_space(top);
                 ui.allocate_ui_with_layout(
@@ -13,52 +37,47 @@ impl App {
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
                         ui.set_width(width);
-                        self.branding.product(ui);
-                        ui.add_space(6.0);
-                        let padding = if width < 360.0 { 14 } else { 24 };
-                        design::surface(ui)
-                            .inner_margin(egui::Margin::symmetric(padding, 20))
-                            .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                if self.bridge.is_none() {
-                                    ui.heading("Arbeitsbereich nicht erreichbar");
-                                    ui.colored_label(palette.danger, &self.error);
-                                    if design::primary(ui, "Erneut verbinden").clicked() {
-                                        match Bridge::start(ui.ctx().clone()) {
-                                            Ok(bridge) => {
-                                                self.bridge = Some(bridge);
-                                                self.status = Value::Null;
-                                                self.error.clear();
-                                                self.call("status", json!({}));
-                                            }
-                                            Err(error) => self.error = error,
-                                        }
+                        if !split {
+                            self.branding.product(ui);
+                            ui.add_space(12.0);
+                        }
+                        if self.bridge.is_none() {
+                            ui.heading("Arbeitsbereich nicht erreichbar");
+                            ui.colored_label(ui.visuals().error_fg_color, &self.error);
+                            if design::primary(ui, "Erneut verbinden").clicked() {
+                                match Bridge::start(ui.ctx().clone()) {
+                                    Ok(bridge) => {
+                                        self.bridge = Some(bridge);
+                                        self.status = Value::Null;
+                                        self.error.clear();
+                                        self.call("status", json!({}));
                                     }
-                                } else if let Some(exists) =
-                                    self.status["workspace"]["exists"].as_bool()
-                                {
-                                    self.passphrase_form(ui, exists);
-                                } else {
-                                    ui.horizontal(|ui| {
-                                        ui.spinner();
-                                        ui.label("Arbeitsbereich wird geladen …");
-                                    });
-                                    if !self.error.is_empty() {
-                                        ui.colored_label(ui.visuals().error_fg_color, &self.error);
-                                    }
+                                    Err(error) => self.error = error,
                                 }
+                            }
+                        } else if let Some(exists) = exists {
+                            self.passphrase_form(ui, exists);
+                        } else {
+                            ui.horizontal(|ui| {
+                                ui.spinner();
+                                ui.label("Arbeitsbereich wird geladen …");
                             });
-                        ui.add_space(2.0);
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new("Farbschema").small().color(palette.secondary));
-                            self.theme(ui);
-                        });
+                            if !self.error.is_empty() {
+                                ui.colored_label(ui.visuals().error_fg_color, &self.error);
+                            }
+                        }
                     },
                 );
+                ui.add_space(((panel.height() - ui.min_rect().height()) - 90.0).max(12.0));
+                ui.allocate_ui_with_layout(
+                    egui::vec2(254.0, 38.0),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| self.theme(ui),
+                );
+                ui.add_space(16.0);
             });
         });
     }
-
     fn passphrase_form(&mut self, ui: &mut egui::Ui, exists: bool) {
         let busy = self.busy.contains("unlock");
         let ready = !busy && !self.has_dialog();
@@ -67,10 +86,12 @@ impl App {
         } else {
             "Arbeitsbereich einrichten"
         });
-        if !exists {
-            ui.weak("Mit dieser Passphrase entsperrst du deinen Bestand.");
-        }
-        ui.add_space(10.0);
+        ui.weak(if exists {
+            "Gib deine Passphrase ein, um auf deine Server zuzugreifen."
+        } else {
+            "Wähle eine Passphrase für deinen verschlüsselten Bestand."
+        });
+        ui.add_space(16.0);
         let password = password_input(
             ui,
             "Master-Passphrase",
@@ -89,7 +110,7 @@ impl App {
 
         let mut enter = password_enter;
         if !exists {
-            ui.add_space(2.0);
+            ui.add_space(6.0);
             let repeat = password_input(ui, "Passphrase wiederholen", None, &mut self.confirm);
             #[cfg(feature = "ui-test")]
             ui.ctx().data_mut(|data| {
@@ -105,7 +126,7 @@ impl App {
         if !self.error.is_empty() {
             ui.colored_label(ui.visuals().error_fg_color, &self.error);
         }
-        ui.add_space(6.0);
+        ui.add_space(14.0);
         let unlock = ui
             .add_enabled_ui(ready, |ui| {
                 design::primary_sized(
@@ -115,7 +136,7 @@ impl App {
                     } else {
                         "Arbeitsbereich anlegen"
                     },
-                    egui::vec2(0.0, 36.0),
+                    egui::vec2(ui.available_width(), 44.0),
                 )
             })
             .inner;
@@ -159,8 +180,9 @@ impl App {
                 });
             });
         }
-        ui.add_space(10.0);
+        ui.add_space(14.0);
         ui.separator();
+        ui.add_space(4.0);
         ui.add_enabled_ui(ready, |ui| {
             ui.horizontal_wrapped(|ui| {
                 if ui
@@ -176,8 +198,13 @@ impl App {
                         json!({}),
                     );
                 }
-                if exists && ui.link("Vorherigen Stand prüfen").clicked() {
-                    self.previous_backup_form();
+                if exists {
+                    if ui.available_width() > 176.0 {
+                        ui.separator();
+                    }
+                    if ui.link("Vorherigen Stand prüfen").clicked() {
+                        self.previous_backup_form();
+                    }
                 }
             });
         });
@@ -194,7 +221,7 @@ fn password_input(
         ui.spacing_mut().item_spacing.y = 4.0;
         let caption = ui
             .horizontal_wrapped(|ui| {
-                let caption = ui.label(label);
+                let caption = ui.label(RichText::new(label).font(design::bold(14.0)));
                 if let Some(hint) = hint {
                     ui.label(RichText::new(hint).small().weak());
                 }
@@ -206,9 +233,16 @@ fn password_input(
                 egui::TextEdit::singleline(value)
                     .id(egui::Id::unique(("workspace-passphrase", label)))
                     .password(true)
+                    .margin(egui::Margin { left: 40, right: 12, top: 12, bottom: 12 })
                     .desired_width(f32::INFINITY),
             )
             .labelled_by(caption.id);
+        let p = design::Palette::new(ui.visuals().dark_mode);
+        let icon = egui::Rect::from_center_size(
+            egui::pos2(response.rect.left() + 21.0, response.rect.center().y),
+            egui::Vec2::splat(18.0),
+        );
+        design::Icon::Lock.paint(ui.painter(), icon, if response.has_focus() { p.accent } else { p.secondary });
         if let Some(hint) = hint {
             ui.ctx()
                 .accesskit_node_builder(response.id, |node| node.set_description(hint));

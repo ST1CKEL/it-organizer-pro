@@ -71,13 +71,67 @@ pub(super) fn excerpt(text: &str) -> &str {
     text
 }
 
-fn search_field(ui: &mut egui::Ui, query: &mut String, hint: &str) {
-    ui.add(
-        egui::TextEdit::singleline(query)
-            .hint_text(hint)
-            .desired_width(f32::INFINITY),
-    )
-    .accessible_name(hint);
+fn document_header(
+    ui: &mut egui::Ui,
+    icon: design::Icon,
+    title: &str,
+    action: &str,
+    writable: bool,
+) -> bool {
+    let add = |ui: &mut egui::Ui| {
+        ui.add_enabled_ui(writable, |ui| design::primary_icon(ui, design::Icon::Plus, action))
+            .inner
+            .clicked()
+    };
+    let clicked = if ui.available_width() < 430.0 {
+        ui.horizontal(|ui| design::subheading(ui, icon, title));
+        add(ui)
+    } else {
+        ui.horizontal(|ui| {
+            design::subheading(ui, icon, title);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add)
+                .inner
+        })
+        .inner
+    };
+    ui.add_space(4.0);
+    clicked
+}
+
+fn search_field(ui: &mut egui::Ui, query: &mut String, hint: &str, compact_hint: &str) {
+    let width = ui.available_width().min(480.0);
+    let edit = egui::TextEdit::singleline(query)
+        .hint_text(if width < 440.0 { compact_hint } else { hint })
+        .desired_width(width);
+    design::search_field(ui, edit, hint).on_hover_text(hint);
+}
+
+fn document_list(
+    ui: &mut egui::Ui,
+    server: &Value,
+    rows: &[&Value],
+    mut render: impl FnMut(&mut egui::Ui, &Value),
+) {
+    let inset = if ui.available_width() < 490.0 { 14 } else { 20 };
+    design::surface(ui)
+        .inner_margin(egui::Margin::symmetric(inset, 14))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().button_padding.x = 8.0;
+            for (index, row) in rows.iter().enumerate() {
+                if index > 0 {
+                    ui.separator();
+                }
+                ui.push_id((server["id"].as_str(), row["id"].as_str()), |ui| render(ui, row));
+            }
+        });
+}
+
+fn empty_message(ui: &mut egui::Ui, message: &str) {
+    design::surface(ui).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.weak(message);
+    });
 }
 
 impl App {
@@ -85,25 +139,20 @@ impl App {
         self.documents.bind(server);
         let notes = entries(server, "notes");
         let writable = self.can_edit();
-        ui.horizontal_wrapped(|ui| {
-            ui.heading("Dokumentation");
-            if ui
-                .add_enabled(writable, egui::Button::new("Notiz hinzufügen"))
-                .clicked()
-            {
-                self.note_form(Value::Null);
-            }
-        });
+        if document_header(ui, design::Icon::File, "Dokumentation", "Notiz hinzufügen", writable) {
+            self.note_form(Value::Null);
+        }
         if notes.is_empty() {
-            ui.label("Für diesen Server sind noch keine Notizen hinterlegt.");
+            empty_message(ui, "Für diesen Server sind noch keine Notizen hinterlegt.");
             return;
         }
-        search_field(
-            ui,
-            &mut self.documents.note_query,
-            "Titel, Text, Datum oder Dateinamen suchen",
-        );
         ui.horizontal_wrapped(|ui| {
+            search_field(
+                ui,
+                &mut self.documents.note_query,
+                "Titel, Text, Datum oder Dateinamen suchen",
+                "Notizen und Anhänge suchen …",
+            );
             ui.checkbox(&mut self.documents.attachments_only, "Mit Anhängen");
             ui.checkbox(&mut self.documents.include_archive, "Archiv anzeigen");
             if (!self.documents.note_query.is_empty()
@@ -116,9 +165,11 @@ impl App {
                 self.documents.include_archive = false;
             }
         });
+        ui.add_space(6.0);
         let results = matching_notes(&self.documents, notes);
         if results.is_empty() {
-            ui.label(
+            empty_message(
+                ui,
                 if notes.iter().all(|note| note["archived"] == true)
                     && !self.documents.include_archive
                 {
@@ -129,64 +180,67 @@ impl App {
             );
             return;
         }
-        for note in results {
-            ui.push_id((server["id"].as_str(), note["id"].as_str()), |ui| {
-                ui.separator();
-                ui.horizontal_wrapped(|ui| {
-                    ui.strong(s(note, "title"));
-                    ui.weak(note_date(note));
-                    if note["archived"] == true {
-                        ui.weak("Archiviert");
-                    }
-                });
-                let text = note["text"].as_str().unwrap_or_default();
-                let preview = excerpt(text);
-                let expanded = self.documents.expanded_note.as_deref() == note["id"].as_str();
-                if preview.len() < text.len() {
-                    if expanded {
-                        if ui.link("Notiz einklappen").clicked() {
-                            self.documents.expanded_note = None;
-                        }
-                        egui::ScrollArea::vertical()
-                            .id_salt("note-text")
-                            .max_height(240.0)
-                            .show(ui, |ui| {
-                                ui.add(egui::Label::new(text).selectable(true).wrap());
-                            });
-                    } else {
-                        ui.label(format!("{preview}…"));
-                        if ui.link("Vollständige Notiz lesen").clicked() {
-                            self.documents.expanded_note = Some(s(note, "id"));
-                        }
-                    }
-                } else if !text.is_empty() {
-                    ui.add(egui::Label::new(text).selectable(true).wrap());
+        document_list(ui, server, &results, |ui, note| self.note_row(ui, server, note, writable));
+    }
+
+    fn note_row(&mut self, ui: &mut egui::Ui, server: &Value, note: &Value, writable: bool) {
+        ui.horizontal_wrapped(|ui| {
+            design::section_title(ui, s(note, "title"));
+            if !note_date(note).is_empty() {
+                ui.label(RichText::new(maintenance::display_date(note_date(note))).small().weak());
+            }
+            if note["archived"] == true {
+                ui.weak("Archiviert");
+            }
+        });
+        let text = note["text"].as_str().unwrap_or_default();
+        let preview = excerpt(text);
+        let expanded = self.documents.expanded_note.as_deref() == note["id"].as_str();
+        if preview.len() < text.len() {
+            if expanded {
+                if ui.link("Notiz einklappen").clicked() {
+                    self.documents.expanded_note = None;
                 }
-                for file in entries(note, "attachments") {
-                    self.attachment_row(ui, file, writable);
+                egui::ScrollArea::vertical()
+                    .id_salt("note-text")
+                    .max_height(240.0)
+                    .show(ui, |ui| {
+                        ui.add(egui::Label::new(text).selectable(true).wrap());
+                    });
+            } else {
+                ui.label(format!("{preview}…"));
+                if ui.link("Vollständige Notiz lesen").clicked() {
+                    self.documents.expanded_note = Some(s(note, "id"));
                 }
-                ui.add_enabled_ui(writable, |ui| ui.horizontal_wrapped(|ui| {
-                    if ui.button("Bearbeiten").clicked() {
-                        self.note_form(note.clone());
-                    }
-                    if ui.button("Anhang hinzufügen").clicked()
-                        && let Some(path) = rfd::FileDialog::new().pick_file()
-                    {
-                        self.call("attach", json!({"serverId":server["id"],"noteId":note["id"],"path":path.to_string_lossy()}));
-                    }
-                    let archive = if note["archived"] == true { "Wiederherstellen" } else { "Archivieren" };
-                    if ui.button(archive).clicked() {
-                        self.call("archive-note", json!({"serverId":server["id"],"id":note["id"]}));
-                    }
-                }));
-            });
+            }
+        } else if !text.is_empty() {
+            ui.add(egui::Label::new(text).selectable(true).wrap());
         }
+        for file in entries(note, "attachments") {
+            self.attachment_row(ui, file, writable);
+        }
+        ui.add_enabled_ui(writable, |ui| ui.horizontal_wrapped(|ui| {
+            if ui.add(egui::Button::new((design::Icon::Edit.atom(15.0), "Bearbeiten"))).clicked() {
+                self.note_form(note.clone());
+            }
+            if ui.add(egui::Button::new("Anhang hinzufügen").frame_when_inactive(false)).clicked()
+                && let Some(path) = rfd::FileDialog::new().pick_file()
+            {
+                self.call("attach", json!({"serverId":server["id"],"noteId":note["id"],"path":path.to_string_lossy()}));
+            }
+            let archive = if note["archived"] == true { "Wiederherstellen" } else { "Archivieren" };
+            if ui.add(egui::Button::new(archive).frame_when_inactive(false)).clicked() {
+                self.call("archive-note", json!({"serverId":server["id"],"id":note["id"]}));
+            }
+        }));
     }
 
     fn attachment_row(&mut self, ui: &mut egui::Ui, file: &Value, writable: bool) {
         let name = s(file, "name");
         ui.push_id(s(file, "id"), |ui| {
             ui.horizontal_wrapped(|ui| {
+                let color = design::Palette::new(ui.visuals().dark_mode).secondary;
+                design::icon(ui, design::Icon::File, 16.0, color);
                 ui.label(&name);
                 if let Some(size) = file["size"].as_u64() {
                     let size = if size < 1024 {
@@ -197,7 +251,7 @@ impl App {
                     ui.weak(size);
                 }
                 if ui
-                    .small_button("Exportieren")
+                    .add(egui::Button::new("Exportieren").small().frame_when_inactive(false))
                     .accessible_name(format!("{name} exportieren"))
                     .clicked()
                     && let Some(path) = rfd::FileDialog::new().set_file_name(&name).save_file()
@@ -208,7 +262,7 @@ impl App {
                     );
                 }
                 if ui
-                    .add_enabled(writable, egui::Button::new("Entfernen").small())
+                    .add_enabled(writable, egui::Button::new("Entfernen").small().frame_when_inactive(false))
                     .accessible_name(format!("{name} entfernen"))
                     .clicked()
                 {
@@ -225,29 +279,27 @@ impl App {
     pub(super) fn git(&mut self, ui: &mut egui::Ui, server: &Value) {
         self.documents.bind(server);
         let writable = self.can_edit();
-        ui.horizontal_wrapped(|ui| {
-            ui.heading("Git-Repositories");
-            if ui
-                .add_enabled(writable, egui::Button::new("Repository zuordnen"))
-                .clicked()
-            {
-                self.repo_form(json!({"branch":"main","account":"git"}));
-            }
-        });
+        if document_header(ui, design::Icon::Git, "Git-Repositories", "Repository zuordnen", writable) {
+            self.repo_form(json!({"branch":"main","account":"git"}));
+        }
         let repositories = entries(server, "repositories");
         if repositories.is_empty() {
-            ui.label("Diesem Server sind noch keine Git-Repositories zugeordnet.");
+            empty_message(ui, "Diesem Server sind noch keine Git-Repositories zugeordnet.");
         } else {
-            search_field(
-                ui,
-                &mut self.documents.repository_query,
-                "Name, Remote, Pfad, Branch, Konto oder Notizen suchen",
-            );
-            if !self.documents.repository_query.is_empty()
-                && ui.small_button("Suche zurücksetzen").clicked()
-            {
-                self.documents.repository_query.clear();
-            }
+            ui.horizontal_wrapped(|ui| {
+                search_field(
+                    ui,
+                    &mut self.documents.repository_query,
+                    "Name, Remote, Pfad, Branch, Konto oder Notizen suchen",
+                    "Repositories suchen …",
+                );
+                if !self.documents.repository_query.is_empty()
+                    && ui.small_button("Suche zurücksetzen").clicked()
+                {
+                    self.documents.repository_query.clear();
+                }
+            });
+            ui.add_space(6.0);
             let query = search::Query::new(&self.documents.repository_query);
             let mut matches: Vec<_> = repositories
                 .iter()
@@ -262,15 +314,14 @@ impl App {
                 )
             });
             if matches.is_empty() {
-                ui.label("Keine Repositories für diese Suche gefunden.");
-            }
-            for repo in matches {
-                ui.push_id((server["id"].as_str(), repo["id"].as_str()), |ui| {
+                empty_message(ui, "Keine Repositories für diese Suche gefunden.");
+            } else {
+                document_list(ui, server, &matches, |ui, repo| {
                     self.repository_row(ui, server, repo, writable);
                 });
             }
         }
-        ui.separator();
+        ui.add_space(4.0);
         if ui.link("Zugänge dieses Servers öffnen").clicked() {
             self.search.credentials.clear();
             self.credential_kind.clear();
@@ -279,47 +330,53 @@ impl App {
     }
 
     fn repository_row(&mut self, ui: &mut egui::Ui, server: &Value, repo: &Value, writable: bool) {
-        ui.separator();
-        ui.strong(s(repo, "name"));
-        if let Some(remote) = repo["remote"].as_str().filter(|r| !r.is_empty()) {
-            ui.add(
-                egui::Label::new(RichText::new(remote).monospace())
-                    .selectable(true)
-                    .wrap(),
-            );
-            if ui.small_button("Remote kopieren").clicked() {
+        let remote = repo["remote"].as_str().filter(|r| !r.is_empty());
+        ui.horizontal_wrapped(|ui| {
+            design::section_title(ui, s(repo, "name"));
+            if let Some(remote) = remote
+                && ui.add(egui::Button::new((design::Icon::Copy.atom(14.0), "Remote kopieren"))
+                    .frame_when_inactive(false)).clicked()
+            {
                 self.copy_text(remote.into(), false);
             }
-        }
-        for (key, label) in [
-            ("path", "Checkout"),
-            ("branch", "Branch"),
-            ("account", "Git-Konto"),
-        ] {
-            if let Some(value) = repo[key].as_str().filter(|s| !s.is_empty()) {
-                ui.horizontal_wrapped(|ui| {
-                    ui.weak(label);
-                    ui.monospace(value);
-                });
-            }
-        }
-        if let Some(key) = entries(&self.snapshot, "keys")
-            .iter()
-            .find(|key| key["id"] == repo["keyId"])
-        {
-            ui.label(format!("SSH-Schlüssel: {}", s(key, "name")));
-        }
+        });
+        let key = entries(&self.snapshot, "keys").iter().find(|key| key["id"] == repo["keyId"]);
+        let max_width = (ui.available_width() - 132.0).max(64.0);
+        egui::Grid::new("repository-fields")
+            .num_columns(2)
+            .min_col_width(110.0_f32.min(max_width))
+            .max_col_width(max_width)
+            .spacing(egui::vec2(12.0, 7.0))
+            .show(ui, |ui| {
+                for (field, label) in [
+                    ("remote", "Remote"),
+                    ("path", "Checkout"),
+                    ("branch", "Branch"),
+                    ("account", "Git-Konto"),
+                ] {
+                    if let Some(value) = repo[field].as_str().filter(|s| !s.is_empty()) {
+                        ui.weak(label);
+                        ui.add(egui::Label::new(RichText::new(value).monospace()).selectable(true).wrap());
+                        ui.end_row();
+                    }
+                }
+                if let Some(key) = key {
+                    ui.weak("SSH-Schlüssel");
+                    ui.add(egui::Label::new(s(key, "name")).wrap());
+                    ui.end_row();
+                }
+            });
         if let Some(notes) = repo["notes"].as_str().filter(|s| !s.is_empty()) {
             ui.label(notes);
         }
         ui.add_enabled_ui(writable, |ui| ui.horizontal_wrapped(|ui| {
-            if ui.button("Bearbeiten").clicked() {
+            if ui.add(egui::Button::new((design::Icon::Edit.atom(15.0), "Bearbeiten"))).clicked() {
                 self.repo_form(repo.clone());
             }
-            if ui.button("Zugang hinzufügen").clicked() {
+            if ui.add(egui::Button::new("Zugang hinzufügen").frame_when_inactive(false)).clicked() {
                 self.credential_form(json!({"serverId":server["id"],"repositoryId":repo["id"],"kind":"token"}));
             }
-            if ui.button("Zuordnung entfernen").clicked() {
+            if ui.add(egui::Button::new("Zuordnung entfernen").frame_when_inactive(false)).clicked() {
                 self.form = Some(Form::new("Git-Zuordnung entfernen", "remove-repository")
                     .confirm(&format!("„{}“ von diesem Server lösen. Gespeicherte Zugänge bleiben beim Server. Seine KI-Freigaben werden widerrufen.", s(repo, "name")))
                     .args(json!({"serverId":server["id"],"id":repo["id"]})));

@@ -4,6 +4,49 @@ fn counted(count: u64, singular: &str, plural: &str) -> String {
     format!("{count} {}", if count == 1 { singular } else { plural })
 }
 
+fn contents_summary(ui: &mut egui::Ui, value: &Value) {
+    let count = |key: &str| value[key].as_u64().unwrap_or_default();
+    let p = design::Palette::new(ui.visuals().dark_mode);
+    let keys = format!("Schlüssel ({} privat)", count("privateKeys"));
+    let fields = [
+        (count("keys"), keys.as_str(), keys.as_str()),
+        (count("credentials"), "Zugang", "Zugänge"),
+        (count("notes"), "Notiz", "Notizen"),
+        (count("attachments"), "Anhang", "Anhänge"),
+    ];
+    let columns = if ui.available_width() >= 540.0 { 4 } else { 2 };
+    for row in fields.chunks(columns) {
+        ui.columns(columns, |uis| {
+            for (ui, &(number, singular, plural)) in uis.iter_mut().zip(row) {
+                let caption = if number == 1 { singular } else { plural };
+                ui.spacing_mut().item_spacing.y = 1.0;
+                ui.label(RichText::new(number.to_string()).font(design::bold(21.0)).color(p.accent));
+                ui.label(RichText::new(caption).small().color(p.secondary));
+            }
+        });
+    }
+}
+
+fn server_list(ui: &mut egui::Ui, servers: &[Value]) {
+    design::section_heading(ui, design::Icon::Server, &format!("Enthaltene Server ({})", servers.len()));
+    if servers.is_empty() {
+        return;
+    }
+    ui.separator();
+    egui::Grid::new("preview-server-list")
+        .num_columns(2)
+        .min_col_width(26.0)
+        .max_col_width((ui.available_width() - 70.0).max(1.0))
+        .spacing(egui::vec2(12.0, 7.0))
+        .show(ui, |ui| {
+            for (index, server) in servers.iter().enumerate() {
+                ui.label(RichText::new((index + 1).to_string()).small().weak());
+                ui.add(egui::Label::new(s(server, "name")).wrap().selectable(true));
+                ui.end_row();
+            }
+        });
+}
+
 pub(super) fn show(
     ctx: &egui::Context,
     kind: &str,
@@ -25,74 +68,62 @@ pub(super) fn show(
             .max_height((ctx.content_rect().height() - 230.0).clamp(48.0, 480.0))
             .auto_shrink([false, true]);
         body.show(ui, |ui| {
-            let count = |key: &str| value[key].as_u64().unwrap_or_default();
-            ui.horizontal_wrapped(|ui| {
-                ui.label(format!("{} Schlüssel ({} privat)", count("keys"), count("privateKeys")));
-                ui.weak("·");
-                ui.label(counted(count("credentials"), "Zugang", "Zugänge"));
-                ui.weak("·");
-                ui.label(counted(count("notes"), "Notiz", "Notizen"));
-                ui.weak("·");
-                ui.label(counted(count("attachments"), "Anhang", "Anhänge"));
-            });
+            contents_summary(ui, value);
+            ui.add_space(6.0);
             let impact = &value["restoreImpact"];
             let matches = value["replaceImpact"].as_array().map_or(0, Vec::len);
             if restore || matches > 0 {
-                egui::Frame::new()
-                    .fill(ui.visuals().faint_bg_color).corner_radius(6)
-                    .inner_margin(egui::Margin::symmetric(14, 10))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        if restore {
-                            ui.strong("Auswirkungen auf dieses Gerät");
-                            if kind == "preview-previous" {
-                                let profiles = impact["profiles"].as_array().map_or(0, Vec::len);
-                                ui.label(format!("Die gesicherten Einstellungen und Teamprofile ({profiles}) werden wiederhergestellt."));
-                            } else {
-                                ui.label("Die Sicherung ersetzt den lokalen Bestand, entfernt die Teamprofile auf diesem Gerät und schaltet die automatische Sicherung aus.");
-                            }
-                            if impact["targetKnown"] == true {
-                                let access = counted(impact["removedCredentials"].as_u64().unwrap_or_default(), "Zugang", "Zugänge");
-                                ui.label(format!("{} Server und {access} entfallen.", impact["removedServers"]));
-                            } else {
-                                ui.label("Der Zielbestand ist gesperrt. Zum Vergleichen den Tresor entsperren und die Vorschau erneut öffnen.");
-                            }
+                dialog_ui::reading_area(ui, |ui| {
+                    if restore {
+                        design::section_heading(ui, design::Icon::Shield, "Auswirkungen auf dieses Gerät");
+                        if kind == "preview-previous" {
+                            let profiles = impact["profiles"].as_array().map_or(0, Vec::len);
+                            ui.label(format!("Die gesicherten Einstellungen und Teamprofile ({profiles}) werden wiederhergestellt."));
                         } else {
-                            ui.strong(format!("{matches} Server bereits im Bestand"));
-                            for item in value["replaceImpact"].as_array().into_iter().flatten() {
-                                ui.label(s(item, "name"));
-                            }
+                            ui.label("Die Sicherung ersetzt den lokalen Bestand, entfernt die Teamprofile auf diesem Gerät und schaltet die automatische Sicherung aus.");
                         }
-                    });
+                        if impact["targetKnown"] == true {
+                            let access = counted(impact["removedCredentials"].as_u64().unwrap_or_default(), "Zugang", "Zugänge");
+                            ui.label(format!("{} Server und {access} entfallen.", impact["removedServers"]));
+                        } else {
+                            ui.label("Der Zielbestand ist gesperrt. Zum Vergleichen den Tresor entsperren und die Vorschau erneut öffnen.");
+                        }
+                    } else {
+                        let title = format!("{matches} Server bereits im Bestand");
+                        design::section_heading(ui, design::Icon::Import, &title);
+                        for item in value["replaceImpact"].as_array().into_iter().flatten() {
+                            ui.add(egui::Label::new(s(item, "name")).wrap());
+                        }
+                    }
+                });
             }
 
             if let Some(profiles) = impact["profiles"].as_array().filter(|v| !v.is_empty()) {
-                ui.strong("Teamprofile im gesicherten Stand");
+                design::section_title(ui, "Teamprofile im gesicherten Stand");
                 for profile in profiles {
-                    ui.label(s(profile, "name"));
+                    ui.label(RichText::new(s(profile, "name")).font(design::bold(15.0)));
                     if !s(profile, "pending").is_empty() {
                         ui.weak("Offener Teamvorgang wird wiederhergestellt.");
                     }
                     if profile["cacheMissing"] == true {
-                        ui.label("Offline-Kopie fehlt. Nach dem Wiederherstellen mit dem Teamdienst verbinden.");
+                        ui.colored_label(ui.visuals().warn_fg_color, "Offline-Kopie fehlt. Nach dem Wiederherstellen mit dem Teamdienst verbinden.");
                     }
                 }
             }
             for (key, reason) in [("removedProfiles", "Entfallende Teamprofile"), ("replacedDrafts", "Entfallende offene Teamvorgänge")] {
                 if let Some(names) = impact[key].as_array().filter(|v| !v.is_empty()) {
-                    ui.strong(reason);
+                    ui.label(RichText::new(reason).font(design::bold(16.0)).color(ui.visuals().warn_fg_color));
                     for name in names.iter().filter_map(Value::as_str) { ui.label(name); }
                 }
             }
-            ui.add_space(2.0);
-            ui.strong(format!("Enthaltene Server ({})", servers.len()));
-            for server in servers { ui.label(s(server, "name")); }
+            ui.add_space(4.0);
+            server_list(ui, servers);
         });
 
         let mut close_preview = false;
         design::dialog_footer(ui, |ui| {
             close_preview = actions(ui);
-            let close = ui.button("Schließen");
+            let close = ui.add(egui::Button::new("Schließen").frame_when_inactive(false));
             #[cfg(feature = "ui-test")]
             {
                 let visible = ctx.content_rect().contains_rect(close.rect);
@@ -114,6 +145,7 @@ mod tests {
     #[test]
     fn recovery_and_import_actions_fit_small_window_with_forty_five_servers() {
         let ctx = egui::Context::default();
+        ctx.set_fonts(crate::fonts::definitions());
         let servers = (1..=45)
             .map(|i| json!({"name":format!("REVIEW-{i:02}")}))
             .collect::<Vec<_>>();

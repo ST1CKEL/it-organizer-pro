@@ -1,5 +1,6 @@
 //! Shared workspaces use visible metadata only. Invitation codes use the existing timed secret dialog.
 use super::*;
+use design::Icon;
 use std::collections::BTreeMap;
 
 #[derive(Default, PartialEq, Eq)]
@@ -32,16 +33,33 @@ pub(super) fn track(ui: &egui::Ui, key: &str, response: &egui::Response) {
     let _ = (ui, key, response);
 }
 pub(super) fn button(ui: &mut egui::Ui, key: &str, label: &str) -> egui::Response {
+    workspace_action(ui, key, |ui| ui.button(label))
+}
+
+fn workspace_action(
+    ui: &mut egui::Ui,
+    key: &str,
+    render: impl FnOnce(&mut egui::Ui) -> egui::Response,
+) -> egui::Response {
     // Keep keyboard focus on the same action when status labels change the row.
     let response = ui
         .scope_builder(
             egui::UiBuilder::new().scope_id(egui::Id::unique(("workspace-action", key))),
-            |ui| ui.button(label),
+            render,
         )
         .inner;
     track(ui, key, &response);
     response
 }
+
+fn workspace_panel(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
+    let inset = if ui.available_width() < 440.0 { 14 } else { 20 };
+    design::surface(ui).inner_margin(inset).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        content(ui);
+    });
+}
+
 pub(super) fn field_label(field: &str) -> &str {
     match field {
         "owner" => "Verantwortlich",
@@ -239,7 +257,7 @@ impl App {
                     .filter(|name| !name.is_empty())
                     .unwrap_or("Lokaler Bestand")
             };
-            let width = (ui.available_width() - 330.0).clamp(120.0, 245.0);
+            let width = (ui.available_width() - 400.0).clamp(164.0, 210.0);
             ui.set_max_width(width);
             let picker = egui::ComboBox::from_id_salt("workspace-picker")
                 .width(width)
@@ -349,115 +367,180 @@ impl App {
             self.team_comparison(ui);
             return;
         }
-        ui.heading("Arbeitsbereiche");
+        ui.set_max_width(ui.available_width().min(1040.0));
+        ui.horizontal(|ui| {
+            design::title_icon(ui, Icon::Users, 44.0);
+            ui.heading("Arbeitsbereiche");
+        });
+        ui.add_space(4.0);
         let context = self.snapshot["context"].clone();
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut self.teams.page, WorkspacePage::Spaces, "Bestände");
+            if design::tab(ui, self.teams.page == WorkspacePage::Spaces, "Bestände").clicked() {
+                self.teams.page = WorkspacePage::Spaces;
+            }
             ui.add_enabled_ui(context["shared"] == true, |ui| {
-                ui.selectable_value(
-                    &mut self.teams.page,
-                    WorkspacePage::People,
+                if design::tab(
+                    ui,
+                    self.teams.page == WorkspacePage::People,
                     "Mitglieder und Einladungen",
-                );
+                )
+                .clicked()
+                {
+                    self.teams.page = WorkspacePage::People;
+                }
             });
         });
-        ui.add_space(12.0);
+        ui.separator();
+        ui.add_space(8.0);
         if self.teams.page == WorkspacePage::Spaces {
-            ui.label("Lokale Bestände bleiben auf diesem Gerät. Gemeinsame Bestände verwenden einen von euch betriebenen Teamdienst.");
+            workspace_panel(ui, |ui| self.workspace_setup(ui, &context));
             ui.add_space(12.0);
-            ui.horizontal_wrapped(|ui| {
-                let create = design::primary(ui, "Gemeinsamen Bereich erstellen");
-                track(ui, "create", &create);
-                if create.clicked() {
-                    self.teams.prepare_create = true;
-                    self.teams.prepare_inventory = false;
-                    self.call("team-prepare", json!({}));
-                }
-                if context["shared"] != true && button(ui, "prepare-inventory", "Support-Inventar freigeben").clicked() {
-                    self.teams.prepare_create = true;
-                    self.teams.prepare_inventory = true;
-                    self.call("team-prepare", json!({}));
-                }
-                if button(ui, "prepare-join", "Zugang zum Beitreten vorbereiten").clicked() {
-                    self.teams.prepare_create = false;
-                    self.teams.prepare_inventory = false;
-                    self.call("team-prepare", json!({}));
-                }
-            });
-            ui.add_space(14.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.strong("Lokaler Bestand");
-                if context["shared"] != true {
-                    ui.weak("Ausgewählt");
-                } else if button(ui, "open-local", "Öffnen").clicked() {
-                    self.select_workspace("local", false);
-                }
-            });
-            ui.small("Funktioniert ohne Teamdienst und Benutzerkonto.");
-            ui.separator();
-            for profile in list(&context, "profiles") {
-                let id = s(&profile, "id");
-                ui.push_id(&id, |ui| {
+            workspace_panel(ui, |ui| self.workspace_profiles(ui, &context));
+        } else if context["shared"] == true {
+            workspace_panel(ui, |ui| {
+                design::section_heading(ui, Icon::Folder, &s(&context, "name"));
                 ui.horizontal_wrapped(|ui| {
-                    ui.strong(s(&profile, "name"));
-                    if context["id"] == id { ui.weak("Ausgewählt"); }
+                    ui.label(format!(
+                        "{} · {}",
+                        connection_label(&s(&context, "connection")),
+                        role_label(&s(&context, "role"))
+                    ));
+                    if button(ui, "refresh", "Dienststand aktualisieren").clicked() {
+                        self.call("team-refresh", json!({}));
+                    }
+                });
+                if !s(&context, "pending").is_empty() {
+                    self.team_recovery(ui, &context);
+                }
+            });
+            ui.add_space(12.0);
+            workspace_panel(ui, |ui| self.workspace_members(ui, &context));
+        }
+    }
+
+    fn workspace_setup(&mut self, ui: &mut egui::Ui, context: &Value) {
+        design::section_heading(ui, Icon::Users, "Gemeinsame Arbeitsbereiche");
+        ui.weak("Lokale Bestände bleiben auf diesem Gerät. Gemeinsame Bestände verwenden einen von euch betriebenen Teamdienst.");
+        ui.add_space(4.0);
+        let actions = |ui: &mut egui::Ui| {
+            let create = design::primary_icon(ui, Icon::Plus, "Gemeinsamen Bereich erstellen");
+            track(ui, "create", &create);
+            if create.clicked() {
+                self.teams.prepare_create = true;
+                self.teams.prepare_inventory = false;
+                self.call("team-prepare", json!({}));
+            }
+            if context["shared"] != true
+                && button(ui, "prepare-inventory", "Support-Inventar freigeben").clicked()
+            {
+                self.teams.prepare_create = true;
+                self.teams.prepare_inventory = true;
+                self.call("team-prepare", json!({}));
+            }
+            if button(ui, "prepare-join", "Zugang zum Beitreten vorbereiten").clicked() {
+                self.teams.prepare_create = false;
+                self.teams.prepare_inventory = false;
+                self.call("team-prepare", json!({}));
+            }
+        };
+        if ui.available_width() < 530.0 {
+            ui.vertical(actions);
+        } else {
+            ui.horizontal_wrapped(actions);
+        }
+    }
+
+    fn workspace_profiles(&mut self, ui: &mut egui::Ui, context: &Value) {
+        let p = design::Palette::new(ui.visuals().dark_mode);
+        design::section_heading(ui, Icon::Folder, "Verfügbare Bestände");
+        ui.separator();
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Lokaler Bestand").font(design::bold(16.0)));
+            if context["shared"] != true {
+                ui.colored_label(p.accent, "Ausgewählt");
+            } else if button(ui, "open-local", "Öffnen").clicked() {
+                self.select_workspace("local", false);
+            }
+        });
+        ui.weak("Funktioniert ohne Teamdienst und Benutzerkonto.");
+        for profile in list(context, "profiles") {
+            let id = s(&profile, "id");
+            ui.separator();
+            ui.push_id(&id, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(s(&profile, "name")).font(design::bold(16.0)));
+                    if context["id"] == id {
+                        ui.colored_label(p.accent, "Ausgewählt");
+                    }
                     if profile["joined"] == true {
-                        if button(ui,&format!("open-{id}"),"Öffnen").clicked() { self.select_workspace(&id, false); }
-                        if profile["cached"] == true && button(ui,&format!("offline-{id}"),"Offline-Kopie öffnen").clicked() { self.select_workspace(&id, true); }
+                        if button(ui, &format!("open-{id}"), "Öffnen").clicked() {
+                            self.select_workspace(&id, false);
+                        }
+                        if profile["cached"] == true
+                            && button(ui, &format!("offline-{id}"), "Offline-Kopie öffnen").clicked()
+                        {
+                            self.select_workspace(&id, true);
+                        }
                     } else {
-                        if s(&profile, "pending") != "join" && ui.button("Einrichten").clicked() { self.team_create_form(&profile); }
-                        if s(&profile, "pending") != "create" && button(ui,&format!("join-{id}"),"Einladung einfügen").clicked() { self.team_join_form(&profile); }
+                        if s(&profile, "pending") != "join" && ui.button("Einrichten").clicked() {
+                            self.team_create_form(&profile);
+                        }
+                        if s(&profile, "pending") != "create"
+                            && button(ui, &format!("join-{id}"), "Einladung einfügen").clicked()
+                        {
+                            self.team_join_form(&profile);
+                        }
                     }
                     ui.menu_button("Weitere", |ui| {
-                        if ui.button("Lokalen Zugang entfernen").clicked() {
+                        if ui.button(RichText::new("Lokalen Zugang entfernen").color(p.danger)).clicked() {
                             self.form = Some(Form::new("Lokalen Zugang entfernen", "team-remove").args(json!({"id":id}))
                                 .confirm("Diesen lokalen Zugang einschließlich Cache und unbestätigten Entwürfen entfernen. Die Mitgliedschaft beim Dienst bleibt bestehen."));
                             ui.close();
                         }
                     });
                 });
-                if !s(&profile, "address").is_empty() { ui.add(egui::Label::new(s(&profile, "address")).wrap()); }
-                if profile["revoked"] == true { ui.colored_label(design::Palette::new(self.dark).danger, "Zugang wurde entzogen"); }
-                if profile["joined"] != true {
-                    ui.label("Diesen öffentlichen Empfangsschlüssel an die einladende Person geben:");
-                    let recipient = s(&profile, "recipient");
-                    ui.add(egui::TextEdit::singleline(&mut recipient.as_str()).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY));
-                    if ui.button("Empfangsschlüssel kopieren").clicked() { self.copy_text(recipient, false); }
-                    if !s(&profile, "pending").is_empty() { ui.weak("Einrichtung oder Beitritt ist noch unbestätigt. Mit denselben Angaben erneut prüfen."); }
+                let address = s(&profile, "address");
+                if !address.is_empty() {
+                    ui.add(egui::Label::new(RichText::new(address).weak()).wrap());
                 }
-                ui.add_space(12.0); ui.separator();
+                if profile["revoked"] == true {
+                    ui.colored_label(p.danger, "Zugang wurde entzogen");
+                }
+                if profile["joined"] != true {
+                    ui.label("Gib der einladenden Person diesen öffentlichen Empfangsschlüssel.");
+                    let recipient = s(&profile, "recipient");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut recipient.as_str())
+                            .font(egui::TextStyle::Monospace)
+                            .desired_width(f32::INFINITY),
+                    );
+                    if ui.button((Icon::Copy.atom(16.0), "Empfangsschlüssel kopieren")).clicked() {
+                        self.copy_text(recipient, false);
+                    }
+                    if !s(&profile, "pending").is_empty() {
+                        ui.weak("Einrichtung oder Beitritt ist noch unbestätigt. Mit denselben Angaben erneut prüfen.");
+                    }
+                }
             });
-            }
-            return;
         }
-        if context["shared"] != true {
-            return;
-        }
-        ui.add_space(12.0);
-        ui.heading(s(&context, "name"));
-        ui.horizontal_wrapped(|ui| {
-            ui.label(format!(
-                "{} · {}",
-                connection_label(&s(&context, "connection")),
-                role_label(&s(&context, "role"))
-            ));
-            if button(ui, "refresh", "Dienststand aktualisieren").clicked() {
-                self.call("team-refresh", json!({}));
-            }
-        });
-        if !s(&context, "pending").is_empty() {
-            self.team_recovery(ui, &context);
-        }
-        ui.add_space(12.0);
-        ui.strong("Mitglieder");
+    }
+
+    fn workspace_members(&mut self, ui: &mut egui::Ui, context: &Value) {
+        let p = design::Palette::new(ui.visuals().dark_mode);
+        design::section_heading(ui, Icon::Users, "Mitglieder");
         ui.label("Alle Mitglieder können Passwörter und private Schlüssel lesen. Die Rolle Lesen beschränkt Änderungen am Bestand, nicht Rechte auf entfernten Servern.");
         let admin = context["role"] == "admin" && self.can_edit();
-        for member in list(&context, "members") {
+        for member in list(context, "members") {
+            ui.separator();
             ui.push_id(s(&member, "id"), |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.strong(s(&member, "name")); ui.label(role_label(&s(&member, "role")));
-                    if context["memberId"]==member["id"] {ui.weak("Dein Zugang");}
-                    else if admin && button(ui,&format!("revoke-{}",s(&member,"id")),"Zugang entziehen").clicked() {
+                    ui.label(RichText::new(s(&member, "name")).font(design::bold(16.0)));
+                    ui.weak(role_label(&s(&member, "role")));
+                    if context["memberId"] == member["id"] {
+                        ui.colored_label(p.accent, "Dein Zugang");
+                    } else if admin
+                        && button(ui, &format!("revoke-{}", s(&member, "id")), "Zugang entziehen").clicked()
+                    {
                         self.form = Some(Form::new("Teamzugang entziehen", "team-revoke-member")
                             .args(json!({"id":member["id"]}))
                             .confirm(&format!("{} den weiteren Zugriff auf diesen gemeinsamen Bestand entziehen. Bereits empfangene Daten können nicht zurückgerufen werden.", s(&member,"name"))));
@@ -465,9 +548,12 @@ impl App {
                 });
             });
         }
-        ui.add_space(12.0);
+        ui.add_space(4.0);
         ui.add_enabled_ui(admin, |ui| {
-            if button(ui,"invite","Mitglied einladen").clicked() {
+            let invite = workspace_action(ui, "invite", |ui| {
+                design::primary_icon(ui, Icon::Plus, "Mitglied einladen")
+            });
+            if invite.clicked() {
                 let mut form = Form::new("Mitglied einladen", "team-invite")
                     .field("name", "Name", "", Kind::Text)
                     .field("recipient", "Öffentlicher Empfangsschlüssel der Person", "", Kind::Text)
@@ -478,20 +564,18 @@ impl App {
                 self.form = Some(form);
             }
         });
-        ui.add_space(12.0);
-        ui.strong("Offene Einladungen");
-        let invitations = list(&context, "invitations");
+        ui.add_space(8.0);
+        ui.separator();
+        design::section_heading(ui, Icon::Key, "Offene Einladungen");
+        let invitations = list(context, "invitations");
         if invitations.is_empty() {
             ui.weak("Keine offenen Einladungen.");
         }
         for invitation in invitations {
             ui.push_id(s(&invitation, "id"), |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(format!(
-                        "{} · {}",
-                        s(&invitation, "name"),
-                        role_label(&s(&invitation, "role"))
-                    ));
+                    ui.label(RichText::new(s(&invitation, "name")).font(design::bold(16.0)));
+                    ui.weak(role_label(&s(&invitation, "role")));
                     ui.add_enabled_ui(admin, |ui| {
                         if button(
                             ui,

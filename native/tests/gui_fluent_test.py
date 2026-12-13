@@ -22,7 +22,10 @@ cases = [
     ('backups-small-light', 'backups', 'light', 'small', False, ''),
     ('security-small-dark', 'security-settings', 'dark', 'small', False, ''),
     ('empty-workspace', 'empty-workspace', 'light', '', True, ''),
+    ('empty-workspace-small-dark', 'empty-workspace', 'dark', 'small', True, ''),
+    ('home-single-light', 'home-single', 'light', '', True, ''),
     ('home-light', 'home', 'light', '', True, ''),
+    ('home-dark', 'home', 'dark', '', True, ''),
     ('home-small-dark', 'home', 'dark', 'small', True, ''),
     ('home-archive', 'home-archive', 'light', '', True, ''),
     ('home-readonly', 'home-readonly', 'dark', 'small', True, ''),
@@ -33,6 +36,10 @@ cases = [
     ('preview-backup-small-dark', 'preview-backup', 'dark', 'small', False, ''),
     ('notes-small-light', 'notes', 'light', 'small', False, ''),
     ('git-dark', 'git', 'dark', '', True, ''),
+    ('connections-dark', 'connections', 'dark', '', True, ''),
+    ('history-small-dark', 'history', 'dark', 'small', True, ''),
+    ('templates-small-light', 'templates', 'light', 'small', True, ''),
+    ('ai-access-dark', 'ai-access', 'dark', '', True, ''),
     ('team-members-light','team-members','light','',False,''),
     ('team-members-dark','team-members','dark','',False,''),
     ('team-small-light','team-members','light','small',False,''),
@@ -110,8 +117,10 @@ def run(name, view, theme, size='', sidebar=False, query='', keyboard=False):
             assert report['unlocked'] == (view != 'locked'), (name, report)
             if view in ('vault-key-detail', 'vault-credential-detail'):
                 assert report['section'] == {'vault-key-detail': 'Alle Schlüssel', 'vault-credential-detail': 'Alle Zugänge'}[view], (name, report)
-            if view in ('notes', 'git'):
-                assert report['section'] == {'notes': 'Dokumentation', 'git': 'Git'}[view], (name, report)
+            sections = {'notes': 'Dokumentation', 'git': 'Git', 'connections': 'Verbindungen',
+                        'history': 'Verlauf', 'templates': 'Vorlagen', 'ai-access': 'Alle KI-Freigaben'}
+            if view in sections:
+                assert report['section'] == sections[view], (name, report)
             if view in ('dialog-host-key', 'dialog-secret', 'dialog-output', 'dialog-approval'):
                 modal = {'dialog-host-key': 'hostscan', 'dialog-secret': 'secret', 'dialog-output': 'output', 'dialog-approval': 'approval'}[view]
                 assert report['currentDialog'] == modal and report['dialogFooterVisible'], (name, report)
@@ -128,15 +137,16 @@ def run(name, view, theme, size='', sidebar=False, query='', keyboard=False):
                 assert report['section'] == 'Einstellungen', (name, report)
             if view.startswith('preview-'):
                 assert report['previewVisible'], (name, report)
-            if view in ('empty-workspace', 'home', 'home-archive', 'home-readonly'):
+            if view in ('empty-workspace', 'home', 'home-single', 'home-archive', 'home-readonly'):
                 assert report['section'] == 'Startseite', (name, report)
                 assert not report['hasSelectedServer'], (name, report)
-                assert report['servers'] == (3 if view in ('home', 'home-archive') else 0), (name, report)
+                expected = {'home': 3, 'home-archive': 3, 'home-single': 1}.get(view, 0)
+                assert report['servers'] == expected, (name, report)
             if view == 'app-info':
                 assert report['appInfoVisible'], (name, report)
             if view in ('directory-filtered', 'directory-archive'):
                 assert report['sidebarSearchVisible'] and report['sidebarToolsVisible'], (name, report)
-                # The fixed heading and actions must fit the default 280 px panel.
+                # The default 288 pt panel leaves about 264 pt between its side margins.
                 assert 250 <= report['directorySearchWidth'] <= 270, (name, report)
                 assert report['visibleServers'] == (2 if view == 'directory-filtered' else 1), (name, report)
             assert (args.output / (name + '.png')).stat().st_size > 1000

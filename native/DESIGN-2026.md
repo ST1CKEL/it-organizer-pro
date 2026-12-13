@@ -2,7 +2,11 @@
 
 Ziel: die native App gestalterisch und funktional auf den Stand 2026 bringen. Der Nutzer hat schnelle Bedienung, zusätzliche Verbindungs-/Verwaltungsfunktionen und Zusammenarbeit mit gemeinsamen Beständen ausdrücklich in den Umfang aufgenommen. Die vorhandenen Funktionen aus 1.1.0 bleiben Bestandteil der Abnahme. Die frühere Vereinbarung, mit lokal verfügbaren Prüfungen zu arbeiten, gilt weiter; öffentliche Veröffentlichung ist ein eigener Schritt. Inzwischen hat der Nutzer ausdrücklich die Downloadbereitstellung auf https://stickelbroeck.com/ verlangt; geprüfte Entwicklungsvorschauen werden dort mit ihrem tatsächlichen Funktions- und Plattformstand angeboten.
 
-## Abschluss im vereinbarten lokalen Prüfumfang
+## Designstand vom 13. Dezember 2026
+
+Das dunkelgrüne Design ist auf Apple Silicon lokal installiert und geprüft. Die [aktuellen Prüfergebnisse](VALIDATION.md#design-der-nativen-app) dokumentieren die Abnahme für diesen Stand. Die folgenden Angaben zu `c4e85e5` beschreiben die frühere Linux- und Windows-Vorschau.
+
+## Früherer Abschluss im vereinbarten lokalen Prüfumfang
 
 Produktcode `c4e85e5`: Umsetzung und lokal verfügbare Abnahme sind abgeschlossen. Linux und Windows bestehen jeweils 26 Frontendprüfungen, 29 Ansichten, zwei Tastaturabläufe und reale Verbindungs-/Sicherungsprüfungen. Das reguläre Linux-Paket besteht zusätzlich zehn Prüfungen über echte X11-Tastaturereignisse; Windows bestätigt sechs tatsächliche Appfarbschemawechsel mit erhaltenem Entwurf und SSH/VNC. Nutzerdaten und die bisher laufende App bleiben unverändert. Prüfnachweise und Grenzen stehen in `VALIDATION.md`; die Downloadbereitstellung ist in `distribution/README.md` dokumentiert.
 
@@ -14,11 +18,15 @@ Die native Arbeitsfläche orientiert sich am Devolutions Remote Desktop Manager.
 
 SSH und VNC öffnen eigene Reiter mit Ziel, Verbindungszustand und Trennaktion. Beim Zurückwechseln erscheint die vorherige Verwaltungsansicht. Im Schlüsseltresor lassen sich Status und Verwendungen in der Liste vergleichen. Fingerprint, Zuordnungen und Export gehören zur Auswahl. Der globale SSH-Import legt den Schlüssel im Tresor ab. Im Serverkontext zeigt der Dialog das Ziel und die bisherige Zuordnung.
 
-Die dunkelblaue App-Leiste (`#182D41`) bündelt Arbeitsbereich, Befehle, Import und Sperren. Helle Ansichten verwenden gebrochenes Weiß (`#FBFCFD`) für die Arbeitsfläche und Blaugrau (`#F3F6F9`) für die Navigation. In dunklen Ansichten übernehmen `#17202A` und `#1C2733` diese Rollen. Red Hat Text kennzeichnet Bedienelemente, Source Code Pro technische Adressen und Terminalausgaben.
+Die dunkelgrüne Seitenleiste (`#072E22`) bündelt das Produktzeichen, die Serversuche, die Sammlungen und die globalen Ziele. In der Darstellung **Hell** sind die App-Leiste, die Eingabefelder und die Inhaltsflächen weiß. Ein Hintergrund in `#F6F8F7` und feine Trennlinien gliedern die Arbeitsfläche. Primäre Aktionen verwenden `#05583B` mit weißer Schrift. Die Darstellung **Dunkel** kombiniert dieselbe Navigation mit anthrazitfarbenen Arbeitsflächen und hellen Hauptaktionen. Red Hat Text in drei Schriftstärken gliedert die Oberfläche. Source Code Pro kennzeichnet technische Adressen und Terminalausgaben.
 
-Im Serverkopf steht die nächste Verbindungsaktion als gefüllte Schaltfläche. Die übrigen Aktionen sind als Text erreichbar. Die Sammlungstabelle hebt offene Sitzungen mit Protokollnamen und Farbpunkt hervor. Im Tresor erscheinen die weiteren Aktionen beim ausgewählten Eintrag. Beim Entsperren stehen die Passphrase und die Hauptaktion gemeinsam in der Mitte des Fensters.
+Die Startseite, die Serverübersicht und die Einstellungen richten nebeneinanderliegende Karten am längeren Inhalt aus. In schmalen Fenstern stehen die Karten untereinander und nutzen jeweils nur die nötige Höhe. Die Suche, die Befehlsübersicht und die Einstellungen zeigen Tastenkürzel in derselben Form. Die Startseite bietet bei leerem Bestand den Import und den Teamzugang an. Bei vorhandenem Bestand führen die Werkzeugkarten direkt zu SSH-Schlüsseln, Servervorlagen und Arbeitsbereichen.
 
-Die Startseite des entsperrten Bestands stellt den Schnellzugriff mit Namen und Host sowie die nächsten offenen Termine nebeneinander. In schmalen Arbeitsflächen folgen die Termine unter der Serverliste. Ein Termin führt direkt zur Wartung des Servers. Der App-Name führt aus jeder Ansicht zurück zur Startseite.
+Im Serverkopf steht die nächste Verbindungsaktion als gefüllte Schaltfläche. Ein Klick auf die Adresse kopiert sie. Die Übersicht zeigt bis zu drei gespeicherte Zugänge. Ein Klick öffnet den gewählten Eintrag und setzt die Such- und Typfilter zurück. Die Sammlungstabelle hebt offene Sitzungen mit Protokollnamen und Farbpunkt hervor. Im Tresor erscheinen die weiteren Aktionen beim ausgewählten Eintrag. Auf kleinen Flächen wechseln die Serverbereiche von einer Reiterleiste zu einem Auswahlmenü.
+
+Beim Entsperren erhält das Passphrasenfeld den Tastaturfokus. Die Wiederherstellung ist direkt unter der Hauptaktion erreichbar. Das Farbschema lässt sich bereits hier ändern. Die lokal eingebettete [Serverillustration](../assets/workspace-lock.png) steht neben dem Formular, sofern die Fensterproportionen genügend Platz bieten. Das Motiv erscheint auch im Kopf der Startseite und bei der Einrichtung des ersten Servers.
+
+Die Startseite zeigt bis zu fünf aktive Server mit ihren Adressen, zuerst die Favoriten. Daneben stehen bis zu drei offene Termine mit Datum und Fälligkeitsstatus. Die Titelzeile zählt alle aktiven Server und offenen Termine. In schmalen Arbeitsflächen folgen die Termine unter der Serverliste. Ein Termin führt direkt zur Wartung des Servers. In der Terminübersicht lassen sich offene, fällige und erledigte Aufgaben filtern. Der App-Name führt zurück zur Startseite.
 
 Die Einstellungsseiten folgen derselben Gliederung wie die Serverübersicht. Auf breiten Flächen stehen ergänzende Angaben wie Tastenkürzel und Sicherungsplan neben den Bedienelementen. Auf schmalen Flächen folgen sie darunter. Dialoge verwenden einen gemeinsamen Rahmen, einen Titel und eine Aktionszeile. Änderbare Felder sind nach Aufgabe gruppiert. Fingerprints, Ausgaben und angeforderte Änderungen haben eine eigene Lesefläche.
 
@@ -107,7 +115,7 @@ Ein neu fokussiertes Steuerelement wird mit Abstand für seine Beschriftung in d
 
 ## Produkt-Icon und App-Info
 
-Das native Produktzeichen ist ein blaues Serverregister aus drei versetzten Elementen mit zwei abstrahierten Servereinschüben. Tiefblau `#0B3B66`, App-Blau `#0F6CBD`, Hellblau `#479EF5` und Lichtkanten `#D9EFFF` verbinden die Silhouette mit der Fluent-Oberfläche. Die Größen 16–32 Pixel verwenden eine vereinfachte, kräftigere Zeichnung; größere Varianten behalten die zurückhaltende räumliche Staffelung. SVG-Master, Exporte und Vorschautafel liegen unter [`assets/app-icon/`](../assets/app-icon/README.md).
+Das native Produktzeichen zeigt drei grüne Registerelemente mit zwei abstrahierten Servereinschüben. Tannengrün `#06462D`, Smaragdgrün `#058452`, Mintgrün `#52DB95` und Lichtkanten in `#DDFFF0` greifen die Farben der Serverillustration auf. Die Größen 16–32 Pixel verwenden eine vereinfachte, kräftigere Zeichnung; größere Varianten behalten die zurückhaltende räumliche Staffelung. SVG-Master, Exporte und Vorschautafel liegen unter [`assets/app-icon/`](../assets/app-icon/README.md).
 
 Fenster, Linux-Launcher, Windows-EXE und macOS-Bundle verwenden das Produktzeichen. Das unveränderte Stickelbroeck-Labs-Logo kennzeichnet den Herausgeber im Bereich **App-Info** unten in den Einstellungen. Seine dunkelblaue Logofläche erhält den weißen Bestandteil auch im hellen Farbschema. App-Name und tatsächlich kompilierte Version stehen davor; die Website ist ein per Tastatur erreichbarer Link. Logo und Icon sind lokal eingebunden.
 

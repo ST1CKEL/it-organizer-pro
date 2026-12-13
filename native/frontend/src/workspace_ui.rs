@@ -129,99 +129,44 @@ impl App {
             "KI-Freigaben" => self.ai(ui, server),
             "Wartung" => self.reminders(ui, server),
             "Verlauf" => {
-                for h in list(&server, "history").iter().rev() {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.weak(s(h, "date"));
-                        ui.label(s(h, "text"));
-                    });
-                }
+                let history = list(&server, "history");
+                design::surface(ui).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    design::section_heading(ui, design::Icon::Calendar, "Verlauf");
+                    if history.is_empty() {
+                        ui.weak("Zu diesem Server gibt es noch keine Einträge.");
+                    }
+                    for h in history.iter().rev() {
+                        ui.separator();
+                        ui.horizontal_wrapped(|ui| {
+                            ui.weak(s(h, "date"));
+                            ui.label(s(h, "text"));
+                        });
+                    }
+                });
             }
             _ => {}
         }
     }
-    pub(super) fn empty_server_view(&mut self, ui: &mut egui::Ui) {
-        let Some(servers) = self.snapshot["servers"].as_array() else {
-            ui.spinner();
-            ui.label("Server werden geladen …");
-            return;
-        };
-        let archived_only = !servers.is_empty() && servers.iter().all(|s| s["archived"] == true);
-        ui.add_space(6.0);
-        if !servers.is_empty() {
-            design::section_title(ui, if archived_only {
-                "Alle Server sind archiviert"
-            } else {
-                "Server auswählen"
-            });
-            let action = if archived_only {
-                "Archiv öffnen"
-            } else {
-                "Serverliste öffnen"
-            };
-            ui.add_space(4.0);
-            if design::primary(ui, action).clicked() {
-                self.reset_server_filters();
-                self.archived = archived_only;
-                self.sidebar_open = true;
-                self.search.focus_requested = true;
-            }
-            return;
-        }
-        if !self.can_edit() {
-            design::section_title(ui, "Dieser Bestand enthält keine Server");
-            ui.label("Mit Schreibrechten lassen sich hier Server hinzufügen oder importieren.");
-            if ui.link("Arbeitsbereiche öffnen").clicked() {
-                self.section = Section::Workspaces;
-            }
-            return;
-        }
-        design::section_title(ui, "Dein erster Server");
-        ui.label(
-            "Lege einen Server an oder übernimm die Daten aus einem verschlüsselten Serverpaket.",
-        );
-        ui.add_space(10.0);
-        ui.horizontal_wrapped(|ui| {
-            if design::primary(ui, "Server hinzufügen").clicked() {
-                self.add_server();
-            }
-            if ui.button("Serverpaket importieren").clicked() {
-                self.file_form(
-                    "Serverpaket importieren",
-                    "preview-import",
-                    false,
-                    "itserver",
-                    json!({}),
-                );
-            }
-            if self.snapshot["templates"]
-                .as_array()
-                .is_some_and(|items| !items.is_empty())
-                && ui.link("Vorlage verwenden").clicked()
-            {
-                self.section = Section::Templates;
-            }
-        });
-    }
-
     fn server_header(&mut self, ui: &mut egui::Ui, server: &Value) {
         let width = ui.available_width();
         let compact = width < 670.0;
         ui.scope(|ui| {
-            ui.spacing_mut().item_spacing.y = 8.0;
+            ui.spacing_mut().item_spacing.y = 14.0;
             if width >= 920.0 {
                 ui.horizontal_top(|ui| {
                     ui.allocate_ui_with_layout(
-                        egui::vec2(width - 460.0, 0.0),
+                        egui::vec2(width - 510.0, 0.0),
                         egui::Layout::top_down(egui::Align::Min),
                         |ui| {
                             ui.set_min_width(ui.available_width());
-                            Self::server_identity(ui, server);
+                            self.server_identity(ui, server);
                         },
                     );
                     self.server_actions(ui, server, false);
                 });
             } else {
-                Self::server_identity(ui, server);
+                self.server_identity(ui, server);
                 self.server_actions(ui, server, compact);
             }
             if !compact {
@@ -230,27 +175,37 @@ impl App {
         });
     }
 
-    fn server_identity(ui: &mut egui::Ui, server: &Value) {
+    fn server_identity(&mut self, ui: &mut egui::Ui, server: &Value) {
         let palette = design::Palette::new(ui.visuals().dark_mode);
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 12.0;
-            let (tile, _) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
-            ui.painter().rect_filled(tile, 9.0, palette.selected);
-            let glyph = egui::Rect::from_center_size(tile.center(), egui::vec2(23.0, 20.0));
-            design::server_glyph(ui.painter(), glyph, palette.accent);
+            design::title_icon(ui, design::Icon::Server, 52.0);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 ui.spacing_mut().interact_size.y = ui.text_style_height(&egui::TextStyle::Small);
                 let name = server["name"].as_str().unwrap_or_default();
-                ui.add(egui::Label::new(RichText::new(name).heading()).truncate())
-                    .on_hover_text(name);
+                let title_size = if ui.available_width() < 370.0 { 23.0 } else { 27.0 };
+                ui.add(egui::Label::new(RichText::new(name).font(design::bold(title_size))).truncate());
                 ui.horizontal_wrapped(|ui| {
                     if let Some(protocol) = server["protocol"].as_str().filter(|s| !s.is_empty()) {
-                        ui.label(RichText::new(protocol).small().strong().color(palette.secondary));
+                        ui.label(RichText::new(protocol).font(design::bold(13.0)).color(palette.secondary));
                     }
                     let address = endpoint(server);
-                    ui.add(egui::Label::new(RichText::new(&address).monospace().color(palette.secondary)).truncate())
-                        .on_hover_text(&address);
+                    if !address.is_empty() && ui.add(
+                        egui::Button::new((
+                            RichText::new(&address).monospace().color(palette.secondary),
+                            design::Icon::Copy.atom(14.0),
+                        ))
+                            .truncate()
+                            .small()
+                            .frame_when_inactive(false),
+                    )
+                        .accessible_name(format!("Adresse kopieren: {address}"))
+                        .on_hover_text(format!("{address} kopieren"))
+                        .clicked()
+                    {
+                        self.copy_text(address, false);
+                    }
                     if let Some(environment) = server["environment"].as_str().filter(|s| !s.is_empty()) {
                         ui.weak(environment).accessible_name(format!("Umgebung {environment}"));
                     }
@@ -265,8 +220,8 @@ impl App {
     fn server_actions(&mut self, ui: &mut egui::Ui, server: &Value, compact: bool) {
         let archived = server["archived"] == true;
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().button_padding.x = 9.0;
-            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.spacing_mut().button_padding.x = 8.0;
+            ui.spacing_mut().item_spacing.x = 6.0;
             if server["protocol"] == "SSH" && !archived {
                 let current = self.ssh_connected && server["id"] == self.ssh_server;
                 let step = ssh_step(&self.snapshot, server);
@@ -277,7 +232,7 @@ impl App {
                 };
                 if ui
                     .add_enabled_ui(current || !self.busy.contains("ssh-open"), |ui| {
-                        design::primary(ui, label)
+                        design::primary_icon(ui, design::Icon::Terminal, label)
                     })
                     .inner
                     .clicked()
@@ -287,9 +242,9 @@ impl App {
             }
             if !archived {
                 let open = if server["protocol"] == "SSH" {
-                    ui.add(egui::Button::new("VNC öffnen").frame_when_inactive(false))
+                    ui.add(egui::Button::new((design::Icon::Monitor.atom(16.0), "VNC öffnen")))
                 } else {
-                    design::primary(ui, "VNC öffnen")
+                    design::primary_icon(ui, design::Icon::Monitor, "VNC öffnen")
                 };
                 if open.clicked() {
                     self.open_vnc(server);
@@ -377,7 +332,10 @@ impl App {
         }
     }
     fn server_edit_button(&mut self, ui: &mut egui::Ui, server: &Value) {
-        let edit = ui.add_enabled(self.can_edit(), egui::Button::new("Bearbeiten").frame_when_inactive(false));
+        let edit = ui.add_enabled(
+            self.can_edit(),
+            egui::Button::new((design::Icon::Edit.atom(16.0), "Bearbeiten")).frame_when_inactive(false),
+        );
         team_ui::track(ui, "server-edit", &edit);
         if edit.clicked() {
             self.form = Some(forms::server(server.clone(), &self.snapshot));
@@ -503,7 +461,11 @@ impl App {
                 }
                 ui.small(status);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.strong(if ssh { "SSH-Terminal" } else { "VNC Viewer" });
+                    let icon = if ssh { design::Icon::Terminal } else { design::Icon::Monitor };
+                    let palette = design::Palette::new(ui.visuals().dark_mode);
+                    design::icon(ui, icon, 18.0, palette.accent);
+                    let title = if ssh { "SSH-Terminal" } else { "VNC Viewer" };
+                    ui.label(RichText::new(title).font(design::bold(16.0)));
                     ui.add(egui::Label::new(RichText::new(&target).monospace()).truncate())
                         .on_hover_text(&target);
                 });
@@ -522,24 +484,29 @@ impl App {
             return;
         }
         let opening = self.busy.contains("ssh-open");
-        ui.horizontal_wrapped(|ui| {
-            ui.heading("SSH-Terminal");
-            if opening {
-                ui.spinner();
-                ui.label("Verbindet …");
-                if ui.add_enabled(!self.busy.contains("remote-close"), egui::Button::new("Abbrechen")).clicked() {
-                    self.disconnect_remote(Section::Ssh);
+        design::surface(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            design::section_heading(ui, design::Icon::Terminal, "SSH-Terminal");
+            if self.ssh_connected {
+                ui.label("Die aktive Sitzung gehört zu einem anderen Server. Verbinden ersetzt sie.");
+            }
+            ui.horizontal_wrapped(|ui| {
+                if opening {
+                    ui.spinner();
+                    ui.label("Verbindet …");
+                    if ui.add_enabled(!self.busy.contains("remote-close"), egui::Button::new("Abbrechen")).clicked() {
+                        self.disconnect_remote(Section::Ssh);
+                    }
+                } else if ui.add_enabled_ui(server["archived"] != true, |ui| {
+                    design::primary_icon(ui, design::Icon::Terminal, "Verbinden")
+                }).inner.clicked() {
+                    self.start_ssh(server);
                 }
-            } else if ui.add_enabled(server["archived"] != true, egui::Button::new("Verbinden")).clicked() {
-                self.start_ssh(server);
-            }
-            if ui.button("Zugang einrichten").clicked() {
-                self.section = Section::Connections;
-            }
+                if ui.button("Zugang einrichten").clicked() {
+                    self.section = Section::Connections;
+                }
+            });
         });
-        if self.ssh_connected {
-            ui.label("Die aktive Sitzung gehört zu einem anderen Server. Verbinden ersetzt sie.");
-        }
         #[cfg(feature = "ui-test")]
         if std::env::var("ITOP_UI_VIEW").as_deref() == Ok("ssh") {
             ui.label("Darstellungsprüfung mit künstlicher Sitzung.");
@@ -569,36 +536,55 @@ impl App {
         }
     }
     pub(super) fn connections(&mut self, ui: &mut egui::Ui, server: &Value) {
-        ui.heading("Verbindungen einrichten");
-        self.connection(ui, server);
-        ui.add_space(16.0);
-        ui.horizontal_wrapped(|ui| {
-            if server["protocol"] == "SSH" && server["archived"] != true && ui.button("SSH-Terminal öffnen").clicked() {
-                self.start_ssh(server);
+        ui.add_space(10.0);
+        design::surface(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().button_padding.x = 8.0;
+            let protocol = server["protocol"].as_str().unwrap_or_default();
+            let title = if protocol.is_empty() {
+                "Serverzugang".to_owned()
+            } else {
+                format!("{protocol}-Zugang")
+            };
+            design::section_heading(ui, design::Icon::Terminal, &title);
+            ui.add(egui::Label::new(RichText::new(endpoint(server)).monospace()).selectable(true).wrap());
+            if let Some(network) = server["network"].as_str().filter(|s| !s.is_empty()) {
+                ui.weak(network);
             }
-            if server["archived"] != true && ui.button("VNC öffnen").clicked() {
-                self.enter_remote(Section::Vnc);
+            if protocol == "SSH" {
+                self.ssh_details(ui, server, true);
             }
-            if ui.add_enabled(self.can_edit(), egui::Button::new("VNC-Profil bearbeiten")).clicked() {
-                self.vnc_form(server);
+            ui.add_space(4.0);
+            ui.separator();
+            design::section_heading(ui, design::Icon::Monitor, "VNC");
+            let profile = &server["vnc"];
+            if profile.is_object() {
+                Self::vnc_target(ui, profile);
+            } else {
+                ui.weak("Für VNC ein Ziel, einen direkten Zugang oder SSH-Gateway und optional ein gespeichertes Passwort wählen.");
             }
-        });
-        let profile = &server["vnc"];
-        if profile.is_object() {
-            ui.label(format!(
-                "VNC: {}:{} · {}",
-                s(profile, "host"),
-                profile["port"],
-                if s(profile, "transport") == "ssh" {
-                    "SSH-Tunnel"
-                } else {
-                    "Direkt"
+            ui.horizontal_wrapped(|ui| {
+                if server["archived"] != true && ui.button("VNC öffnen").clicked() {
+                    self.enter_remote(Section::Vnc);
                 }
-            ));
-        } else {
-            ui.label("Für VNC ein Ziel, einen direkten Zugang oder SSH-Gateway und optional ein gespeichertes Passwort wählen.");
-        }
+                if ui.add_enabled(
+                    self.can_edit(),
+                    egui::Button::new((design::Icon::Edit.atom(15.0), "VNC-Profil bearbeiten"))
+                        .frame_when_inactive(false),
+                ).clicked() {
+                    self.vnc_form(server);
+                }
+            });
+        });
     }
+
+    fn vnc_target(ui: &mut egui::Ui, profile: &Value) {
+        ui.horizontal_wrapped(|ui| {
+            ui.add(egui::Label::new(RichText::new(endpoint(profile)).monospace()).selectable(true).wrap());
+            ui.weak(if profile["transport"] == "ssh" { "SSH-Tunnel" } else { "Direkt" });
+        });
+    }
+
     pub(super) fn vnc_form(&mut self, server: &Value) {
         let profile = if server["vnc"].is_object() {
             server["vnc"].clone()
@@ -694,63 +680,59 @@ impl App {
             }
             return;
         }
-        ui.heading("VNC Viewer");
         let profile = &server["vnc"];
         self.vnc_draft.bind(server);
-        ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(self.can_edit(), egui::Button::new("Verbindung einrichten")).clicked() {
+        design::surface(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            design::section_heading(ui, design::Icon::Monitor, "VNC Viewer");
+            if profile.is_object() {
+                Self::vnc_target(ui, profile);
+            }
+            if ui.add_enabled(
+                self.can_edit(),
+                egui::Button::new((design::Icon::Edit.atom(15.0), "Verbindung einrichten")),
+            ).clicked() {
                 self.vnc_form(server);
             }
-            if profile.is_object() {
-                ui.label(format!(
-                    "{}:{} · {}",
-                    s(profile, "host"),
-                    profile["port"],
-                    if s(profile, "transport") == "ssh" {
-                        "SSH-Tunnel"
+            if s(profile, "credentialId").is_empty() {
+                ui.add(
+                    egui::TextEdit::singleline(&mut *self.vnc_draft.password)
+                        .password(true)
+                        .hint_text("VNC-Passwort (falls erforderlich)")
+                        .desired_width(ui.available_width().min(360.0)),
+                );
+            }
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled_ui(
+                        server["archived"] != true && (profile.is_object() || self.can_edit()) && !self.busy.contains("vnc-open"),
+                        |ui| design::primary_icon(ui, design::Icon::Monitor, "VNC verbinden"),
+                    )
+                    .inner
+                    .clicked()
+                {
+                    if profile.is_object() {
+                        self.call(
+                            "vnc-open",
+                            json!({"id":server["id"],"password":self.vnc_draft.password.as_str()}),
+                        );
+                        self.vnc_draft.password.zeroize();
                     } else {
-                        "Direkt"
+                        self.vnc_form(server);
                     }
-                ));
+                }
+                if self.busy.contains("vnc-open") {
+                    ui.spinner();
+                    ui.label("Verbindet …");
+                    if ui.add_enabled(!self.busy.contains("remote-close"), egui::Button::new("Abbrechen")).clicked() {
+                        self.disconnect_remote(Section::Vnc);
+                    }
+                }
+            });
+            if self.vnc_connected {
+                ui.label("Die aktive VNC-Sitzung gehört zu einem anderen Server. Verbinden ersetzt sie.");
             }
         });
-        if s(profile, "credentialId").is_empty() {
-            ui.add(
-                egui::TextEdit::singleline(&mut *self.vnc_draft.password)
-                    .password(true)
-                    .hint_text("VNC-Passwort (falls erforderlich)")
-                    .desired_width(240.0),
-            );
-        }
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(
-                    server["archived"] != true && (profile.is_object() || self.can_edit()) && !self.busy.contains("vnc-open"),
-                    egui::Button::new("VNC verbinden"),
-                )
-                .clicked()
-            {
-                if profile.is_object() {
-                    self.call(
-                        "vnc-open",
-                        json!({"id":server["id"],"password":self.vnc_draft.password.as_str()}),
-                    );
-                    self.vnc_draft.password.zeroize();
-                } else {
-                    self.vnc_form(server);
-                }
-            }
-            if self.busy.contains("vnc-open") {
-                ui.spinner();
-                ui.label("Verbindet …");
-                if ui.add_enabled(!self.busy.contains("remote-close"), egui::Button::new("Abbrechen")).clicked() {
-                    self.disconnect_remote(Section::Vnc);
-                }
-            }
-        });
-        if self.vnc_connected {
-            ui.label("Die aktive VNC-Sitzung gehört zu einem anderen Server. Verbinden ersetzt sie.");
-        }
     }
 
     fn vnc_desktop(&mut self, ui: &mut egui::Ui) {
@@ -812,25 +794,46 @@ impl App {
         }
     }
     pub(super) fn overview(&mut self, ui: &mut egui::Ui, server: &Value) {
-        ui.add_space(6.0);
-        if ui.available_width() >= 740.0 {
-            ui.scope(|ui| {
-                ui.spacing_mut().item_spacing.x = 28.0;
-                ui.columns(2, |columns| {
-                    let layout = egui::Layout::top_down(egui::Align::Min);
-                    columns[0].with_layout(layout, |ui| {
-                        self.server_properties(ui, server);
-                        self.overview_documentation(ui, server);
-                    });
-                    columns[1].with_layout(layout, |ui| self.overview_access(ui, server));
+        let compact = ui.spacing().interact_size.y <= 28.0;
+        let wide = ui.available_width() >= 740.0;
+        let mut pending: Vec<_> = server["reminders"].as_array().into_iter().flatten()
+            .filter(|r| r["done"] != true)
+            .collect();
+        pending.sort_by(|a, b| maintenance::reminder_order(a, b));
+
+        ui.add_space(if compact { 4.0 } else { 10.0 });
+        ui.scope(|ui| {
+            let frame = design::surface(ui).inner_margin(if compact || !wide { 16 } else { 20 });
+            ui.spacing_mut().item_spacing.y = if compact { 12.0 } else { 18.0 };
+            if wide {
+                design::paired_surfaces(ui, frame, 0.5, |left, right| {
+                    self.server_properties(left, server);
+                    self.overview_access(right, server);
                 });
-            });
-        } else {
-            self.server_properties(ui, server);
-            self.overview_access(ui, server);
-            ui.add_space(16.0);
-            self.overview_documentation(ui, server);
-        }
+            } else {
+                frame.show(ui, |ui| self.server_properties(ui, server));
+                frame.show(ui, |ui| self.overview_access(ui, server));
+            }
+            if wide && !pending.is_empty() {
+                design::paired_surfaces(ui, frame, 0.5, |left, right| {
+                    self.overview_documentation(left, server);
+                    self.overview_reminders(right, &pending);
+                });
+            } else {
+                frame.show(ui, |ui| self.overview_documentation(ui, server));
+                if !pending.is_empty() {
+                    frame.show(ui, |ui| self.overview_reminders(ui, &pending));
+                }
+            }
+        });
+    }
+
+    fn overview_section(ui: &mut egui::Ui, icon: design::Icon, title: &str) {
+        ui.set_width(ui.available_width());
+        let compact = ui.spacing().interact_size.y <= 28.0;
+        ui.spacing_mut().item_spacing = egui::vec2(8.0, if compact { 6.0 } else { 9.0 });
+        design::section_heading(ui, icon, title);
+        ui.spacing_mut().interact_size.y = if compact { 21.0 } else { 24.0 };
     }
 
     fn server_properties(&self, ui: &mut egui::Ui, server: &Value) {
@@ -841,57 +844,50 @@ impl App {
             .filter_map(Value::as_str)
             .collect::<Vec<_>>()
             .join(", ");
+        let port = server["port"].as_u64().map(|port| port.to_string());
         let fields = [
-            ("Sammlung", server["project"].as_str()),
-            ("Verantwortlich", server["owner"].as_str()),
-            ("Rolle", server["role"].as_str()),
-            ("Betriebssystem", server["os"].as_str()),
-            ("Netzwerk / VPN", server["network"].as_str()),
-            ("Dienste", Some(services.as_str())),
+            ("Host", server["host"].as_str(), true),
+            ("Port", port.as_deref(), true),
+            ("Benutzer", server["user"].as_str(), true),
+            ("Sammlung", server["project"].as_str(), false),
+            ("Verantwortlich", server["owner"].as_str(), false),
+            ("Rolle", server["role"].as_str(), false),
+            ("Betriebssystem", server["os"].as_str(), false),
+            ("Netzwerk / VPN", server["network"].as_str(), false),
+            ("Dienste", Some(services.as_str()), false),
         ];
-        let purpose = server["purpose"].as_str().unwrap_or_default();
-        if purpose.is_empty() && fields.iter().all(|(_, v)| v.unwrap_or_default().is_empty()) {
-            return;
+        Self::overview_section(ui, design::Icon::Server, "Serverdaten");
+        if let Some(purpose) = server["purpose"].as_str().filter(|s| !s.is_empty()) {
+            ui.add(egui::Label::new(purpose).wrap());
+            ui.separator();
         }
-        design::section_title(ui, "Serverdaten");
-        if !purpose.is_empty() {
-            ui.label(purpose);
-        }
-        let label_width = (ui.available_width() * 0.30).clamp(103.0, 135.0);
+        let label_width = (ui.available_width() * 0.32).clamp(110.0, 144.0);
         let value_width = (ui.available_width() - label_width - 12.0).max(1.0);
         egui::Grid::new(("facts", &self.selected))
             .num_columns(2)
             .min_col_width(label_width.min(value_width))
             .max_col_width(value_width)
-            .min_row_height(ui.text_style_height(&egui::TextStyle::Body) + 2.0)
+            .min_row_height(ui.spacing().interact_size.y)
             .striped(false)
-            .spacing(egui::vec2(12.0, 4.0))
+            .spacing(egui::vec2(12.0, ui.spacing().item_spacing.y))
             .show(ui, |ui| {
-                for (label, value) in fields {
+                for (label, value, technical) in fields {
                     if let Some(value) = value.filter(|v| !v.is_empty()) {
                         ui.weak(label);
-                        ui.add(egui::Label::new(value).wrap());
+                        let text = if technical {
+                            RichText::new(value).monospace()
+                        } else {
+                            RichText::new(value).text_style(egui::TextStyle::Button)
+                        };
+                        ui.add(egui::Label::new(text).wrap().selectable(true));
                         ui.end_row();
                     }
                 }
             });
-        ui.add_space(16.0);
-    }
-    fn overview_access(&mut self, ui: &mut egui::Ui, server: &Value) {
-        let palette = design::Palette::new(ui.visuals().dark_mode);
-        egui::Frame::new()
-            .fill(palette.navigation)
-            .inner_margin(14)
-            .corner_radius(8)
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing = egui::vec2(8.0, 5.0);
-                design::section_title(ui, "Zugänge");
-                self.access_summary(ui, server);
-            });
     }
 
-    fn access_summary(&mut self, ui: &mut egui::Ui, server: &Value) {
+    fn overview_access(&mut self, ui: &mut egui::Ui, server: &Value) {
+        Self::overview_section(ui, design::Icon::Key, "Zugänge");
         if server["protocol"] == "SSH" {
             self.ssh_details(ui, server, false);
             ui.separator();
@@ -911,35 +907,67 @@ impl App {
             1 => "1 gespeicherter Zugang".to_owned(),
             count => format!("{count} gespeicherte Zugänge"),
         };
-        if ui.link(label).clicked() {
+        let palette = design::Palette::new(ui.visuals().dark_mode);
+        if ui.link(RichText::new(&label).font(design::bold(14.0)).color(palette.accent))
+            .on_hover_text("Zugänge dieses Servers öffnen")
+            .clicked()
+        {
+            self.search.credentials.clear();
+            self.credential_kind.clear();
             self.section = Section::Credentials;
         }
-        egui::Grid::new(("credential-preview", &self.selected))
-            .num_columns(2)
-            .max_col_width((ui.available_width() - 12.0) * 0.5)
-            .min_row_height(ui.text_style_height(&egui::TextStyle::Body))
-            .spacing(egui::vec2(12.0, 4.0))
-            .show(ui, |ui| {
-                for credential in credentials.iter().take(3) {
-                    ui.label(s(credential, "name"));
-                    if let Some(account) = credential["username"].as_str().filter(|s| !s.is_empty()) {
-                        ui.weak(account);
+        ui.spacing_mut().item_spacing.y = 3.0;
+        ui.spacing_mut().button_padding = egui::vec2(3.0, 2.0);
+        for credential in credentials.into_iter().take(3) {
+            let name = s(credential, "name");
+            let account = s(credential, "username");
+            let (icon, kind) = match credential["kind"].as_str() {
+                Some("api-key") => (design::Icon::Key, "API-Schlüssel"),
+                Some("token") => (design::Icon::Key, "Token"),
+                _ => (design::Icon::Lock, "Passwort"),
+            };
+            let description = if account.is_empty() {
+                format!("{name} · {kind}")
+            } else {
+                format!("{name} · {kind} · {account}")
+            };
+            let row = egui::Button::new((icon.atom(15.0), name.as_str()))
+                .right_text(RichText::new(&account).monospace().color(palette.secondary))
+                .frame_when_inactive(false)
+                .truncate();
+            if ui.add_sized([ui.available_width(), ui.spacing().interact_size.y], row)
+                .accessible_name(format!("Zugang öffnen, {description}"))
+                .on_hover_text(description)
+                .clicked()
+            {
+                self.search.credentials.clear();
+                self.credential_kind.clear();
+                self.vault_selection.credential = s(credential, "id");
+                self.section = Section::Credentials;
+            }
+        }
+    }
+
+    fn overview_documentation(&mut self, ui: &mut egui::Ui, server: &Value) {
+        Self::overview_section(ui, design::Icon::File, "Dokumentation");
+        if let Some(note) = documentation_ui::latest_note(server) {
+            ui.horizontal_wrapped(|ui| {
+                let accent = design::Palette::new(ui.visuals().dark_mode).accent;
+                if ui.link(RichText::new(s(note, "title")).font(design::bold(15.0)).color(accent))
+                    .on_hover_text("Notiz in der Dokumentation öffnen").clicked()
+                {
+                    self.documents.open_from_overview(server, Some(note));
+                    self.section = Section::Notes;
+                }
+                let date = note["date"].as_str().unwrap_or_default();
+                if !date.is_empty() {
+                    let color = design::Palette::new(ui.visuals().dark_mode).secondary;
+                    if ui.available_width() >= 112.0 {
+                        design::icon(ui, design::Icon::Calendar, 14.0, color);
                     }
-                    ui.end_row();
+                    ui.label(RichText::new(maintenance::display_date(date)).small().color(color));
                 }
             });
-    }
-    fn overview_documentation(&mut self, ui: &mut egui::Ui, server: &Value) {
-        design::section_title(ui, "Dokumentation");
-        if let Some(note) = documentation_ui::latest_note(server) {
-            if ui.link(s(note, "title")).on_hover_text("Notiz in der Dokumentation öffnen").clicked() {
-                self.documents.open_from_overview(server, Some(note));
-                self.section = Section::Notes;
-            }
-            let date = note["date"].as_str().unwrap_or_default();
-            if !date.is_empty() {
-                ui.small(maintenance::display_date(date));
-            }
             let text = note["text"].as_str().unwrap_or_default();
             let preview = documentation_ui::excerpt(text);
             if !preview.is_empty() {
@@ -964,47 +992,30 @@ impl App {
                 self.note_form(Value::Null);
             }
         }
-        let mut pending: Vec<_> = server["reminders"].as_array().into_iter().flatten()
-            .filter(|r| r["done"] != true)
-            .collect();
-        pending.sort_by(|a, b| maintenance::reminder_order(a, b));
-        if !pending.is_empty() {
-            ui.add_space(20.0);
-            ui.strong("Offene Termine");
-            let today = self.status["today"].as_str().unwrap_or_default();
-            for r in pending.into_iter().take(3) {
-                ui.horizontal_wrapped(|ui| {
-                    use maintenance::DueGroup;
-                    let group = DueGroup::of(r, today);
-                    if group == DueGroup::Overdue {
-                        ui.colored_label(ui.visuals().warn_fg_color, group.label());
-                    } else if group == DueGroup::Today {
-                        ui.strong(group.label());
-                    }
-                    ui.label(maintenance::display_date(r["due"].as_str().unwrap_or_default()));
-                    ui.label(s(r, "title"));
-                    if let Some(owner) = r["owner"].as_str().filter(|s| !s.is_empty()) {
-                        ui.weak(format!("Verantwortlich: {owner}"));
-                    }
-                });
-            }
-            if ui.link("Wartung öffnen").clicked() {
-                self.section = "Wartung".into();
-            }
-        }
     }
-    fn connection(&mut self, ui: &mut egui::Ui, server: &Value) {
-        design::surface(ui).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.strong(format!("{}-Zugang", s(server, "protocol")));
-            ui.monospace(endpoint(server));
-            if let Some(network) = server["network"].as_str().filter(|s| !s.is_empty()) {
-                ui.label(network);
-            }
-            if server["protocol"] == "SSH" {
-                self.ssh_details(ui, server, true);
-            }
-        });
+
+    fn overview_reminders(&mut self, ui: &mut egui::Ui, pending: &[&Value]) {
+        Self::overview_section(ui, design::Icon::Calendar, "Offene Termine");
+        let today = self.status["today"].as_str().unwrap_or_default();
+        for r in pending.iter().copied().take(3) {
+            ui.horizontal_wrapped(|ui| {
+                use maintenance::DueGroup;
+                let group = DueGroup::of(r, today);
+                if group == DueGroup::Overdue {
+                    ui.colored_label(ui.visuals().warn_fg_color, group.label());
+                } else if group == DueGroup::Today {
+                    ui.strong(group.label());
+                }
+                ui.weak(maintenance::display_date(r["due"].as_str().unwrap_or_default()));
+                ui.label(RichText::new(s(r, "title")).text_style(egui::TextStyle::Button));
+                if let Some(owner) = r["owner"].as_str().filter(|s| !s.is_empty()) {
+                    ui.weak(format!("Verantwortlich: {owner}"));
+                }
+            });
+        }
+        if ui.link("Wartung öffnen").clicked() {
+            self.section = "Wartung".into();
+        }
     }
 
     fn ssh_details(&mut self, ui: &mut egui::Ui, server: &Value, detailed: bool) {
@@ -1031,7 +1042,7 @@ impl App {
                 });
             });
             if detailed {
-                ui.monospace(s(key, "fingerprint"));
+                ui.add(egui::Label::new(RichText::new(s(key, "fingerprint")).monospace()).selectable(true).wrap());
             }
         } else {
             ui.label("Noch kein SSH-Schlüssel zugeordnet.");
@@ -1042,15 +1053,26 @@ impl App {
             .flatten()
             .find(|pin| pin["host"] == server["host"] && pin["port"] == server["port"]);
         if let Some(pin) = pin {
-            ui.label("Hostschlüssel bestätigt");
+            ui.horizontal_wrapped(|ui| {
+                let color = design::Palette::new(ui.visuals().dark_mode).secondary;
+                design::icon(ui, design::Icon::Shield, 16.0, color);
+                ui.label(RichText::new("Hostschlüssel bestätigt").small().color(color));
+            });
             if detailed {
-                ui.monospace(s(pin, "fingerprint"));
+                ui.add(egui::Label::new(RichText::new(s(pin, "fingerprint")).monospace()).selectable(true).wrap());
             }
         } else {
-            ui.weak("Hostschlüssel noch nicht bestätigt.");
+            ui.horizontal_wrapped(|ui| {
+                let warning = ui.visuals().warn_fg_color;
+                design::icon(ui, design::Icon::Shield, 16.0, warning);
+                ui.label(RichText::new("Hostschlüssel noch nicht bestätigt").small().color(warning));
+            });
         }
         if detailed {
             ui.horizontal_wrapped(|ui| {
+                if active && ui.button("SSH-Terminal öffnen").clicked() {
+                    self.start_ssh(server);
+                }
                 if ui.add_enabled(active && !self.busy.contains("host-scan"), egui::Button::new("Hostschlüssel prüfen")).clicked() {
                     self.call("host-scan", json!({"id":server["id"]}));
                 }

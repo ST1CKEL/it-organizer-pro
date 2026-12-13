@@ -260,7 +260,9 @@ impl Terminal {
             }
         });
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 4.0, Color32::from_rgb(12, 18, 25));
+        // Keep explicit terminal colors intact, including ANSI and true color.
+        let palette = crate::design::Palette::new(true);
+        painter.rect_filled(rect, 6.0, palette.canvas);
         let selection = self
             .selection
             .map(|(a, b)| if a <= b { (a, b) } else { (b, a) });
@@ -273,13 +275,13 @@ impl Terminal {
                     continue;
                 }
                 let pos = origin + egui::vec2(column as f32 * cell.x, row as f32 * cell.y);
-                let mut fg = color(value.fgcolor(), Color32::from_rgb(233, 241, 247));
-                let mut bg = color(value.bgcolor(), Color32::from_rgb(12, 18, 25));
+                let mut fg = color(value.fgcolor(), palette.text);
+                let mut bg = color(value.bgcolor(), palette.canvas);
                 if value.inverse() {
                     std::mem::swap(&mut fg, &mut bg);
                 }
                 if selection.is_some_and(|(a, b)| (row, column) >= a && (row, column) <= b) {
-                    bg = Color32::from_rgb(31, 73, 93);
+                    bg = palette.selected;
                 }
                 let area = egui::Rect::from_min_size(
                     pos,
@@ -317,7 +319,7 @@ impl Terminal {
             painter.rect_stroke(
                 egui::Rect::from_min_size(pos, cell),
                 0.0,
-                egui::Stroke::new(1.0, Color32::from_rgb(72, 218, 222)),
+                egui::Stroke::new(1.0, palette.accent),
                 egui::StrokeKind::Inside,
             );
         }

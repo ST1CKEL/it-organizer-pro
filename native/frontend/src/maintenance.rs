@@ -1,4 +1,6 @@
-use super::{App, Form, Kind, Section, egui, json, search::Query};
+use super::{App, Form, Kind, Section, design, egui, json, search::Query};
+use design::Icon;
+use egui::RichText;
 use serde_json::Value;
 
 #[derive(Default, Debug, PartialEq, Eq, Clone, Copy)]
@@ -33,24 +35,46 @@ impl AgendaFilter {
     }
 
     fn controls(&mut self, ui: &mut egui::Ui) {
-        ui.add(
-            egui::TextEdit::singleline(&mut self.query)
-                .hint_text("Aufgabe, Server oder Verantwortliche suchen …")
-                .desired_width(f32::INFINITY),
-        )
-        .accessible_name("Termine durchsuchen");
+        let width = ui.available_width();
+        let statuses = [
+            (Status::All, "Alle"),
+            (Status::Open, "Offen"),
+            (Status::Due, "Bis heute fällig"),
+            (Status::Done, "Erledigt"),
+        ];
         ui.horizontal_wrapped(|ui| {
-            egui::ComboBox::from_id_salt("maintenance-status")
-                .selected_text(self.status.label())
-                .show_ui(ui, |ui| {
-                    for status in [Status::All, Status::Open, Status::Due, Status::Done] {
-                        ui.selectable_value(&mut self.status, status, status.label());
+            let search_width = if width >= 740.0 { width - 380.0 } else { width };
+            let hint = if search_width >= 390.0 {
+                "Aufgabe, Server oder Verantwortliche suchen …"
+            } else {
+                "Termine durchsuchen …"
+            };
+            design::search_field(
+                ui,
+                egui::TextEdit::singleline(&mut self.query)
+                    .hint_text(hint)
+                    .desired_width(search_width),
+                "Termine durchsuchen",
+            );
+            if width < 380.0 {
+                egui::ComboBox::from_id_salt("maintenance-status")
+                    .selected_text(self.status.label())
+                    .show_ui(ui, |ui| {
+                        for (status, _) in statuses {
+                            ui.selectable_value(&mut self.status, status, status.label());
+                        }
+                    })
+                    .response
+                    .accessible_name(format!("Terminstatus, {}", self.status.label()));
+            } else {
+                for (status, label) in statuses {
+                    if design::tab(ui, self.status == status, label)
+                        .accessible_name(status.label())
+                        .clicked()
+                    {
+                        self.status = status;
                     }
-                })
-                .response
-                .accessible_name(format!("Terminstatus, {}", self.status.label()));
-            if self.active() && ui.button("Filter zurücksetzen").clicked() {
-                *self = Self::default();
+                }
             }
         });
     }
@@ -188,51 +212,123 @@ enum Action {
 }
 
 impl Entry<'_> {
-    fn show(&self, ui: &mut egui::Ui, global: bool, editable: bool) -> Option<Action> {
+    fn deadline(&self, ui: &mut egui::Ui, inline: bool) {
+        let p = design::Palette::new(ui.visuals().dark_mode);
+        let color = match self.group {
+            DueGroup::Overdue => p.warning,
+            DueGroup::Today => p.accent,
+            _ => p.secondary,
+        };
+        let date = display_date(text(self.reminder, "due"));
+        let date = if date.is_empty() { "Ohne Datum" } else { &date };
+        let label = RichText::new(self.group.label())
+            .font(design::bold(14.0))
+            .color(color);
+        let date = RichText::new(date).small().color(p.secondary);
+        if inline {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(label);
+                ui.label(date);
+            });
+        } else {
+            ui.label(label);
+            ui.label(date);
+        }
+    }
+
+    fn details(&self, ui: &mut egui::Ui) {
+        let r = self.reminder;
+        let title = RichText::new(text(r, "title")).font(design::bold(16.0));
+        ui.label(if self.group == DueGroup::Done { title.weak() } else { title });
+        let info = match r["repeatDays"].as_u64().unwrap_or_default() {
+            0 => kind(r).to_owned(),
+            1 => format!("{} · Täglich", kind(r)),
+            days => format!("{} · Alle {days} Tage", kind(r)),
+        };
+        ui.label(RichText::new(info).small().weak());
+    }
+
+    fn assignment(&self, ui: &mut egui::Ui, global: bool, action: &mut Option<Action>) {
+        if global && ui.link(text(self.server, "name")).clicked() {
+            *action = Some(Action::OpenServer(text(self.server, "id").to_owned()));
+        }
+        let owner = text(self.reminder, "owner");
+        if !owner.is_empty() {
+            ui.label(RichText::new(format!("Verantwortlich: {owner}")).small().weak());
+        }
+    }
+
+    fn actions(&self, ui: &mut egui::Ui, editable: bool, action: &mut Option<Action>) {
         let r = self.reminder;
         let server_id = text(self.server, "id");
+        let args = || json!({"serverId":server_id,"id":r["id"]});
+        ui.add_enabled_ui(editable, |ui| {
+            ui.menu_button("Mehr", |ui| {
+                if ui.button((Icon::Edit.atom(16.0), "Bearbeiten")).clicked() {
+                    *action = Some(Action::Edit(r.clone(), server_id.to_owned()));
+                    ui.close();
+                }
+                let delete = RichText::new("Löschen").color(ui.visuals().error_fg_color);
+                if ui.button(delete).clicked() {
+                    *action = Some(Action::Delete(args(), text(r, "title").to_owned()));
+                    ui.close();
+                }
+            })
+            .response
+            .accessible_name("Weitere Aktionen")
+            .on_hover_text("Weitere Aktionen");
+            if self.group != DueGroup::Done && ui.button("Erledigen").clicked() {
+                *action = Some(Action::Complete(args()));
+            }
+        });
+    }
+
+    fn show(&self, ui: &mut egui::Ui, global: bool, editable: bool) -> Option<Action> {
         let mut action = None;
-        ui.push_id((server_id, text(r, "id")), |ui| {
-            ui.separator();
-            ui.strong(text(r, "title"));
-            ui.horizontal_wrapped(|ui| {
-                ui.label(display_date(text(r, "due")));
-                ui.label(kind(r));
-                if global && ui.link(text(self.server, "name")).clicked() {
-                    action = Some(Action::OpenServer(server_id.to_owned()));
-                }
-                let owner = text(r, "owner");
-                if !owner.is_empty() {
-                    ui.weak(format!("Verantwortlich: {owner}"));
-                }
-                match r["repeatDays"].as_u64().unwrap_or_default() {
-                    0 => {}
-                    1 => {
-                        ui.weak("Täglich");
-                    }
-                    days => {
-                        ui.weak(format!("Alle {days} Tage"));
-                    }
-                }
-            });
-            ui.add_enabled_ui(editable, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let args = || json!({"serverId":server_id,"id":r["id"]});
-                    if self.group != DueGroup::Done && ui.small_button("Erledigen").clicked() {
-                        action = Some(Action::Complete(args()));
-                    }
-                    ui.menu_button("Weitere Aktionen", |ui| {
-                        if ui.button("Bearbeiten").clicked() {
-                            action = Some(Action::Edit(r.clone(), server_id.to_owned()));
-                            ui.close();
-                        }
-                        if ui.button("Löschen").clicked() {
-                            action = Some(Action::Delete(args(), text(r, "title").to_owned()));
-                            ui.close();
+        let id = (text(self.server, "id"), text(self.reminder, "id"));
+        ui.push_id(id, |ui| {
+            let width = ui.available_width();
+            let compact = ui.spacing().interact_size.y <= 28.0;
+            ui.spacing_mut().item_spacing.y = 3.0;
+            ui.add_space(if compact { 6.0 } else { 12.0 });
+            if width < 550.0 {
+                self.deadline(ui, true);
+                self.details(ui);
+                self.assignment(ui, global, &mut action);
+                ui.add_space(2.0);
+                ui.allocate_ui_with_layout(
+                    egui::vec2(width, ui.spacing().interact_size.y),
+                    egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
+                    |ui| self.actions(ui, editable, &mut action),
+                );
+            } else {
+                let split = global && width >= 760.0;
+                let available = width - 120.0 - 175.0 - 2.0 * ui.spacing().item_spacing.x;
+                let details = if split { (available * 0.53).round() } else { available };
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(120.0);
+                        self.deadline(ui, false);
+                    });
+                    ui.vertical(|ui| {
+                        ui.set_width(details);
+                        self.details(ui);
+                        if !split {
+                            self.assignment(ui, global, &mut action);
                         }
                     });
-                })
-            });
+                    if split {
+                        ui.vertical(|ui| {
+                            ui.set_width(available - details - ui.spacing().item_spacing.x);
+                            self.assignment(ui, global, &mut action);
+                        });
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        self.actions(ui, editable, &mut action);
+                    });
+                });
+            }
+            ui.add_space(if compact { 3.0 } else { 9.0 });
         });
         action
     }
@@ -268,15 +364,21 @@ impl App {
     pub(super) fn reminders(&mut self, ui: &mut egui::Ui, server: Value) {
         let global = server.is_null();
         let editable = self.can_edit();
+        ui.set_max_width(ui.available_width().min(1200.0));
         ui.horizontal_wrapped(|ui| {
-            ui.heading(if global {
-                "Alle Termine"
+            if global {
+                design::title_icon(ui, Icon::Calendar, 44.0);
+                ui.heading("Alle Termine");
+                if self.maintenance_filter.active() && ui.link("Filter zurücksetzen").clicked() {
+                    self.maintenance_filter = AgendaFilter::default();
+                }
             } else {
-                "Wartung und Prüfungen"
-            });
-            if !global {
+                design::section_title(ui, "Wartung und Prüfungen");
                 if ui
-                    .add_enabled(editable, egui::Button::new("Termin hinzufügen"))
+                    .add_enabled_ui(editable, |ui| {
+                        design::primary_icon(ui, Icon::Plus, "Termin hinzufügen")
+                    })
+                    .inner
                     .clicked()
                 {
                     self.reminder_form(
@@ -289,6 +391,7 @@ impl App {
                 }
             }
         });
+        ui.add_space(4.0);
         let local_filter = AgendaFilter::default();
         let (servers, filter) = if global {
             self.maintenance_filter.controls(ui);
@@ -303,28 +406,38 @@ impl App {
             (std::slice::from_ref(&server), &local_filter)
         };
         let entries = collect_entries(servers, global, filter, text(&self.status, "today"));
-        if entries.is_empty() {
-            ui.label(if filter.active() {
-                "Keine Termine für diese Auswahl."
-            } else if global {
-                "Für die aktiven Server sind keine Termine eingetragen."
-            } else {
-                "Für diesen Server sind keine Termine eingetragen."
-            });
-            return;
-        }
-        let mut previous = None;
         let mut action = None;
-        for entry in entries {
-            if previous != Some(entry.group) {
-                ui.add_space(10.0);
-                ui.strong(entry.group.label());
-                previous = Some(entry.group);
-            }
-            if let Some(selected) = entry.show(ui, global, editable) {
-                action = Some(selected);
-            }
-        }
+        ui.add_space(8.0);
+        design::surface(ui)
+            .inner_margin(egui::Margin::symmetric(18, 4))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 0.0;
+                if entries.is_empty() {
+                    ui.add_space(30.0);
+                    ui.vertical_centered(|ui| {
+                        let p = design::Palette::new(ui.visuals().dark_mode);
+                        design::icon(ui, Icon::Calendar, 28.0, p.secondary);
+                        ui.add_space(10.0);
+                        ui.weak(if filter.active() {
+                            "Keine Termine für diese Auswahl."
+                        } else if global {
+                            "Für die aktiven Server sind keine Termine eingetragen."
+                        } else {
+                            "Für diesen Server sind keine Termine eingetragen."
+                        });
+                    });
+                    ui.add_space(30.0);
+                }
+                for (i, entry) in entries.iter().enumerate() {
+                    if i != 0 {
+                        ui.separator();
+                    }
+                    if let Some(selected) = entry.show(ui, global, editable) {
+                        action = Some(selected);
+                    }
+                }
+            });
         match action {
             Some(Action::OpenServer(id)) => {
                 self.selected = id;

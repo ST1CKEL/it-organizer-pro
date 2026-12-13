@@ -1,4 +1,5 @@
-use eframe::egui;
+use super::{design, dialog_ui};
+use eframe::egui::{self, RichText};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroize;
@@ -24,10 +25,17 @@ pub struct Field {
 impl Field {
     fn ui(&mut self, ui: &mut egui::Ui) {
         if let Some(title) = self.section {
-            ui.add_space(6.0);
-            super::design::section_title(ui, title);
+            ui.add_space(3.0);
+            ui.separator();
+            let icon = match title {
+                "Anmeldung" => design::Icon::Key,
+                _ => design::Icon::Folder,
+            };
+            design::section_heading(ui, icon, title);
         }
         ui.push_id(self.name.clone(), |ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            let caption = RichText::new(&self.label).font(design::bold(14.0));
             let response = if matches!(self.kind, Kind::Bool) {
                 let mut value = self.value == "true";
                 let check = ui.checkbox(&mut value, &self.label);
@@ -36,14 +44,15 @@ impl Field {
             } else if ui.available_width() >= 472.0 && !matches!(self.kind, Kind::Long) {
                 let label_width = (ui.available_width() * 0.31).min(186.0);
                 ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 14.0;
                     let label = ui
                         .allocate_ui_with_layout(
                             egui::vec2(label_width, 0.0),
                             egui::Layout::top_down(egui::Align::Min),
                             |ui| {
                                 ui.set_width(label_width);
-                                ui.add_space(6.0);
-                                ui.label(egui::RichText::new(&self.label).weak())
+                                ui.add_space((ui.spacing().interact_size.y - 18.0).max(0.0) / 2.0);
+                                ui.add(egui::Label::new(caption).wrap())
                             },
                         )
                         .inner;
@@ -51,7 +60,7 @@ impl Field {
                 })
                 .inner
             } else {
-                let label = ui.label(egui::RichText::new(&self.label).weak());
+                let label = ui.label(caption);
                 self.input(ui).labelled_by(label.id)
             };
             let response = response.accessible_name(&self.label);
@@ -60,39 +69,70 @@ impl Field {
     }
 
     fn input(&mut self, ui: &mut egui::Ui) -> egui::Response {
+        let p = design::Palette::new(ui.visuals().dark_mode);
+        let compact = ui.spacing().interact_size.y <= 28.0;
+        let padding = if compact { 5 } else { 8 };
         let response = match &self.kind {
             Kind::ReadOnly => ui.add(
-                egui::TextEdit::singleline(&mut self.value.as_str()).desired_width(f32::INFINITY),
+                egui::TextEdit::singleline(&mut self.value.as_str())
+                    .margin(egui::Margin::symmetric(11, padding))
+                    .text_color(p.secondary)
+                    .desired_width(f32::INFINITY),
             ),
             Kind::Long => ui.add(
                 egui::TextEdit::multiline(&mut self.value)
+                    .margin(egui::Margin::symmetric(11, padding))
                     .desired_width(f32::INFINITY)
-                    .desired_rows(7),
+                    .desired_rows(if ui.ctx().content_rect().height() < 700.0 { 5 } else { 7 }),
             ),
             Kind::Choice(options) => {
                 let selected = options
                     .iter()
                     .find(|(id, _)| id == &self.value)
                     .map_or("Bitte wählen", |(_, label)| label.as_str());
+                let width = ui.available_width();
                 egui::ComboBox::from_id_salt(&self.name)
-                    .width(ui.available_width())
-                    .truncate()
+                    .width(width)
+                    .wrap()
                     .selected_text(selected)
                     .show_ui(ui, |ui| {
+                        // Keep complete choices visible, including the two import modes.
+                        ui.set_max_width(width);
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                         for (id, label) in options {
                             ui.selectable_value(&mut self.value, id.clone(), label);
                         }
                     })
                     .response
             }
-            _ => ui.add(
-                egui::TextEdit::singleline(&mut self.value)
-                    .password(matches!(self.kind, Kind::Password))
-                    .desired_width(f32::INFINITY),
-            ),
+            _ => {
+                let secret = matches!(self.kind, Kind::Password);
+                let response = ui.add(
+                    egui::TextEdit::singleline(&mut self.value)
+                        .password(secret)
+                        .margin(egui::Margin {
+                            left: if secret { 36 } else { 11 },
+                            right: 11,
+                            top: padding,
+                            bottom: padding,
+                        })
+                        .desired_width(f32::INFINITY),
+                );
+                if secret {
+                    design::Icon::Lock.paint(
+                        ui.painter(),
+                        egui::Rect::from_center_size(
+                            response.rect.left_center() + egui::vec2(18.0, 0.0),
+                            egui::Vec2::splat(17.0),
+                        ),
+                        if response.has_focus() { p.accent } else { p.secondary },
+                    );
+                }
+                response
+            }
         };
         if let Some(hint) = self.hint {
-            ui.label(egui::RichText::new(hint).small().weak());
+            ui.add(egui::Label::new(RichText::new(hint).small().color(p.secondary)).wrap());
             ui.ctx()
                 .accesskit_node_builder(response.id, |node| node.set_description(hint));
         }
@@ -102,6 +142,7 @@ impl Field {
 
 fn disclosure(ui: &mut egui::Ui, label: &str, open: &mut bool) {
     let expanded = *open;
+    let p = design::Palette::new(ui.visuals().dark_mode);
     let arrow = egui::Atom::paint(egui::vec2(12.0, 12.0), move |ui, icon| {
         let center = icon.rect.center();
         let corners = if expanded {
@@ -116,7 +157,12 @@ fn disclosure(ui: &mut egui::Ui, label: &str, open: &mut bool) {
         ));
     });
     let button = ui
-        .add(egui::Button::new((arrow, label)).frame_when_inactive(false))
+        .add(
+            egui::Button::new((arrow, RichText::new(label).color(p.accent)))
+                .min_size(egui::vec2(ui.available_width(), ui.spacing().interact_size.y))
+                .right_text("")
+                .frame_when_inactive(false),
+        )
         .accessible_name(label);
     if button.clicked() {
         *open = !*open;
@@ -126,15 +172,9 @@ fn disclosure(ui: &mut egui::Ui, label: &str, open: &mut bool) {
 }
 
 fn form_notice(ui: &mut egui::Ui, notice: &str) {
-    egui::Frame::new()
-        .fill(ui.visuals().faint_bg_color)
-        .corner_radius(6)
-        .inner_margin(egui::Margin::symmetric(12, 8))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(notice);
-        });
-    ui.add_space(4.0);
+    dialog_ui::reading_area(ui, |ui| {
+        ui.add(egui::Label::new(notice).wrap());
+    });
 }
 
 pub struct Form {
@@ -268,11 +308,12 @@ impl Form {
         self.error_revision += 1;
     }
     pub fn ui(&mut self, ui: &mut egui::Ui, snapshot: &Value) {
-        ui.spacing_mut().item_spacing.y = 6.0;
-        super::design::dialog_header(ui, &self.title);
-        let error_space = if self.error.is_empty() { 0.0 } else { 64.0 };
+        let compact = ui.spacing().interact_size.y <= 28.0;
+        design::dialog_header(ui, &self.title);
+        let error_space = if self.error.is_empty() { 0.0 } else { 80.0 };
         let max_height = (ui.ctx().content_rect().height() - 208.0 - error_space).max(64.0);
         egui::ScrollArea::vertical().id_salt(self.id).max_height(max_height).auto_shrink([false, true]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = if compact { 7.0 } else { 10.0 };
             let assignment = self.method == "assign-key" && self.args["remove"] != true;
             if let Some(notice) = &self.notice && !assignment {
                 form_notice(ui, notice);
@@ -294,20 +335,34 @@ impl Form {
             if let Some(generator) = &mut self.generator {
                 ui.push_id("form-generator", |ui| disclosure(ui, "Passwort erzeugen", &mut generator.expanded));
                 if generator.expanded {
-                    ui.checkbox(&mut generator.vnc, "Klassisches VNC: 8 ASCII-Zeichen");
-                    ui.add_enabled_ui(!generator.vnc, |ui| {
-                        ui.horizontal(|ui| { ui.label("Länge"); ui.add(egui::DragValue::new(&mut generator.length).range(8..=256)); });
-                        ui.horizontal_wrapped(|ui| {
-                            ui.checkbox(&mut generator.lower, "a–z"); ui.checkbox(&mut generator.upper, "A–Z");
-                            ui.checkbox(&mut generator.digits, "0–9"); ui.checkbox(&mut generator.symbols, "Sonderzeichen");
+                    dialog_ui::reading_area(ui, |ui| {
+                        ui.checkbox(&mut generator.vnc, "Klassisches VNC: 8 ASCII-Zeichen");
+                        ui.add_enabled_ui(!generator.vnc, |ui| {
+                            ui.horizontal(|ui| {
+                                let label = ui.label("Länge");
+                                ui.add(egui::DragValue::new(&mut generator.length).range(8..=256))
+                                    .labelled_by(label.id);
+                            });
+                            ui.horizontal_wrapped(|ui| {
+                                ui.checkbox(&mut generator.lower, "a–z");
+                                ui.checkbox(&mut generator.upper, "A–Z");
+                                ui.checkbox(&mut generator.digits, "0–9");
+                                ui.checkbox(&mut generator.symbols, "Sonderzeichen");
+                            });
                         });
+                        let button = egui::Button::new((
+                            design::Icon::Key.atom(16.0),
+                            "Neues Passwort ins Formular einsetzen",
+                        ));
+                        if ui.add(button).clicked() {
+                            self.generate_request = Some(json!({"requestId":self.id,"length":generator.length,
+                                "lower":generator.lower,"upper":generator.upper,"digits":generator.digits,
+                                "symbols":generator.symbols,"vnc":generator.vnc}));
+                        }
+                        ui.label(RichText::new(
+                            "Erst beim Speichern wird das Passwort in den Zugang übernommen. Das Passwort auf dem Server bleibt unverändert.",
+                        ).small().weak());
                     });
-                    if ui.button("Neues Passwort ins Formular einsetzen").clicked() {
-                        self.generate_request = Some(json!({"requestId":self.id,"length":generator.length,
-                            "lower":generator.lower,"upper":generator.upper,"digits":generator.digits,
-                            "symbols":generator.symbols,"vnc":generator.vnc}));
-                    }
-                    ui.small("Wird erst mit Zugang speichern übernommen. Ändert kein Passwort auf dem Server.");
                 }
             }
             if assignment {
@@ -328,10 +383,11 @@ impl Form {
                         ui.small("Vor dem Beitritt die Adresse des Teamdienstes prüfen.");
                     }
                 }
-                ui.add_space(10.0);
                 let ready = self.inventory.as_ref().is_none_or(|inventory| inventory.preview.is_some())
                     && (!assignment || self.args["expectedKeyId"].is_string());
-                ui.add_enabled(ready, egui::Checkbox::new(&mut self.confirmed, text));
+                dialog_ui::reading_area(ui, |ui| {
+                    ui.add_enabled(ready, egui::Checkbox::new(&mut self.confirmed, text));
+                });
             }
             if let Some(id) = ui.memory(|memory| memory.focused())
                 && let Some(response) = ui.ctx().read_response(id)
@@ -351,7 +407,8 @@ impl Form {
                 .max_height(72.0)
                 .show(ui, |ui| {
                     ui.push_id(("form-error", self.id, self.error_revision), |ui| {
-                        let error = ui.colored_label(ui.visuals().error_fg_color, &self.error);
+                        let color = ui.visuals().error_fg_color;
+                        let error = ui.add(egui::Label::new(RichText::new(&self.error).color(color)).wrap());
                         ui.ctx().accesskit_node_builder(error.id, |node| {
                             node.set_role(egui::Role::Alert);
                             node.set_label(self.error.as_str());
@@ -535,6 +592,7 @@ mod tests {
     #[test]
     fn each_form_error_is_announced_once_even_when_the_message_repeats() {
         let ctx = egui::Context::default();
+        ctx.set_fonts(crate::fonts::definitions());
         ctx.enable_accesskit();
         let mut form = Form::new("Server", "save-server");
         let alert = |form: &mut Form| {

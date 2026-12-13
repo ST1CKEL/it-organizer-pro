@@ -318,18 +318,20 @@ impl App {
                 ui.horizontal(|ui| {
                     design::dialog_header(ui, "Befehle");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(RichText::new(if cfg!(target_os = "macos") {
-                            "⌘ + Umschalt + P"
-                        } else {
-                            "Strg + Umschalt + P"
-                        }).small().weak());
+                        design::Shortcut::COMMANDS.show(ui);
                     });
                 });
                 let input = ui.add(egui::TextEdit::singleline(&mut self.commands.query)
                     .id(egui::Id::unique("command-search"))
+                    .margin(egui::Margin { left: 40, right: 12, top: 10, bottom: 10 })
                     .hint_text("Server, Bereich oder Aktion suchen …")
                     .desired_width(f32::INFINITY))
                     .accessible_name("Server, Bereich oder Aktion suchen");
+                let search_icon = egui::Rect::from_center_size(
+                    input.rect.left_center() + egui::vec2(21.0, 0.0), egui::Vec2::splat(18.0),
+                );
+                let accent = design::Palette::new(ui.visuals().dark_mode).accent;
+                design::Icon::Search.paint(ui.painter(), search_icon, accent);
                 if self.commands.focus {
                     input.request_focus();
                     self.commands.focus = false;
