@@ -940,8 +940,14 @@ impl Manager {
                             ui.horizontal(|ui| {
                                 design::icon(ui, Icon::Folder, 16., ui.visuals().weak_text_color());
                                 let width = (ui.available_width() - 175.).max(40.);
-                                ui.add_sized([width, 26.], egui::Label::new(RichText::new(name).strong()).truncate())
-                                    .on_hover_text(name);
+                                ui.allocate_ui_with_layout(
+                                    egui::vec2(width, 26.),
+                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    |ui| {
+                                        ui.add(egui::Label::new(RichText::new(name).strong()).truncate())
+                                            .on_hover_text(name);
+                                    },
+                                );
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     if ui
                                         .add_enabled(

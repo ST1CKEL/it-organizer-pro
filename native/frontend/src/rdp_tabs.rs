@@ -737,7 +737,7 @@ impl App {
                 ui.ctx().request_repaint();
             }
         } else {
-            self.rdp.tabs[index].render(ui, controls);
+            self.rdp.tabs[index].render(ui, controls, false);
         }
     }
 

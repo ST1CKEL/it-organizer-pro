@@ -45,11 +45,23 @@ impl Desktop {
         !self.session.is_empty() && self.recording.is_none() && self.snapshot.is_none()
     }
 
-    pub(super) fn render(&mut self, ui: &mut egui::Ui, interactive: bool) {
+    pub(super) fn render(&mut self, ui: &mut egui::Ui, interactive: bool, tiled: bool) {
         ui.push_id(&self.session, |ui| {
             if let Some(texture) = &self.texture {
                 self.display
                     .observe(ui.available_size() * ui.ctx().pixels_per_point());
+                // Keep resize requests tied to the full pane even while a fixed
+                // resolution desktop needs space above and below its image.
+                if tiled {
+                    let [w, h] = texture.size();
+                    let visible_width = if self.monitor == 0 { w } else { w / 2 };
+                    let image_height =
+                        ui.available_width() * h as f32 / visible_width.max(1) as f32;
+                    let top = (ui.available_height() - image_height) * 0.5;
+                    if top > 0.0 {
+                        ui.add_space(top);
+                    }
+                }
                 self.input.desktop_region(
                     ui,
                     texture,
@@ -260,12 +272,9 @@ pub(super) fn panes(
             {
                 next.0 = id;
             }
-            pane.with_layout(
-                egui::Layout::top_down(egui::Align::Center).with_main_align(egui::Align::Center),
-                |ui| {
-                    t.render(ui, selected && interactive);
-                },
-            );
+            pane.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+                t.render(ui, selected && interactive, true);
+            });
         }
     }
     ui.advance_cursor_after_rect(area);
