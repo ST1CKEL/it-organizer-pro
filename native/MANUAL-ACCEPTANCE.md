@@ -50,6 +50,10 @@ ITOP_DATA_DIR="$PWD/abnahme-daten" "./IT-Organizer Pro.app/Contents/MacOS/IT-Org
 18. Am Testdesktop mit harmlosen Beispieldaten einmal ein PNG nach Bestätigung speichern. Inhalt, Größe und Schutz vor Überschreiben prüfen. Die Aufnahme einer zweiten Sitzung sowie eine geteilte Ansicht ausschließen.
 19. SSH, VNC und RDP öffnen. Unter **Sitzungen** nach Protokoll suchen, mit Eingabe wechseln, **Andere trennen …** abbrechen und dann bestätigen. Der gewählte Tab muss erhalten bleiben. **Alle trennen …** mit Suchfilter und laufendem SFTP prüfen. Während des Transfers darf die App SSH nicht gesammelt trennen.
 
+20. Im Schnellzugriff einen Server einmal anklicken und die Details kontrollieren. Zurück auf der Startseite per Doppelklick verbinden. **Zum Tab** und Monitor in der Serverliste müssen ohne erneute Anmeldung zur offenen Sitzung führen. Bei zwei Sitzungen desselben Servers den zweiten Eintrag im Auswahlmenü wählen.
+21. Zwei Tabs über das Kontextmenü in dieselbe Gruppe aufnehmen und einen anheften. Die Gruppe über **Strg+Umschalt+O** oder **Cmd+Umschalt+O** suchen. Mit den Pfeiltasten wechseln, über die Eingabetaste öffnen. Beim Trennen der Gruppe muss der angeheftete Tab erhalten bleiben. Sperren, entsperren und bei neuer Verbindung Standardnamen und leere Zuordnung prüfen.
+22. Zwei aktive RDP-Tabs über **Teilen** öffnen. **Anordnung → Untereinander** und **Seiten tauschen** prüfen. Der erste Klick auf die jeweils inaktive Seite muss lokal bleiben. Die nächste Eingabe darf nur den ausgewählten Desktop erreichen. Mit **Einzeln** zurückkehren. Beide Sitzungen müssen offen bleiben.
+
 ## Protokoll
 
 Für jede Plattform Paket-SHA-256, Betriebssystemversion, Architektur, Datum, Prüfer und Ergebnis je Szenario erfassen. Fehler mit genauen Schritten und ausschließlich künstlichen Testdaten dokumentieren. Ein nicht ausgeführtes Szenario bleibt offen.

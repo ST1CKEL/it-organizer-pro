@@ -10,6 +10,7 @@ pub(crate) enum Icon {
     ChevronRight,
     Search,
     Star,
+    Pin,
     Folder,
     Lock,
     Key,
@@ -62,6 +63,10 @@ impl Icon {
         match self {
             Self::Home => super::home_glyph(painter, rect.shrink(scale), color),
             Self::Server => super::server_glyph(painter, rect.shrink(2. * scale), color),
+            Self::Pin => {
+                line(&[(12., 3.), (21., 12.), (18., 12.), (14., 16.), (14., 20.), (4., 10.), (8., 10.), (12., 6.), (12., 3.)]);
+                line(&[(9., 15.), (3., 21.)]);
+            }
             Self::Star => {
                 let points = (0..10).map(|i| {
                     let angle = std::f32::consts::PI * (i as f32 / 5.0 - 0.5);

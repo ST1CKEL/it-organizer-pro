@@ -1389,6 +1389,9 @@ impl eframe::App for App {
                 self.style(&ctx);
             }
         }
+        if !rdp_fullscreen {
+            self.session_shortcut(&ctx);
+        }
         if self.unlocked && !self.has_dialog() && ctx.input(|i| commands::shortcut(&i.events)) {
             ctx.input_mut(|i| {
                 i.consume_key(

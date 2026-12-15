@@ -32,7 +32,8 @@ Pro gespeichertem Server kann ein Tab geöffnet sein. Insgesamt sind bis zu sech
 - **Vollbild** oder **F11** vergrößert die Ansicht. Über **Fenster** oder erneut **F11** kehrst du zurück.
 - **Bildschirme → Automatisch anpassen** fordert nach dem Vergrößern oder Verkleinern des Fensters eine passende Auflösung an. Bei einer Sitzung mit einem Monitor lässt sich die Anpassung über **Sitzung → An Fenstergröße anpassen** umschalten. Ohne Unterstützung für Display Control skaliert der Organizer das Bild lokal. Als feste Startgrößen stehen 1280 × 720 und 1920 × 1080 bereit.
 - **Zwei Monitore · je 1280 × 720** beantragt zwei nebeneinander angeordnete virtuelle Monitore beim Server. **Beide**, **Links** und **Rechts** wechseln zwischen dem Gesamtbild und den jeweiligen Hälften im selben Fenster. Unterstützt der Server nur eine zusammenhängende Arbeitsfläche, zeigen die Tasten deren Hälften. Die App verteilt keine Fenster automatisch auf physische Bildschirme.
-- **Teilen …** erscheint bei mindestens zwei verbundenen RDP-Tabs. Wähle eine zweite Sitzung für eine Ansicht nebeneinander. Über **Nur diese Sitzung** gelangst du zur Einzelansicht zurück. Das Sitzungsmenü bezieht sich auf den ausgewählten Tab. Für Aktionen am zweiten Server zuerst dessen Tab auswählen.
+- **Teilen** zeigt bei zwei verbundenen RDP-Tabs sofort beide Desktops. Bei mehr als zwei Tabs wählst du über **Teilen …** den zweiten Desktop. **Anordnung** bietet **Nebeneinander**, **Untereinander** und **Seiten tauschen**.
+- Die Umrandung und der Hinweis **Aktiv** zeigen, welchen Desktop du bedienst. Ein erster Klick auf die andere Seite wählt sie nur aus. Klicke erneut ins Bild, um dort zu arbeiten. **Einzeln** vergrößert die gewählte Seite. Die andere Sitzung bleibt verbunden.
 
 **Sitzung → Bei Netzabbruch einmal neu verbinden** ist freiwillig und nur mit gespeichertem Serverzugang verfügbar. Nach einem erkannten Transportabbruch der aktiven Sitzung wartet die App drei Sekunden. Mit **Abbrechen** kannst du den Neuversuch verhindern. Ein einzelner erneuter Verbindungsaufbau verbraucht die Freigabe. Die App wiederholt keine abgewiesene Anmeldung. Manuell eingegebene Passwörter werden für diesen Zweck nicht aufbewahrt.
 
@@ -40,9 +41,16 @@ Pro gespeichertem Server kann ein Tab geöffnet sein. Insgesamt sind bis zu sech
 
 ### Mehrere Sitzungen verwalten
 
-**Sitzungen · N** in der Tableiste öffnet die Liste der SSH-, VNC- und RDP-Sitzungen. Suche nach Name oder Protokoll und wähle den Titel. Die Eingabetaste öffnet den ersten Treffer.
+Im **Schnellzugriff** der Startseite öffnet ein Klick auf den Server die Details. Ein Doppelklick oder die Schaltfläche daneben verbindet dich. Wenn bereits eine Sitzung läuft, springst du in den offenen Tab. Bei mehreren Sitzungen bevorzugt die Startseite das Standardprotokoll des Servers.
 
-- **Andere trennen …** lässt den Tab der jeweiligen Zeile geöffnet. **Alle trennen …** schließt auch Tabs, die der Suchfilter ausblendet. Prüfe vor dem Bestätigen die vollständige Liste. Bei einer zwischenzeitlichen Änderung musst du die Auswahl erneut prüfen.
+Im **Serververzeichnis** zeigt ein Monitor mit Zahl die laufenden Sitzungen. Ein Klick darauf öffnet den Tab oder eine Auswahl. Über das Kontextmenü des Servers kannst du ebenfalls zu einer Sitzung wechseln.
+
+**Sitzungen** in der Tableiste öffnet die Übersicht. Das geht auch mit **Strg+Umschalt+O** unter Linux und Windows oder **Cmd+Umschalt+O** auf dem Mac außerhalb des RDP-Vollbilds. Suche nach Server, Tabname, Gruppe oder Protokoll. Wähle den Treffer mit den Pfeiltasten und drücke die Eingabetaste. Alternativ findest du **Offene Sitzungen** in der globalen Suche.
+
+- **Anheften** im Rechtsklick-Menü stellt einen Tab nach vorn. In der Übersicht übernimmt das Stecknadelsymbol dieselbe Aufgabe. **Loslösen** hebt die Markierung auf.
+- **Tabname und Gruppe …** oder der Stift in der Übersicht öffnet die Bearbeitung. Gib beispielsweise „Protokoll“ als Tabnamen und „Wartung“ als Gruppe ein. Weitere Tabs kannst du derselben Gruppe über **Auswählen …** zuordnen. Leere Felder entfernen den eigenen Namen oder die Zuordnung. Der tatsächliche Servername bleibt in der Übersicht sichtbar. Diese Angaben gehören nur zum geöffneten Tab und ändern keine Server- oder Teamdaten.
+- **Andere trennen …** lässt den gewählten Tab offen. **Gruppe trennen …** betrifft alle Tabs der gewählten Gruppe. Bei allen gemeinsamen Aktionen bleiben angeheftete Tabs offen. Über **Trennen …** oder einen Mittelklick auf den einzelnen Tab kannst du auch eine angeheftete Sitzung nach Bestätigung schließen.
+- Die Suchfilter ändern den Umfang der gemeinsamen Aktionen nicht. Prüfe vor dem Bestätigen die Liste. Hat sich zwischenzeitlich eine Sitzung geändert, musst du die Auswahl erneut prüfen. Beim Sperren, Arbeitsbereichswechsel und Beenden werden auch angeheftete Sitzungen geschlossen.
 - Während einer SFTP-Übertragung bleibt das Trennen betroffener SSH-Sitzungen gesperrt. Warte laufende SSH- und VNC-Verbindungsversuche ab oder brich sie im Verbindungsfenster ab. Eine RDP-Aufnahme musst du vor dem Verwalten beenden.
 - **Nur ansehen** sperrt für diesen RDP-Tab die lokale Weiterleitung von Maus, Tastatur und Zwischenablage. Das Bild bleibt sichtbar. Die Einstellung ändert keine Berechtigungen auf dem Server. Bei geteilter Ansicht gilt sie für den ausgewählten Tab.
 - Mit **Sitzung → Tastenkombination senden** erreichst du am Ziel den Task-Manager, den Fensterwechsel, den Desktop und den Explorer. **Strg+Alt+Entf** steht direkt im Sitzungsmenü.

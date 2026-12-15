@@ -4,6 +4,8 @@ use super::*;
 use crate::vnc_pointer::{InputEvent, VncInput};
 #[path = "rdp_record.rs"]
 mod recording;
+#[path = "rdp_split.rs"]
+mod split;
 use recording::{Recording, Snapshot};
 
 #[derive(Default)]
@@ -11,7 +13,7 @@ pub(super) struct Tabs {
     pub tabs: Vec<Desktop>,
     next_request: u64,
     pub fullscreen: bool,
-    split: String,
+    split: Option<split::Split>,
 }
 
 pub(super) struct Desktop {
@@ -26,6 +28,8 @@ pub(super) struct Desktop {
     snapshot: Option<Snapshot>,
     view_only: bool,
     target: Value,
+    // Unlike the per-attempt request, this ID survives an automatic reconnect.
+    pub(super) tab_id: u64,
     pub(super) request: u64,
     pub(super) session: String,
     texture: Option<egui::TextureHandle>,
@@ -335,6 +339,7 @@ impl App {
         });
         let target = binding(server);
         self.rdp.tabs.push(Desktop {
+            tab_id: request,
             request,
             server: id.clone(),
             target,
@@ -380,12 +385,24 @@ impl App {
     }
 
     fn drop_rdp_tab(&mut self, server: &str) {
-        self.rdp.tabs.retain(|t| t.server != server);
-        if self.rdp.split == server {
-            self.rdp.split.clear();
+        let partner = self
+            .rdp
+            .tabs
+            .iter()
+            .find(|t| t.server == server)
+            .and_then(|t| self.rdp.split?.other(t.tab_id));
+        if partner.is_some() {
+            self.rdp.change_split(None);
         }
+        self.rdp.tabs.retain(|t| t.server != server);
         if self.section == Section::Rdp && self.selected == server {
-            if let Some(tab) = self.rdp.tabs.last() {
+            if let Some(tab) = self
+                .rdp
+                .tabs
+                .iter()
+                .find(|t| Some(t.tab_id) == partner)
+                .or_else(|| self.rdp.tabs.last())
+            {
                 self.selected = tab.server.clone();
             } else {
                 self.return_from_session();
@@ -509,7 +526,7 @@ impl App {
         };
         if method == "rdp-snapshot"
             && t.snapshot.is_none()
-            && self.rdp.split.is_empty()
+            && self.rdp.split.is_none()
             && t.monitor == 0
             && let Some(texture) = &t.texture
         {
@@ -523,7 +540,7 @@ impl App {
             }
         } else if method == "rdp-record"
             && t.recording.is_none()
-            && self.rdp.split.is_empty()
+            && self.rdp.split.is_none()
             && t.monitor == 0
         {
             if let Some(path) = rfd::FileDialog::new()
@@ -553,28 +570,45 @@ impl App {
 
     pub(super) fn rdp_view(&mut self, ui: &mut egui::Ui, server: &Value) {
         let id = s(server, "id");
-        let interactive = !self.has_dialog() && !self.commands.open;
+        let popup = egui::Popup::is_any_open(ui.ctx());
         let editable = self.can_edit();
         let mut close = false;
-        let choices: Vec<_> = self
-            .rdp
-            .tabs
-            .iter()
-            .filter(|t| t.server != id && !t.session.is_empty())
-            .filter_map(|t| {
-                t.quick
-                    .as_ref()
-                    .or_else(|| server_in(&self.snapshot, &t.server))
-                    .map(|s| (t.server.clone(), super::s(s, "name")))
-            })
-            .collect();
-        if !choices.iter().any(|(key, _)| *key == self.rdp.split) {
-            self.rdp.split.clear();
-        }
-        let Some(t) = self.rdp.tabs.iter_mut().find(|t| t.server == id) else {
+        let Some(index) = self.rdp.tabs.iter().position(|t| t.server == id) else {
             self.section = Section::Connections;
             return;
         };
+        let active = self.rdp.tabs[index].tab_id;
+        let mut layout = self.rdp.valid_split(active);
+        if layout != self.rdp.split {
+            self.rdp.change_split(layout);
+        }
+        let targets = self
+            .rdp
+            .tabs
+            .iter()
+            .filter(|t| t.can_tile())
+            .filter_map(|t| {
+                let v = t
+                    .quick
+                    .as_ref()
+                    .or_else(|| server_in(&self.snapshot, &t.server))?;
+                let name = s(v, "name");
+                let name = match self.sessions.rdp_alias(&t.server) {
+                    Some(alias) => format!("{alias} · {name}"),
+                    None => name,
+                };
+                Some(split::Target {
+                    tab: t.tab_id,
+                    name,
+                    endpoint: rdp::target(v).unwrap_or_default(),
+                })
+            })
+            .collect::<Vec<_>>();
+        let choices = targets
+            .iter()
+            .filter(|target| target.tab != active)
+            .collect::<Vec<_>>();
+        let t = &mut self.rdp.tabs[index];
         let opening = t.session.is_empty();
         let target = workspace_ui::endpoint(server);
         ui.horizontal_wrapped(|ui| {
@@ -590,15 +624,7 @@ impl App {
                     self.rdp.fullscreen = !self.rdp.fullscreen;
                     ui.ctx().request_repaint();
                 }
-                if !choices.is_empty() {
-                    let label = choices.iter().find(|(k,_)| *k == self.rdp.split).map_or("Teilen …", |(_,v)| v.as_str());
-                    egui::ComboBox::from_id_salt("rdp-split").selected_text(label).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.rdp.split, String::new(), "Nur diese Sitzung");
-                        for (key, name) in &choices {
-                            ui.selectable_value(&mut self.rdp.split, key.clone(), format!("Neben {name}"));
-                        }
-                    });
-                }
+                split::toolbar(ui, t, &choices, &mut layout);
                 if t.display.monitors == 2 {
                     for (n,title) in [(0,"Beide"), (1,"Links"), (2,"Rechts")] {
                         if ui.selectable_value(&mut t.monitor, n, title).changed() { t.input.release(); }
@@ -651,7 +677,7 @@ impl App {
                         ui.close();
                     }
                     if t.snapshot.is_none() && t.recording.is_none() && t.texture.is_some()
-                        && self.rdp.split.is_empty() && t.monitor == 0
+                        && self.rdp.split.is_none() && t.monitor == 0
                         && ui.button("Bildschirmfoto speichern …").clicked()
                     {
                         let mut form = Form::new("Bildschirmfoto freigeben", "rdp-snapshot")
@@ -661,7 +687,7 @@ impl App {
                         self.form = Some(form);
                         ui.close();
                     }
-                    if t.snapshot.is_none() && t.recording.is_none() && t.texture.is_some() && self.rdp.split.is_empty() && t.monitor == 0
+                    if t.snapshot.is_none() && t.recording.is_none() && t.texture.is_some() && self.rdp.split.is_none() && t.monitor == 0
                         && ui.button("Bildschirm aufnehmen …").clicked()
                     {
                         let mut form = Form::new("Aufnahme freigeben", "rdp-record")
@@ -690,44 +716,28 @@ impl App {
             self.close_rdp(&id);
             return;
         }
-        let split = self.rdp.split.clone();
-        let show = |ui: &mut egui::Ui, t: &mut Desktop| {
-            ui.push_id(&t.session, |ui| {
-                if !split.is_empty() {
-                    let name = t
-                        .quick
-                        .as_ref()
-                        .or_else(|| server_in(&self.snapshot, &t.server));
-                    if let Some(v) = name {
-                        let suffix = if t.view_only { " · Nur ansehen" } else { "" };
-                        ui.weak(format!("{}{suffix}", workspace_ui::endpoint(v)));
-                    }
+        // The click closing a popup or moving a pane must stay local, even
+        // when the newly displayed desktop covers the same coordinates.
+        let controls = !popup && !egui::Popup::is_any_open(ui.ctx()) && layout == self.rdp.split;
+        if layout != self.rdp.split {
+            self.rdp.change_split(layout);
+            ui.ctx().request_repaint();
+        }
+        if self.has_dialog() || self.commands.open {
+            return;
+        }
+        if let Some(pair) = layout {
+            let (next, panes) =
+                split::panes(ui, &mut self.rdp.tabs, &targets, active, pair, controls);
+            if active != next || panes != layout {
+                self.rdp.change_split(panes);
+                if let Some(tab) = self.rdp.tabs.iter().find(|t| t.tab_id == next) {
+                    self.selected.clone_from(&tab.server);
                 }
-                if let Some(texture) = &t.texture {
-                    t.display
-                        .observe(ui.available_size() * ui.ctx().pixels_per_point());
-                    if interactive {
-                        t.input
-                            .desktop_region(ui, texture, false, t.monitor, true, t.view_only);
-                    } else {
-                        t.input.release();
-                    }
-                } else if !t.session.is_empty() {
-                    ui.spinner();
-                    ui.label("Desktop wird geladen …");
-                }
-            });
-        };
-        if split.is_empty() {
-            show(ui, t);
+                ui.ctx().request_repaint();
+            }
         } else {
-            ui.columns(2, |cols| {
-                for (column, key) in cols.iter_mut().zip([id, split.clone()]) {
-                    if let Some(tab) = self.rdp.tabs.iter_mut().find(|t| t.server == key) {
-                        show(column, tab);
-                    }
-                }
-            });
+            self.rdp.tabs[index].render(ui, controls);
         }
     }
 
@@ -764,11 +774,13 @@ impl App {
             if t.session.is_empty() {
                 continue;
             }
-            let active = visible && (t.server == self.selected || t.server == self.rdp.split);
-            if !active || !ctx.input(|i| i.focused) {
-                t.input.release();
+            let active = visible
+                && (t.server == self.selected
+                    || self.rdp.split.is_some_and(|pair| pair.contains(t.tab_id)));
+            if !visible || t.server != self.selected || !ctx.input(|i| i.focused) {
+                t.encoder.stop_input(&mut t.input);
             }
-            let show_all = active && self.rdp.split.is_empty() && t.monitor == 0;
+            let show_all = active && self.rdp.split.is_none() && t.monitor == 0;
             if t.snapshot.as_ref().is_some_and(|shot| {
                 !shot.valid(
                     show_all,
@@ -854,7 +866,7 @@ impl App {
             && self.section == Section::Rdp
             && !self.has_dialog()
             && !self.commands.open
-            && self.rdp.split.is_empty();
+            && self.rdp.split.is_none();
         let Some(t) = self.rdp.tabs.iter_mut().find(|t| t.session == session) else {
             return;
         };

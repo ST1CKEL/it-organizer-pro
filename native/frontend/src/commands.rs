@@ -47,6 +47,7 @@ enum Action {
     Vault(Section, String, String),
     Customer(String),
     Session(Section),
+    Sessions,
     NewServer,
     NewCredential,
     NewNote,
@@ -177,6 +178,7 @@ fn context_commands(snapshot: &Value, selected: &str, ssh: bool, vnc: bool) -> V
             push(section.as_str(), &name, Action::Navigate(section));
         }
     }
+    push("Offene Sitzungen", "Tabs wechseln, anheften, benennen und gruppieren", Action::Sessions);
     push("RDP-Schnellverbindung", "Remotedesktop ohne Speichern öffnen", Action::QuickRdp);
     push("RDP-Schnellverbindung extern", "Nur die Zieladresse im RDP-Client öffnen", Action::ExternalRdp);
     push(
@@ -445,12 +447,12 @@ impl App {
             });
         if let Some(action) = chosen {
             self.close_commands(ctx);
-            self.run_command(action);
+            self.run_command(ctx, action);
         } else if response.should_close() {
             self.close_commands(ctx);
         }
     }
-    fn run_command(&mut self, action: Action) {
+    fn run_command(&mut self, ctx: &egui::Context, action: Action) {
         if !self.unlocked {
             return;
         }
@@ -502,6 +504,7 @@ impl App {
                     self.search.keys = name;
                 }
             }
+            Action::Sessions => self.open_sessions(ctx),
             Action::Session(section) => self.show_session(section),
             Action::NewServer => self.add_server(),
             Action::NewCredential => self.credential_form(json!({"kind":"password"})),

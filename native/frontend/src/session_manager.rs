@@ -1,6 +1,16 @@
 //! The strip and manager share one ordered list. A confirmation binds to the
 //! exact sessions the user saw, including the request of a connecting RDP tab.
 use super::*;
+#[path = "tab_organization.rs"]
+mod organization;
+pub(super) use organization::Layout;
+use organization::{Editor, Key, Labels};
+
+const SESSION_KEYS: &str = if cfg!(target_os = "macos") {
+    "Cmd + Umschalt + O"
+} else {
+    "Strg + Umschalt + O"
+};
 
 #[derive(Clone, PartialEq, Eq)]
 struct Tab {
@@ -10,6 +20,8 @@ struct Tab {
     request: Option<u64>,
     connected: bool,
     name: String,
+    tab_id: u64,
+    labels: Labels,
     number: usize,
 }
 
@@ -23,14 +35,62 @@ impl Tab {
         }
     }
 
+    fn key(&self) -> Key {
+        match self.section {
+            Section::Rdp => Key::Desktop(self.server.clone(), self.tab_id),
+            kind => Key::Remote(kind, self.session.clone()),
+        }
+    }
+    fn live(&self) -> bool {
+        self.connected && !self.session.is_empty() && !self.name.is_empty()
+    }
+    fn pin_label(&self) -> &'static str {
+        if self.labels.pinned {
+            "Loslösen"
+        } else {
+            "Anheften"
+        }
+    }
+    fn close_label(&self) -> &'static str {
+        if self.connected {
+            "Trennen …"
+        } else if self.section == Section::Rdp {
+            "Abbrechen …"
+        } else {
+            "Schließen …"
+        }
+    }
+    fn visible_name(&self) -> &str {
+        if self.labels.alias.is_empty() {
+            &self.name
+        } else {
+            &self.labels.alias
+        }
+    }
+    fn compact(&self) -> String {
+        self.caption(self.visible_name())
+    }
+    fn original(&self) -> String {
+        self.caption(&self.name)
+    }
     fn title(&self) -> String {
+        let mut title = self.compact();
+        if !self.labels.alias.is_empty() {
+            title.push_str(&format!(" ({})", self.name));
+        }
+        if !self.labels.group.is_empty() {
+            title.push_str(&format!(" · {}", self.labels.group));
+        }
+        title
+    }
+    fn caption(&self, name: &str) -> String {
         let mut label = self.protocol().to_owned();
         if self.number > 1 {
             label.push_str(&format!(" {}", self.number));
         }
-        if !self.name.is_empty() {
+        if !name.is_empty() {
             label.push_str(" · ");
-            label.push_str(&self.name);
+            label.push_str(name);
         }
         if !self.connected {
             label.push_str(if self.section == Section::Rdp {
@@ -40,6 +100,100 @@ impl Tab {
             });
         }
         label
+    }
+
+    fn row(
+        &self,
+        ui: &mut egui::Ui,
+        i: usize,
+        selected: bool,
+        can_close: bool,
+        can_close_others: Option<bool>,
+        reveal: bool,
+    ) -> Action {
+        use design::Icon;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.;
+            ui.spacing_mut().button_padding.x = 6.;
+            let controls = if can_close_others.is_some() {
+                342.
+            } else {
+                194.
+            };
+            let width = (ui.available_width() - controls).max(56.);
+            let icon = if self.section == Section::Ssh {
+                Icon::Terminal
+            } else {
+                Icon::Monitor
+            };
+            let title = self.title();
+            let label = if self.labels.pinned {
+                title.clone()
+            } else if self.labels.alias.is_empty() {
+                self.original()
+            } else {
+                format!("{} · {}", self.compact(), self.name)
+            };
+            let button =
+                egui::Button::selectable(selected, (icon.atom(16.), label, egui::Atom::grow()))
+                    .truncate();
+            let row = ui.add_sized([width, 32.], button).on_hover_text(&title);
+            if reveal {
+                row.scroll_to_me(None);
+            }
+            let mut action = if row.clicked() {
+                Action::Switch(i)
+            } else {
+                Action::None
+            };
+            let pin = egui::Button::selectable(self.labels.pinned, Icon::Pin.atom(17.));
+            if ui
+                .add_sized([32., 32.], pin)
+                .accessible_name(format!("{title} · {}", self.pin_label()))
+                .on_hover_text(if self.labels.pinned {
+                    "Loslösen"
+                } else {
+                    "Beim gemeinsamen Trennen offen halten"
+                })
+                .clicked()
+            {
+                action = Action::Pin(i);
+            }
+            if ui
+                .add_sized([32., 32.], egui::Button::new(Icon::Edit.atom(16.)))
+                .accessible_name(format!("Tabname und Gruppe für {title}"))
+                .on_hover_text("Tabname und Gruppe bearbeiten")
+                .clicked()
+            {
+                action = Action::Edit(i);
+            }
+            let label = self.close_label();
+            if ui
+                .add_enabled(
+                    can_close,
+                    egui::Button::new(label).min_size(egui::vec2(105., 32.)),
+                )
+                .accessible_name(format!("{title} · {label}"))
+                .clicked()
+            {
+                action = Action::Review(Scope::One(i));
+            }
+            if let Some(enabled) = can_close_others {
+                let button = egui::Button::new("Andere trennen …").min_size(egui::vec2(139., 32.));
+                if ui
+                    .add_enabled(enabled, button)
+                    .accessible_name(format!("{title} behalten und andere trennen"))
+                    .on_hover_text(
+                        "Diesen und angeheftete Tabs behalten. Filter gelten hier nicht.",
+                    )
+                    .clicked()
+                {
+                    action = Action::Review(Scope::Others(i));
+                }
+            }
+            action
+        })
+        .inner
     }
 
     fn selected(&self, app: &App) -> bool {
@@ -53,44 +207,32 @@ impl Tab {
     }
 }
 
-fn order_tabs(order: &mut Vec<String>, tabs: &mut [Tab]) {
-    order.retain(|id| {
-        tabs.iter()
-            .any(|t| t.section != Section::Rdp && t.session == *id)
-    });
-    for tab in tabs.iter().filter(|t| t.section != Section::Rdp) {
-        if !order.contains(&tab.session) {
-            order.push(tab.session.clone());
-        }
-    }
-    tabs.sort_by_key(|t| {
-        order
-            .iter()
-            .position(|id| id == &t.session)
-            .unwrap_or(usize::MAX)
-    });
-    let mut numbers = std::collections::HashMap::new();
-    for tab in tabs {
-        let count = numbers.entry((tab.protocol(), &tab.name)).or_insert(0);
-        *count += 1;
-        tab.number = *count;
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Scope {
     All,
+    Group(usize),
     Others(usize),
     One(usize),
 }
 
 impl Scope {
-    fn includes(self, row: usize) -> bool {
+    fn includes(self, tabs: &[Tab], row: usize) -> bool {
+        let tab = &tabs[row];
         match self {
-            Self::All => true,
-            Self::Others(index) => index != row,
             Self::One(index) => index == row,
+            Self::All => !tab.labels.pinned,
+            Self::Others(index) => !tab.labels.pinned && index != row,
+            Self::Group(index) => {
+                !tab.labels.pinned
+                    && !tab.labels.group.is_empty()
+                    && tabs
+                        .get(index)
+                        .is_some_and(|t| t.labels.group == tab.labels.group)
+            }
         }
+    }
+    fn available(self, tabs: &[Tab]) -> bool {
+        (0..tabs.len()).any(|row| self.includes(tabs, row))
     }
 }
 
@@ -104,7 +246,7 @@ impl Plan {
         self.tabs
             .iter()
             .enumerate()
-            .filter_map(|(i, tab)| self.scope.includes(i).then_some(tab))
+            .filter_map(|(i, tab)| self.scope.includes(&self.tabs, i).then_some(tab))
     }
     fn reason(&self, current: &[Tab], busy: &HashSet<String>) -> Option<&'static str> {
         if self.valid(current) {
@@ -119,7 +261,7 @@ impl Plan {
             && self.targets().next().is_some()
             && match self.scope {
                 Scope::All => true,
-                Scope::Others(i) | Scope::One(i) => i < current.len(),
+                Scope::Group(i) | Scope::Others(i) | Scope::One(i) => i < current.len(),
             }
     }
 }
@@ -138,6 +280,11 @@ fn blocked(busy: &HashSet<String>, ssh: bool) -> Option<&'static str> {
     }
 }
 
+fn session_key(event: &egui::Event) -> bool {
+    matches!(event,egui::Event::Key { key:egui::Key::O,pressed:true,repeat:false,modifiers,.. }
+        if modifiers.command && modifiers.shift && !modifiers.alt)
+}
+
 fn search_id() -> egui::Id {
     egui::Id::unique("session-search")
 }
@@ -146,6 +293,10 @@ pub(super) struct Manager {
     context: egui::Context,
     query: String,
     plan: Option<Plan>,
+    editor: Option<Editor>,
+    direct: bool,
+    focus: bool,
+    cursor: Option<Key>,
 }
 
 impl Drop for Manager {
@@ -191,6 +342,8 @@ impl App {
                 session,
                 connected,
                 request: None,
+                tab_id: 0,
+                labels: Labels::default(),
                 name: String::new(),
                 number: 0,
             })
@@ -199,6 +352,8 @@ impl App {
                 server: desktop.server.clone(),
                 session: desktop.session.clone(),
                 request: Some(desktop.request),
+                tab_id: desktop.tab_id,
+                labels: Labels::default(),
                 connected: !desktop.session.is_empty(),
                 name: String::new(),
                 number: 0,
@@ -206,7 +361,11 @@ impl App {
             .collect::<Vec<_>>();
         for tab in &mut tabs {
             // Use only visible names. Never copy a profile, login or terminal contents into a dialog.
-            if let Some(server) = self.snapshot["servers"]
+            if let Some(list) = &self.search.server_list
+                && let Some(entry) = list.find(&tab.server)
+            {
+                tab.name.clone_from(&entry.name);
+            } else if let Some(server) = self.snapshot["servers"]
                 .as_array()
                 .into_iter()
                 .flatten()
@@ -216,7 +375,7 @@ impl App {
                 tab.name = s(server, "name");
             }
         }
-        order_tabs(&mut self.sessions.order, &mut tabs);
+        self.sessions.layout.sync(&mut tabs);
         tabs
     }
 
@@ -226,29 +385,94 @@ impl App {
         self.selected.clone_from(&tab.server);
     }
 
+    pub(crate) fn server_sessions(&mut self) -> Vec<SessionLink> {
+        self.session_list()
+            .into_iter()
+            .filter(Tab::live)
+            .map(|t| SessionLink {
+                title: t.title(),
+                server: t.server,
+                section: t.section,
+                session: t.session,
+            })
+            .collect()
+    }
+
+    pub(crate) fn focus_session(&mut self, section: Section, session_id: &str) {
+        if self.unlocked
+            && !self.has_dialog()
+            && !self.commands.open
+            && let Some(tab) = self
+                .session_list()
+                .iter()
+                .find(|t| t.live() && t.section == section && t.session == session_id)
+        {
+            self.switch_tab(tab);
+        }
+    }
+
+    fn session_actions_enabled(&self) -> bool {
+        self.unlocked
+            && !self.has_dialog()
+            && !self.commands.open
+            && !self.rdp.tabs.iter().any(|t| t.is_recording())
+    }
+
+    pub(crate) fn session_shortcut(&mut self, ctx: &egui::Context) {
+        if !self.session_actions_enabled() || egui::Popup::is_any_open(ctx) {
+            return;
+        }
+        let pressed = ctx.input_mut(|input| {
+            let before = input.events.len();
+            input.events.retain(|event| !session_key(event));
+            before != input.events.len()
+        });
+        if pressed {
+            self.open_sessions(ctx);
+        }
+    }
+
+    pub(crate) fn open_sessions(&mut self, ctx: &egui::Context) {
+        if !self.session_actions_enabled() {
+            if self.rdp.tabs.iter().any(|t| t.is_recording()) {
+                self.message =
+                    "Zum Verwalten der Sitzungen bitte zuerst die Aufnahme stoppen.".into();
+            }
+            return;
+        }
+        if self.session_list().is_empty() {
+            self.message = "Keine offenen Sitzungen. Verbinde einen Server im Verzeichnis.".into();
+            return;
+        }
+        self.vnc_input.release();
+        // The terminal and VNC widgets run before the modal on this frame.
+        ctx.memory_mut(|m| m.request_focus(search_id()));
+        self.sessions.manager = Some(Manager::new(ctx));
+    }
+
+    fn flip_pin(&mut self, tab: &Tab) {
+        if let Some(labels) = self.sessions.layout.labels(&tab.key()) {
+            labels.pinned = !labels.pinned;
+            self.sessions.active_tab = None;
+        }
+    }
+
     pub(crate) fn remote_tab_strip(&mut self, ui: &mut egui::Ui) {
         let tabs = self.session_list();
-        // poll_rdp stops a recording whenever a dialog hides the desktop.
-        let recording = self.rdp.tabs.iter().any(|t| t.is_recording());
+        let enabled = self.session_actions_enabled();
         let manager = egui::Button::new((
             design::Icon::Monitor.atom(16.),
             format!("Sitzungen · {}", tabs.len()),
         ));
         if ui
-            .add_enabled(!recording, manager)
-            .on_hover_text("Sitzungen suchen, wechseln oder zusammen trennen")
+            .add_enabled(enabled, manager)
+            .on_hover_text(format!(
+                "Sitzungen suchen und organisieren · {SESSION_KEYS}"
+            ))
             .on_disabled_hover_text("Vor dem Verwalten der Sitzungen die RDP-Aufnahme stoppen.")
             .clicked()
-            && !self.has_dialog()
-            && !self.commands.open
         {
-            self.vnc_input.release();
-            ui.memory_mut(|m| m.request_focus(search_id()));
-            self.sessions.manager = Some(Manager {
-                context: ui.ctx().clone(),
-                query: String::new(),
-                plan: None,
-            });
+            self.open_sessions(ui.ctx());
         }
         let remaining = ui.available_rect_before_wrap().width();
         if remaining < 80. {
@@ -261,36 +485,121 @@ impl App {
         let reveal = self.sessions.active_tab != current;
         self.sessions.active_tab = current;
         let width = ((remaining - 2.) / tabs.len().max(1) as f32 - ui.spacing().item_spacing.x)
-            .clamp(112., 240.);
+            .clamp(124., 240.);
+        let mut action = Action::None;
         egui::ScrollArea::horizontal()
             .id_salt("remote-session-tabs")
             .max_width(remaining)
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    for tab in &tabs {
-                        let title = tab.title();
-                        let response = ui
-                            .add_enabled_ui(!tab.name.is_empty(), |ui| {
-                                design::tab_with_width(ui, tab.selected(self), &title, Some(width))
-                            })
-                            .inner
-                            .on_hover_text(&title);
-                        if reveal && tab.selected(self) {
-                            response.scroll_to_me(Some(egui::Align::Center));
-                        }
-                        if response.clicked() {
-                            self.switch_tab(tab);
-                        } else if response.middle_clicked() && tab.section != Section::Rdp {
-                            if let Some(reason) = blocked(&self.busy, tab.section == Section::Ssh) {
-                                self.error = reason.into();
-                            } else {
-                                self.close_tab(tab);
+                    for (i, tab) in tabs.iter().enumerate() {
+                        ui.push_id(tab.key().widget_id(), |ui| {
+                            let selected = tab.selected(self);
+                            let response = ui
+                                .add_enabled_ui(!tab.name.is_empty(), |ui| {
+                                    if tab.labels.pinned {
+                                        design::icon(
+                                            ui,
+                                            design::Icon::Pin,
+                                            15.,
+                                            design::Palette::new(ui.visuals().dark_mode).accent,
+                                        );
+                                    }
+                                    let limit = width - if tab.labels.pinned { 23. } else { 0. };
+                                    design::tab_with_width(
+                                        ui,
+                                        selected,
+                                        &tab.compact(),
+                                        Some(limit),
+                                    )
+                                })
+                                .inner
+                                .on_hover_text(format!(
+                                    "{}\nRechtsklick für Tabaktionen",
+                                    tab.title()
+                                ));
+                            if reveal && selected {
+                                response.scroll_to_me(Some(egui::Align::Center));
                             }
-                        }
+                            if enabled {
+                                response.context_menu(|ui| {
+                                    ui.set_max_width(320.);
+                                    ui.add(
+                                        egui::Label::new(RichText::new(tab.title()).strong())
+                                            .truncate(),
+                                    )
+                                    .on_hover_text(tab.title());
+                                    ui.separator();
+                                    if ui
+                                        .button((design::Icon::Pin.atom(16.), tab.pin_label()))
+                                        .clicked()
+                                    {
+                                        action = Action::Pin(i);
+                                    }
+                                    if ui
+                                        .button((
+                                            design::Icon::Edit.atom(16.),
+                                            "Tabname und Gruppe …",
+                                        ))
+                                        .clicked()
+                                    {
+                                        action = Action::Edit(i);
+                                    }
+                                    ui.separator();
+                                    if ui.button(tab.close_label()).clicked() {
+                                        action = Action::Review(Scope::One(i));
+                                    }
+                                    if !tab.labels.group.is_empty()
+                                        && ui
+                                            .add_enabled(
+                                                Scope::Group(i).available(&tabs),
+                                                egui::Button::new("Gruppe trennen …"),
+                                            )
+                                            .clicked()
+                                    {
+                                        action = Action::Review(Scope::Group(i));
+                                    }
+                                    if tabs.len() > 1
+                                        && ui
+                                            .add_enabled(
+                                                Scope::Others(i).available(&tabs),
+                                                egui::Button::new("Andere trennen …"),
+                                            )
+                                            .clicked()
+                                    {
+                                        action = Action::Review(Scope::Others(i));
+                                    }
+                                    if action != Action::None {
+                                        ui.close();
+                                    }
+                                });
+                            }
+                            if response.clicked() {
+                                action = Action::Switch(i);
+                            } else if enabled && response.middle_clicked() {
+                                action = Action::Review(Scope::One(i));
+                            }
+                        });
                     }
                 });
             });
+        match action {
+            Action::Switch(i) => self.switch_tab(&tabs[i]),
+            Action::Pin(i) => self.flip_pin(&tabs[i]),
+            Action::Edit(_) | Action::Review(_) => {
+                self.vnc_input.release();
+                let mut manager = Manager::new(ui.ctx());
+                manager.direct = true;
+                match action {
+                    Action::Edit(i) => manager.editor = Some(Editor::new(ui.ctx(), &tabs[i])),
+                    Action::Review(scope) => manager.plan = Some(Plan { tabs, scope }),
+                    _ => unreachable!(),
+                }
+                self.sessions.manager = Some(manager);
+            }
+            _ => {}
+        }
     }
 
     pub(crate) fn disconnect_remote(&mut self, section: Section) -> bool {
@@ -393,11 +702,36 @@ impl App {
                 }
             }
             Action::Dismiss => {}
+            Action::Edit(i) => {
+                manager.editor = Some(Editor::new(ctx, &tabs[i]));
+                self.sessions.manager = Some(manager);
+            }
+            Action::Pin(i) => {
+                self.flip_pin(&tabs[i]);
+                manager.cursor = None;
+                self.sessions.manager = Some(manager);
+            }
+            Action::Save => {
+                if let Some(editor) = manager.editor.take() {
+                    editor.save(&mut self.sessions.layout);
+                    self.sessions.active_tab = None;
+                }
+                if !manager.direct {
+                    manager.cursor = None;
+                    manager.focus = true;
+                    self.sessions.manager = Some(manager);
+                }
+            }
             Action::Review(scope) => {
                 manager.plan = Some(Plan { tabs, scope });
                 self.sessions.manager = Some(manager);
             }
             Action::Back => {
+                if manager.direct {
+                    return;
+                }
+                manager.editor = None;
+                manager.focus = true;
                 manager.plan = None;
                 self.sessions.manager = Some(manager);
             }
@@ -411,6 +745,9 @@ enum Action {
     None,
     Dismiss,
     Switch(usize),
+    Edit(usize),
+    Pin(usize),
+    Save,
     Review(Scope),
     Back,
     Confirm,
@@ -429,6 +766,18 @@ fn summary(tabs: &[Tab]) -> String {
 }
 
 impl Manager {
+    fn new(ctx: &egui::Context) -> Self {
+        Self {
+            context: ctx.clone(),
+            query: String::new(),
+            plan: None,
+            editor: None,
+            direct: false,
+            focus: true,
+            cursor: None,
+        }
+    }
+
     fn show(
         &mut self,
         ctx: &egui::Context,
@@ -437,17 +786,22 @@ impl Manager {
         busy: &HashSet<String>,
     ) -> Action {
         let response = design::modal(ctx, "sessions").show(ctx, |ui| {
-            ui.set_width(design::dialog_width(ctx, 640.));
+            ui.set_width(design::dialog_width(
+                ctx,
+                if self.editor.is_some() { 462. } else { 700. },
+            ));
             ui.spacing_mut().interact_size.y = 31.;
             let height = (ctx.content_rect().height() - 315.).clamp(70., 390.);
-            if let Some(plan) = &self.plan {
+            if let Some(edit) = self.editor.as_mut() {
+                edit.show(ui, tabs)
+            } else if let Some(plan) = &self.plan {
                 plan.confirm_ui(ui, height, tabs, busy)
             } else {
                 self.list_ui(ui, height, tabs, current, busy)
             }
         });
         if response.should_close() {
-            if self.plan.is_some() {
+            if self.plan.is_some() || self.editor.is_some() {
                 Action::Back
             } else {
                 Action::Dismiss
@@ -455,6 +809,46 @@ impl Manager {
         } else {
             response.inner
         }
+    }
+
+    // A background disconnect can remove or reorder hits between a key press
+    // and a frame. Never apply Enter to the next occupant of the old row.
+    fn choose_hit(
+        &mut self,
+        hits: &[(usize, &Tab)],
+        current: Option<usize>,
+        changed: bool,
+        up: bool,
+        down: bool,
+    ) -> Option<usize> {
+        if hits.is_empty() {
+            self.cursor = None;
+            return None;
+        }
+        let mut pos = if changed {
+            0
+        } else if let Some(key) = &self.cursor {
+            match hits.iter().position(|(_, tab)| key.matches(tab)) {
+                Some(index) => index,
+                None => {
+                    self.cursor = None;
+                    self.focus = true;
+                    return None;
+                }
+            }
+        } else {
+            hits.iter()
+                .position(|(i, _)| Some(*i) == current)
+                .unwrap_or(0)
+        };
+        if up {
+            pos = pos.saturating_sub(1);
+        }
+        if down {
+            pos = (pos + 1).min(hits.len() - 1);
+        }
+        self.cursor = Some(hits[pos].1.key());
+        Some(pos)
     }
 
     fn list_ui(
@@ -465,24 +859,49 @@ impl Manager {
         current: Option<usize>,
         busy: &HashSet<String>,
     ) -> Action {
+        use design::Icon;
         let mut action = Action::None;
-        design::dialog_header(ui, "Offene Sitzungen");
-        ui.weak(summary(tabs));
+        let has_pins = tabs.iter().any(|t| t.labels.pinned);
+        ui.horizontal_wrapped(|ui| {
+            design::dialog_header(ui, "Offene Sitzungen");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.weak(summary(tabs));
+            });
+        });
+        let (up, down) = if ui.memory(|m| m.has_focus(search_id())) {
+            ui.input_mut(|input| {
+                (
+                    input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
+                    input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
+                )
+            })
+        } else {
+            (false, false)
+        };
         let field = design::search_field(
             ui,
             egui::TextEdit::singleline(&mut self.query)
                 .id(search_id())
-                .hint_text("Name oder Protokoll")
+                .hint_text("Name, Server, Gruppe oder Protokoll")
                 .desired_width(f32::INFINITY),
-            "Sitzungen nach Name oder Protokoll suchen",
+            "Sitzungen nach Name, Server, Gruppe oder Protokoll suchen",
         );
+        if self.focus {
+            field.request_focus();
+            self.focus = false;
+        }
         let query = search::Query::new(&self.query);
-        let mut first = None;
+        let matches: Vec<_> = tabs
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| query.matches(&t.title()))
+            .collect();
+        let cursor = self.choose_hit(&matches, current, field.changed(), up, down);
         let block = |scope: Scope| {
             let ssh = tabs
                 .iter()
                 .enumerate()
-                .any(|(i, t)| scope.includes(i) && t.section == Section::Ssh);
+                .any(|(i, t)| scope.includes(tabs, i) && t.section == Section::Ssh);
             blocked(busy, ssh)
         };
         if let Some(reason) = block(Scope::All) {
@@ -495,64 +914,90 @@ impl Manager {
             list = list.vertical_scroll_offset(0.);
         }
         list.show(ui, |ui| {
-            for (i, tab) in tabs.iter().enumerate() {
-                let title = tab.title();
-                if !query.matches(&title) {
-                    continue;
-                }
-                first.get_or_insert(i);
-                ui.push_id(i, |ui| {
-                    ui.horizontal(|ui| {
-                        let controls = if tabs.len() > 1 { 270. } else { 118. };
-                        let width = (ui.available_width() - controls).max(56.);
-                        let icon=if tab.section==Section::Ssh { design::Icon::Terminal } else { design::Icon::Monitor };
-                        let button = egui::Button::selectable(current == Some(i), (icon.atom(16.),title.as_str(),egui::Atom::grow())).truncate();
-                        if ui.add_sized([width, 32.], button).on_hover_text(format!("{title} öffnen")).clicked() {
-                            action = Action::Switch(i);
-                        }
-                        let one = Scope::One(i);
-                        let label = if tab.connected {
-                            "Trennen …"
-                        } else if tab.section == Section::Rdp {
-                            "Abbrechen …"
-                        } else {
-                            "Schließen …"
-                        };
-                        if ui.add_enabled(block(one).is_none(), egui::Button::new(label).min_size(egui::vec2(110.,32.)))
-                            .accessible_name(format!("{title} · {label}")).clicked() {
-                            action = Action::Review(one);
-                        }
-                        let others = Scope::Others(i);
-                        if tabs.len() > 1 && ui.add_enabled(block(others).is_none(), egui::Button::new("Andere trennen …"))
-                            .accessible_name(format!("{title} behalten und alle anderen trennen"))
-                            .on_hover_text("Diesen Tab behalten und alle anderen trennen, auch ausgeblendete Treffer.")
-                            .clicked() {
-                            action = Action::Review(others);
-                        }
-                    });
-                });
-            }
-            if first.is_none() {
+            if matches.is_empty() {
                 ui.weak("Keine passende Sitzung.");
+            }
+            let mut last_group = None;
+            for (position, &(i, tab)) in matches.iter().enumerate() {
+                // Pinned tabs form one section, even when other members of their
+                // groups appear further down the list. Show their group inline.
+                let group = (!tab.labels.pinned).then_some(tab.labels.group.as_str());
+                if last_group != Some(group) {
+                    if last_group.is_some() {
+                        ui.separator();
+                    }
+                    match group {
+                        None => {
+                            ui.horizontal(|ui| {
+                                let color = design::Palette::new(ui.visuals().dark_mode).accent;
+                                design::icon(ui, Icon::Pin, 16., color);
+                                ui.strong("Angeheftet");
+                            });
+                        }
+                        Some("") => {}
+                        Some(name) => {
+                            let scope = Scope::Group(i);
+                            ui.horizontal(|ui| {
+                                design::icon(ui, Icon::Folder, 16., ui.visuals().weak_text_color());
+                                let width = (ui.available_width() - 175.).max(40.);
+                                ui.add_sized([width, 26.], egui::Label::new(RichText::new(name).strong()).truncate())
+                                    .on_hover_text(name);
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui
+                                        .add_enabled(
+                                            block(scope).is_none(),
+                                            egui::Button::new("Gruppe trennen …").small(),
+                                        )
+                                        .on_hover_text("Alle nicht angehefteten Tabs dieser Gruppe prüfen und trennen.")
+                                        .clicked()
+                                    {
+                                        action = Action::Review(scope);
+                                    }
+                                });
+                            });
+                        }
+                    }
+                    last_group = Some(group);
+                }
+                let selected = Some(position) == cursor;
+                let can_close = block(Scope::One(i)).is_none();
+                let others = Scope::Others(i);
+                let can_close_others = (tabs.len() > 1).then(|| others.available(tabs) && block(others).is_none());
+                let result = ui
+                    .push_id(tab.key().widget_id(), |ui| {
+                        tab.row(ui, i, selected, can_close, can_close_others, (up || down) && selected)
+                    })
+                    .inner;
+                if result != Action::None {
+                    action = result;
+                }
             }
         });
         if field.lost_focus()
             && ui.input(|input| input.key_pressed(egui::Key::Enter))
-            && let Some(i) = first
+            && let Some(&(i, _)) = cursor.and_then(|index| matches.get(index))
         {
             action = Action::Switch(i);
         }
         if !self.query.trim().is_empty() {
-            ui.small("„Alle“ und „Andere“ beziehen sich auch auf ausgeblendete Tabs.");
+            ui.small("Beim gemeinsamen Trennen zählen auch ausgeblendete Tabs.");
+        }
+        if has_pins {
+            ui.small("Angeheftete Tabs bleiben beim gemeinsamen Trennen geöffnet.");
         }
         design::dialog_footer(ui, |ui| {
             if ui.button("Schließen").clicked() {
                 action = Action::Dismiss;
             }
+            let label = if has_pins {
+                "Nicht angeheftete trennen …"
+            } else {
+                "Alle trennen …"
+            };
             if ui
                 .add_enabled(
-                    block(Scope::All).is_none(),
-                    egui::Button::new("Alle trennen …"),
+                    Scope::All.available(tabs) && block(Scope::All).is_none(),
+                    egui::Button::new(label),
                 )
                 .clicked()
             {
@@ -586,6 +1031,16 @@ impl Plan {
                 "Sitzungen trennen?"
             },
         );
+        if let Scope::Group(i) = self.scope {
+            ui.label(format!("Gruppe „{}“", self.tabs[i].labels.group));
+        }
+        if let Scope::One(i) = self.scope {
+            if self.tabs[i].labels.pinned {
+                ui.strong("Dieser Tab ist angeheftet.");
+            }
+        } else if self.tabs.iter().any(|t| t.labels.pinned) {
+            ui.label("Angeheftete Tabs bleiben geöffnet.");
+        }
         if let Scope::Others(index) = self.scope {
             ui.add(
                 egui::Label::new(format!("Bleibt geöffnet · {}", self.tabs[index].title()))
@@ -645,6 +1100,8 @@ mod tests {
             request: (section == Section::Rdp).then_some(10),
             server: "internal-id".into(),
             name: "Büro München".into(),
+            tab_id: 10,
+            labels: Labels::default(),
             number: 1,
             connected: !session.is_empty(),
         }
@@ -652,15 +1109,23 @@ mod tests {
 
     #[test]
     fn stable_duplicates_and_titles_never_show_session_or_request_ids() {
-        let mut order = vec!["old".into(), "hidden-1".into(), "hidden-2".into()];
+        let mut order = Layout::default();
+        order.sync(&mut [
+            tab(Section::Ssh, "old"),
+            tab(Section::Ssh, "hidden-1"),
+            tab(Section::Ssh, "hidden-2"),
+        ]);
         let mut tabs = [
             tab(Section::Ssh, "hidden-2"),
             tab(Section::Vnc, "hidden-3"),
             tab(Section::Ssh, "hidden-1"),
             tab(Section::Rdp, ""),
         ];
-        order_tabs(&mut order, &mut tabs);
-        assert_eq!(order, ["hidden-1", "hidden-2", "hidden-3"]);
+        order.sync(&mut tabs);
+        assert_eq!(
+            tabs.each_ref().map(|t| t.session.as_str()),
+            ["hidden-1", "hidden-2", "hidden-3", ""]
+        );
         assert_eq!(tabs[0].title(), "SSH · Büro München");
         assert_eq!(tabs[1].title(), "SSH 2 · Büro München");
         assert_eq!(tabs[2].title(), "VNC · Büro München");
@@ -726,6 +1191,209 @@ mod tests {
     }
 
     #[test]
+    fn pinning_preserves_duplicate_numbers_and_clears_after_close() {
+        let mut layout = Layout::default();
+        let mut tabs = [tab(Section::Ssh, "first"), tab(Section::Ssh, "second")];
+        layout.sync(&mut tabs);
+        let key = tabs[1].key();
+        let labels = layout.labels(&key).unwrap();
+        labels.pinned = true;
+        labels.alias = "Fehlerprotokoll".into();
+        labels.group = "Nord".into();
+        layout.sync(&mut tabs);
+        assert_eq!(tabs[0].compact(), "SSH · Fehlerprotokoll");
+        assert_eq!(tabs[1].compact(), "SSH · Büro München");
+        assert!(search::Query::new("fehlerprotokoll nord muenchen").matches(&tabs[0].title()));
+        layout.sync(&mut []);
+        assert!(layout.labels(&key).is_none());
+        let mut reopened = [tab(Section::Ssh, "third")];
+        layout.sync(&mut reopened);
+        assert!(!reopened[0].labels.pinned);
+        assert!(reopened[0].labels.alias.is_empty());
+    }
+
+    #[test]
+    fn split_view_alias_follows_the_desktop_and_never_its_replacement() {
+        let mut sessions = Sessions::default();
+        let mut tabs = [tab(Section::Rdp, "")];
+        sessions.layout.sync(&mut tabs);
+        sessions.layout.labels(&tabs[0].key()).unwrap().alias = "Wartung".into();
+        tabs[0].session = "new-worker".into();
+        tabs[0].connected = true;
+        tabs[0].request = Some(11);
+        sessions.layout.sync(&mut tabs);
+        assert_eq!(sessions.rdp_alias("internal-id"), Some("Wartung"));
+        let mut replacement = [tab(Section::Rdp, "new-session")];
+        replacement[0].tab_id = 12;
+        sessions.layout.sync(&mut replacement);
+        assert_eq!(sessions.rdp_alias("internal-id"), None);
+    }
+
+    #[test]
+    fn pins_are_excluded_from_all_others_and_group_closure() {
+        let mut tabs = vec![
+            tab(Section::Ssh, "a"),
+            tab(Section::Vnc, "b"),
+            tab(Section::Rdp, "c"),
+        ];
+        tabs[0].labels.pinned = true;
+        tabs[0].labels.group = "Filiale".into();
+        tabs[1].labels.group = "Filiale".into();
+        let mut plan = Plan {
+            tabs: tabs.clone(),
+            scope: Scope::Group(1),
+        };
+        let busy = HashSet::from(["sftp".into()]);
+        assert!(plan.reason(&tabs, &busy).is_none());
+        assert_eq!(
+            plan.targets()
+                .map(|t| t.session.as_str())
+                .collect::<Vec<_>>(),
+            ["b"]
+        );
+        plan.scope = Scope::Others(1);
+        assert_eq!(
+            plan.targets()
+                .map(|t| t.session.as_str())
+                .collect::<Vec<_>>(),
+            ["c"]
+        );
+        plan.scope = Scope::All;
+        assert_eq!(plan.targets().count(), 2);
+        plan.scope = Scope::One(0);
+        assert!(plan.reason(&tabs, &busy).is_some());
+        assert_eq!(plan.targets().count(), 1);
+        plan.scope = Scope::Group(2);
+        assert!(!plan.valid(&tabs));
+        plan.scope = Scope::Group(1);
+        tabs[1].labels.pinned = true;
+        assert!(!plan.valid(&tabs));
+        assert!(!Scope::Group(0).available(&tabs));
+        assert!(!Scope::Others(2).available(&tabs));
+    }
+
+    #[test]
+    fn active_links_exclude_connecting_and_finished_sessions() {
+        let mut t = tab(Section::Rdp, "");
+        assert!(!t.live());
+        t.connected = true;
+        assert!(!t.live());
+        t.session = "actual".into();
+        assert!(t.live());
+        t.connected = false;
+        assert!(!t.live());
+        t.connected = true;
+        t.name.clear();
+        assert!(!t.live());
+    }
+
+    #[test]
+    fn a_stale_editor_cannot_apply_its_draft_to_a_new_tab() {
+        let ctx = egui::Context::default();
+        let mut layout = Layout::default();
+        let mut tabs = [tab(Section::Rdp, "a")];
+        layout.sync(&mut tabs);
+        let editor = Editor::new(&ctx, &tabs[0]);
+        tabs[0].tab_id += 1;
+        layout.sync(&mut tabs);
+        let key = tabs[0].key();
+        layout.labels(&key).unwrap().alias = "Neue Sitzung".into();
+        editor.save(&mut layout);
+        assert_eq!(layout.labels(&key).unwrap().alias, "Neue Sitzung");
+    }
+
+    #[test]
+    fn group_order_is_natural_and_session_ids_are_protocol_scoped() {
+        let mut layout = Layout::default();
+        let mut tabs = [
+            tab(Section::Ssh, "same"),
+            tab(Section::Vnc, "same"),
+            tab(Section::Ssh, "ungrouped"),
+        ];
+        layout.sync(&mut tabs);
+        layout.labels(&tabs[0].key()).unwrap().group = "Werk 10".into();
+        layout.labels(&tabs[1].key()).unwrap().group = "Werk 2".into();
+        layout.sync(&mut tabs);
+        assert_eq!(
+            tabs.each_ref().map(|t| t.labels.group.as_str()),
+            ["Werk 2", "Werk 10", ""]
+        );
+        assert_eq!(tabs[0].section, Section::Vnc);
+        assert_eq!(tabs[1].section, Section::Ssh);
+    }
+
+    #[test]
+    fn shortcut_ignores_alt_and_key_repeats() {
+        let shortcut = |modifiers, repeat| {
+            session_key(&egui::Event::Key {
+                key: egui::Key::O,
+                physical_key: None,
+                pressed: true,
+                modifiers,
+                repeat,
+            })
+        };
+        let keys = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+        assert!(shortcut(keys, false));
+        assert!(!shortcut(keys, true));
+        assert!(!shortcut(keys | egui::Modifiers::ALT, false));
+        assert!(!shortcut(egui::Modifiers::COMMAND, false));
+    }
+
+    #[test]
+    fn identical_aliases_and_original_names_get_unique_compact_titles() {
+        let mut layout = Layout::default();
+        let mut tabs = [
+            tab(Section::Ssh, "a"),
+            tab(Section::Ssh, "b"),
+            tab(Section::Ssh, "c"),
+        ];
+        tabs[0].name = "Wartung".into();
+        tabs[1].name = "Server B".into();
+        layout.sync(&mut tabs);
+        for t in &tabs[1..] {
+            layout.labels(&t.key()).unwrap().alias = "Wartung".into();
+        }
+        layout.sync(&mut tabs);
+        assert_eq!(
+            tabs.each_ref().map(Tab::compact),
+            ["SSH · Wartung", "SSH 2 · Wartung", "SSH 3 · Wartung"]
+        );
+        layout.labels(&tabs[1].key()).unwrap().pinned = true;
+        layout.sync(&mut tabs);
+        assert_eq!(tabs[0].compact(), "SSH 2 · Wartung");
+        assert!(tabs[0].title().contains("Server B"));
+    }
+
+    #[test]
+    fn search_keeps_the_highlight_on_the_same_tab_after_a_disconnect() {
+        let tabs = [
+            tab(Section::Ssh, "a"),
+            tab(Section::Ssh, "b"),
+            tab(Section::Ssh, "c"),
+        ];
+        let hits: Vec<_> = tabs.iter().enumerate().collect();
+        let mut manager = Manager::new(&egui::Context::default());
+        assert_eq!(
+            manager.choose_hit(&hits, Some(0), false, false, true),
+            Some(1)
+        );
+        assert_eq!(
+            manager.choose_hit(&hits[1..], None, false, false, false),
+            Some(0)
+        );
+        assert_eq!(
+            manager.choose_hit(&hits[2..], None, false, false, false),
+            None
+        );
+        assert_eq!(
+            manager.choose_hit(&hits[2..], None, true, false, false),
+            Some(0)
+        );
+        assert_eq!(manager.choose_hit(&[], None, false, false, false), None);
+    }
+
+    #[test]
     fn compact_dialog_does_not_confirm_by_opening_or_searching() {
         let ctx = egui::Context::default();
         let tabs = vec![
@@ -733,11 +1401,8 @@ mod tests {
             tab(Section::Vnc, "b"),
             tab(Section::Rdp, ""),
         ];
-        let mut manager = Manager {
-            context: ctx.clone(),
-            query: "ssh".into(),
-            plan: None,
-        };
+        let mut manager = Manager::new(&ctx);
+        manager.query = "ssh".into();
         for stage in 0..2 {
             if stage == 1 {
                 manager.plan = Some(Plan {

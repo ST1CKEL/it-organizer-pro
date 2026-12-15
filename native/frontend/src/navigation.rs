@@ -295,6 +295,7 @@ impl App {
     }
 
     fn sidebar_body(&mut self, ui: &mut egui::Ui) {
+        let sessions = directory_actions::group_sessions(self.server_sessions());
         let mut list = self.take_server_list();
         let directory_changed = self.refresh_directory(&mut list);
         let palette = design::Palette::new(ui.visuals().dark_mode);
@@ -638,11 +639,20 @@ impl App {
                     }
                     TreeRow::Server(entry) => &list.entries[entry],
                 };
+                let links = sessions.get(&entry.id)
+                    .filter(|_| !entry.archived)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default();
+                let entry_rect = if links.is_empty() {
+                    rect
+                } else {
+                    rect.with_max_x(rect.right() - directory_actions::SESSION_BUTTON_WIDTH - 12.)
+                };
                 let response = ui
                     .scope_builder(
                         egui::UiBuilder::new()
                             .id_salt(("server-row", &entry.id))
-                            .max_rect(rect),
+                            .max_rect(entry_rect),
                         |ui| {
                             let last_child = !matches!(list.rows.get(i + 1), Some(TreeRow::Server(_)));
                             server_row(
@@ -661,10 +671,13 @@ impl App {
                 } else { response };
                 if !entry.environment.is_empty() && entry.environment != "Unbekannt" {
                     let c = directory_actions::environment_color(&entry.environment, &palette);
-                    let x = response.rect.right() - 3.0;
+                    let x = rect.right() - 3.0;
                     ui.painter().vline(x, response.rect.top()+7.0..=response.rect.bottom()-7.0, (3.0,c));
                 }
-                self.server_context(&response, entry);
+                if !links.is_empty() {
+                    self.directory_session_jump(ui, rect, &entry.name, links);
+                }
+                self.server_context(&response, entry, links);
                 if selected && self.search.focus_selected_row {
                     response.request_focus();
                     self.search.focus_selected_row = false;

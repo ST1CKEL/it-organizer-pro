@@ -1,8 +1,95 @@
 use super::*;
+use remote_tabs::SessionLink;
 use design::Icon;
+use std::collections::HashMap;
 
 #[derive(Clone)]
 pub(super) struct ServerDrag(pub String, pub u64);
+
+pub(super) fn group_sessions(tabs: Vec<SessionLink>) -> HashMap<String, Vec<SessionLink>> {
+    let mut groups = HashMap::<String, Vec<SessionLink>>::new();
+    for tab in tabs {
+        if !tab.server.is_empty() && !tab.session.is_empty() {
+            groups.entry(tab.server.clone()).or_default().push(tab);
+        }
+    }
+    groups
+}
+
+// Keep clicks bound to the displayed sessions. If a connection ends while the
+// menu is open, a connect action must never move into the old target's place.
+fn session_set(id: egui::Id, links: &[SessionLink]) -> egui::Id {
+    links.iter().fold(id, |id, link| {
+        id.with((link.section.as_str(), &link.session))
+    })
+}
+
+fn session_choices<'a>(ui: &mut egui::Ui, links: &'a [SessionLink]) -> Option<&'a SessionLink> {
+    ui.set_max_width(320.);
+    ui.weak("Zur Sitzung wechseln");
+    let mut choice = None;
+    egui::ScrollArea::vertical()
+        .max_height(122.)
+        .auto_shrink([true, true])
+        .show(ui, |ui| {
+            for link in links {
+                let icon = if link.section == Section::Ssh {
+                    Icon::Terminal
+                } else {
+                    Icon::Monitor
+                };
+                let button = egui::Button::new((icon.atom(16.), link.title.as_str())).truncate();
+                if ui.add(button).on_hover_text(&link.title).clicked() {
+                    choice = Some(link);
+                    ui.close();
+                }
+            }
+        });
+    choice
+}
+
+pub(super) const SESSION_BUTTON_WIDTH: f32 = 44.;
+
+fn session_button<'a>(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    name: &str,
+    links: &'a [SessionLink],
+) -> Option<&'a SessionLink> {
+    let (first, rest) = links.split_first()?;
+    let mut badge = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt(session_set(ui.scope_id().with("session-jump"), links))
+            .max_rect(rect),
+    );
+    badge.spacing_mut().button_padding = egui::vec2(3., 1.);
+    badge.spacing_mut().item_spacing.x = 3.;
+    badge.spacing_mut().interact_size = rect.size();
+    let palette = design::Palette::new(ui.visuals().dark_mode);
+    let inactive = &mut badge.visuals_mut().widgets.inactive;
+    inactive.weak_bg_fill = palette.selected;
+    inactive.fg_stroke.color = palette.accent;
+    inactive.bg_stroke = egui::Stroke::NONE;
+    let hint = if rest.is_empty() {
+        format!("Zur offenen Sitzung wechseln\n{}", first.title)
+    } else {
+        format!("{} offene Sitzungen · Sitzung auswählen", links.len())
+    };
+    let button = egui::Button::new((Icon::Monitor.atom(16.), links.len().to_string()));
+    let response = badge
+        .add_sized(rect.size(), button)
+        .accessible_name(format!("{name}, {hint}"))
+        .on_hover_text(hint);
+    if rest.is_empty() {
+        return response.clicked().then_some(first);
+    }
+    let popup = egui::Popup::menu(&response);
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_has_popup(egui::accesskit::HasPopup::Menu);
+        node.set_expanded(popup.is_open());
+    });
+    popup.show(|ui| session_choices(ui, links))?.inner
+}
 
 pub(super) fn environment_color(env: &str, palette: &design::Palette) -> egui::Color32 {
     match search::normalize(env).trim() {
@@ -14,6 +101,22 @@ pub(super) fn environment_color(env: &str, palette: &design::Palette) -> egui::C
 }
 
 impl App {
+    pub(super) fn directory_session_jump(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: egui::Rect,
+        name: &str,
+        links: &[SessionLink],
+    ) {
+        let rect = egui::Rect::from_center_size(
+            row.right_center() - egui::vec2(SESSION_BUTTON_WIDTH * 0.5 + 8., 0.),
+            egui::vec2(SESSION_BUTTON_WIDTH, (row.height() - 2.).min(28.)),
+        );
+        if let Some(link) = session_button(ui, rect, name, links) {
+            self.focus_session(link.section, &link.session);
+        }
+    }
+
     pub(super) fn connect_entry(&mut self, id: &str, requested: &str) {
         let Some(server) = self.snapshot["servers"]
             .as_array()
@@ -44,8 +147,14 @@ impl App {
         }
     }
 
-    pub(super) fn server_context(&mut self, response: &egui::Response, entry: &server_list::Entry) {
-        response.context_menu(|ui| {
+    pub(super) fn server_context(
+        &mut self,
+        response: &egui::Response,
+        entry: &server_list::Entry,
+        links: &[SessionLink],
+    ) {
+        let id = session_set(egui::Popup::default_response_id(response), links);
+        egui::Popup::context_menu(response).id(id).show(|ui| {
             let Some(server) = self.snapshot["servers"]
                 .as_array()
                 .into_iter()
@@ -59,6 +168,12 @@ impl App {
             ui.add(egui::Label::new(RichText::new(&entry.name).strong()).truncate());
             ui.separator();
             if !entry.archived {
+                if !links.is_empty() {
+                    if let Some(link) = session_choices(ui, links) {
+                        self.focus_session(link.section, &link.session);
+                    }
+                    ui.separator();
+                }
                 let protocol = s(&server, "protocol");
                 if matches!(protocol.as_str(), "SSH" | "RDP")
                     && ui.button(format!("{protocol} verbinden")).clicked()
@@ -275,5 +390,68 @@ impl App {
         if let Some(id) = open {
             self.open_directory_server(id, false, Section::Connections);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn server_links_keep_tab_order_and_never_merge_servers_with_the_same_title() {
+        let links = group_sessions(vec![
+            SessionLink::fixture("a", "SSH · Test", Section::Ssh, "1"),
+            SessionLink::fixture("b", "SSH · Test", Section::Ssh, "2"),
+            SessionLink::fixture("a", "RDP · Test", Section::Rdp, ""),
+            SessionLink::fixture("a", "VNC · Test", Section::Vnc, "3"),
+        ]);
+        assert_eq!(links["a"].len(), 2);
+        assert_eq!(links["a"][0].session, "1");
+        assert_eq!(links["a"][1].section, Section::Vnc);
+        assert_eq!(links["b"].len(), 1);
+        assert_eq!(links["b"][0].session, "2");
+    }
+
+    #[test]
+    fn session_button_only_jumps_to_a_single_unchanged_target() {
+        let ctx = egui::Context::default();
+        let links = group_sessions(vec![
+            SessionLink::fixture("a", "SSH · Test", Section::Ssh, "1"),
+            SessionLink::fixture("a", "SSH 2 · Test", Section::Ssh, "2"),
+        ]);
+        let links = &links["a"];
+        let rect =
+            egui::Rect::from_min_size(egui::pos2(150., 12.), egui::vec2(SESSION_BUTTON_WIDTH, 26.));
+        let frame = |targets: &[SessionLink], pressed: Option<bool>| {
+            let mut input = egui::RawInput::default();
+            if let Some(pressed) = pressed {
+                input.events.push(egui::Event::PointerMoved(rect.center()));
+                input.events.push(egui::Event::PointerButton {
+                    pos: rect.center(),
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+            let mut choice = None;
+            let mut output = ctx.run_ui(input, |ui| {
+                choice = session_button(ui, rect, "Test", targets).map(|link| link.session.clone());
+            });
+            output.textures_delta.clear();
+            choice
+        };
+        assert_eq!(frame(&[], None), None);
+        frame(&links[..1], None);
+        assert_eq!(frame(&links[..1], Some(true)), None);
+        assert_eq!(frame(&links[..1], Some(false)).as_deref(), Some("1"));
+        frame(&links[..1], Some(true));
+        assert_eq!(frame(&links[1..], Some(false)), None);
+        frame(links, None);
+        frame(links, Some(true));
+        assert_eq!(frame(links, Some(false)), None);
+        assert!(egui::Popup::is_any_open(&ctx));
+        assert_eq!(frame(&links[1..], None), None);
+        frame(&links[1..], None);
+        assert!(!egui::Popup::is_any_open(&ctx));
     }
 }

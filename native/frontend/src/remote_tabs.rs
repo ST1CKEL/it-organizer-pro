@@ -4,12 +4,27 @@ use super::*;
 #[path = "session_manager.rs"]
 mod manager;
 
+/// Only display text and stable routing information leave the session manager.
+pub(super) struct SessionLink {
+    pub server: String,
+    pub title: String,
+    pub section: Section,
+    pub session: String,
+}
+
+#[cfg(test)]
+impl SessionLink {
+    pub(super) fn fixture(server: &str, title: &str, section: Section, session: &str) -> Self {
+        Self { server: server.into(), title: title.into(), section, session: session.into() }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Sessions {
     ssh: Vec<Shell>,
     vnc: Vec<Viewer>,
     pub files: Option<Value>,
-    pub order: Vec<String>,
+    layout: manager::Layout,
     manager: Option<manager::Manager>,
     active_tab: Option<(Section, String, Option<u64>)>,
     closing: std::collections::VecDeque<(&'static str, String)>,

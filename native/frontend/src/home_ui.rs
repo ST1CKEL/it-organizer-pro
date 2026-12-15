@@ -11,6 +11,7 @@ pub(super) struct HomeIndex {
     open: usize,
     servers: Vec<usize>,
     reminders: Vec<(usize, usize)>,
+    pending: Option<SingleClick>,
 }
 
 impl HomeIndex {
@@ -58,6 +59,7 @@ impl HomeIndex {
             open,
             servers: quick,
             reminders,
+            pending: None,
         }
     }
 }
@@ -71,6 +73,8 @@ enum Action {
     Add,
     QuickRdp,
     Server(usize, Section),
+    Connect(usize),
+    Focus(Section, String),
     Agenda,
     Open(Section),
     Package,
@@ -79,6 +83,9 @@ enum Action {
 
 impl App {
     pub(super) fn show_home(&mut self) {
+        if let Some(index) = &mut self.home_index {
+            index.pending = None;
+        }
         self.section = Section::Home;
         self.selected.clear();
     }
@@ -127,22 +134,27 @@ impl App {
             shortcuts(ui, true, &mut action);
         } else if !empty {
             self.recent_panel(ui);
-        shortcuts(ui, false, &mut action);
+            shortcuts(ui, false, &mut action);
         }
         self.home_action(action, archived);
     }
 
     pub(super) fn home(&mut self, ui: &mut egui::Ui) {
         self.expiry_reminders(ui);
+        let sessions = self.server_sessions();
         let servers = self.snapshot["servers"]
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or_default();
         let editable = self.can_edit();
+        let interactive = !self.has_dialog() && !self.commands.open;
         let index = self
             .home_index
             .get_or_insert_with(|| HomeIndex::new(servers));
         let mut action = None;
+        if !interactive {
+            index.pending = None;
+        }
         if index.active == 0 {
             self.empty_server_view(ui);
             return;
@@ -157,11 +169,11 @@ impl App {
         let frame = design::surface(ui).inner_margin(10);
         if width >= 760.0 {
             design::paired_surfaces(ui, frame, 0.55, |left, right| {
-                quick_servers(left, index, servers, &mut action);
+                quick_servers(left, index, servers, &sessions, &mut action);
                 agenda(right, index, servers, today, &mut action);
             });
         } else {
-            frame.show(ui, |ui| quick_servers(ui, index, servers, &mut action));
+            frame.show(ui, |ui| quick_servers(ui, index, servers, &sessions, &mut action));
             ui.add_space(12.0);
             frame.show(ui, |ui| agenda(ui, index, servers, today, &mut action));
         }
@@ -183,6 +195,13 @@ impl App {
             Some(Action::Server(i, section)) => {
                 let id = text(&self.snapshot["servers"][i], "id").to_owned();
                 self.open_directory_server(id, false, section);
+            }
+            Some(Action::Connect(i)) => {
+                let id = text(&self.snapshot["servers"][i], "id").to_owned();
+                self.connect_entry(&id, "");
+            }
+            Some(Action::Focus(section, session)) => {
+                self.focus_session(section, &session);
             }
             Some(Action::Open(section)) => self.section = section,
             Some(Action::Package) => self.file_form(
@@ -391,13 +410,148 @@ fn row_text(ui: &egui::Ui, rect: egui::Rect, title: &str, detail: &str) {
     );
 }
 
+// A plain click changes the entire view. Wait for the second click only on
+// pointer-driven rows with a shortcut, so it cannot land on a different screen.
+struct SingleClick {
+    index: usize,
+    session: Option<String>,
+    deadline: f64,
+    frame: u64,
+}
+
+use super::remote_tabs::SessionLink as Session;
+
+struct Shortcut<'a> {
+    protocol: &'a str,
+    tab: Option<&'a Session>,
+}
+
+impl<'a> Shortcut<'a> {
+    fn for_server(server: &'a Value, sessions: &'a [Session]) -> Option<Self> {
+        let protocol = text(server, "protocol");
+        let id = text(server, "id");
+        let tab = sessions
+            .iter()
+            .filter(|t| t.server == id && !t.session.is_empty())
+            .min_by_key(|t| tab_protocol(t.section) != protocol);
+        let protocol = tab.map_or(protocol, |t| tab_protocol(t.section));
+        matches!(protocol, "SSH" | "RDP" | "VNC").then_some(Self { protocol, tab })
+    }
+
+    fn action(&self, index: usize) -> Action {
+        match self.tab {
+            Some(tab) => Action::Focus(tab.section, tab.session.clone()),
+            None => Action::Connect(index),
+        }
+    }
+
+    fn label(&self) -> String {
+        if self.tab.is_some() {
+            format!("Zum {}-Tab", self.protocol)
+        } else {
+            format!("{} verbinden", self.protocol)
+        }
+    }
+
+    fn button(&self, ui: &mut egui::Ui, width: f32, server: &Value) -> egui::Response {
+        let icon = if self.protocol == "SSH" { Icon::Terminal } else { Icon::Monitor };
+        let label = self.label();
+        let name = text(server, "name");
+        let project = text(server, "project");
+        let mut tooltip = match self.tab {
+            Some(tab) => format!("Zur offenen Sitzung wechseln · {}", tab.title),
+            None => format!("{label} · {name}"),
+        };
+        tooltip.push_str(&format!("\n{}", text(server, "host")));
+        if !project.is_empty() {
+            tooltip.push_str(&format!(" · {project}"));
+        }
+        let caption = if width >= 140.0 {
+            label.as_str()
+        } else if self.tab.is_some() {
+            "Zum Tab"
+        } else {
+            self.protocol
+        };
+        let p = design::Palette::new(ui.visuals().dark_mode);
+        let button = if width >= 140.0 {
+            egui::Button::new((icon.atom(16.0), caption))
+        } else if width >= 80.0 {
+            egui::Button::new(caption)
+        } else {
+            egui::Button::new(icon.atom(16.0))
+        };
+        let button = if self.tab.is_some() { button.fill(p.selected) } else { button };
+        ui.spacing_mut().button_padding.x = 6.0;
+        ui.add_sized([width, ui.spacing().interact_size.y], button)
+            .accessible_name(format!("{label} · {name}"))
+            .on_hover_text(tooltip)
+    }
+}
+
+fn tab_protocol(section: Section) -> &'static str {
+    match section {
+        Section::Ssh => "SSH",
+        Section::Rdp => "RDP",
+        Section::Vnc => "VNC",
+        _ => "",
+    }
+}
+
+fn shortcut_click(
+    row: &egui::Response,
+    index: usize,
+    target: &Shortcut<'_>,
+    pending: &mut Option<SingleClick>,
+) -> Option<Action> {
+    let details = Action::Server(index, Section::Overview);
+    let frame = row.ctx.cumulative_frame_nr();
+    let now = row.ctx.input(|i| i.time);
+    let session = target.tab.map(|t| t.session.as_str());
+    if row.clicked_by(egui::PointerButton::Primary) {
+        if row.double_clicked() && pending.as_ref().is_some_and(|p| {
+            p.index == index && p.session.as_deref() == session && frame <= p.frame + 1
+        }) {
+            *pending = None;
+            return Some(target.action(index));
+        }
+        let delay = row.ctx.options(|o| o.input_options.max_double_click_delay);
+        *pending = Some(SingleClick {
+            index,
+            session: session.map(str::to_owned),
+            deadline: now + delay,
+            frame,
+        });
+        row.ctx.request_repaint_after_secs(delay as f32);
+    } else if row.clicked() {
+        *pending = None;
+        return Some(details);
+    } else if let Some(p) = pending && p.index == index {
+        if !row.enabled() || frame > p.frame + 1 || row.clicked_elsewhere() || row.ctx.input(|i| {
+            !i.focused || !i.keys_down.is_empty() || i.smooth_scroll_delta() != egui::Vec2::ZERO
+                || (i.pointer.any_pressed() && !row.contains_pointer())
+        }) {
+            *pending = None;
+        } else if now >= p.deadline && !row.is_pointer_button_down_on() {
+            *pending = None;
+            return Some(details);
+        } else {
+            p.frame = frame;
+            if p.deadline > now {
+                row.ctx.request_repaint_after_secs((p.deadline - now) as f32);
+            }
+        }
+    }
+    None
+}
+
 fn quick_servers(
     ui: &mut egui::Ui,
-    index: &HomeIndex,
+    index: &mut HomeIndex,
     servers: &[Value],
+    sessions: &[Session],
     action: &mut Option<Action>,
 ) {
-    let p = design::Palette::new(ui.visuals().dark_mode);
     ui.set_width(ui.available_width());
     ui.spacing_mut().item_spacing.y = 0.0;
     if section_header(ui, "Schnellzugriff", Icon::Search, "Server suchen") {
@@ -405,59 +559,82 @@ fn quick_servers(
     }
     for &i in &index.servers {
         let server = &servers[i];
-        let name = text(server, "name");
-        let host = text(server, "host");
-        let project = text(server, "project");
-        let favorite = server["favorite"] == true;
         ui.separator();
         ui.push_id(text(server, "id"), |ui| {
             let height = if ui.spacing().interact_size.y <= 28.0 { 52.0 } else { 64.0 };
-            if ui.available_width() < 280.0 {
-                let row = navigation::server_row(
-                    ui, name, host, favorite, height, navigation::RowLayout::Shortcut,
-                );
-                if row.clicked() {
+            let Some(target) = Shortcut::for_server(server, sessions) else {
+                if quick_details(ui, server, height).clicked() {
                     *action = Some(Action::Server(i, Section::Overview));
                 }
                 return;
-            }
-            let mut description = format!("Server öffnen · {name}\n{host}");
-            if !project.is_empty() {
-                description.push_str(&format!("\nSammlung · {project}"));
-            }
-            if favorite {
-                description.push_str("\nFavorit");
-            }
-            let row = item_row(ui, height, description);
-            let rect = row.rect;
-            let tile = egui::Rect::from_center_size(
-                rect.left_center() + egui::vec2(30.0, 0.0),
-                egui::Vec2::splat(36.0),
-            );
-            design::icon_tile(ui, tile, Icon::Server);
-            let mut body = rect.with_min_x(tile.right() + 12.0).with_max_x(rect.right() - 34.0);
-            if favorite {
-                let star = egui::Rect::from_center_size(
-                    body.right_center() - egui::vec2(8.0, 0.0),
-                    egui::Vec2::splat(16.0),
-                );
-                Icon::Star.paint(ui.painter(), star, p.warning);
-            }
-            body.max.x -= 28.0;
-            if !project.is_empty() && body.width() > 266.0 {
-                let project_width = (body.width() * 0.36).min(168.0);
-                let project_column = body.with_min_x(body.right() - project_width);
-                navigation::tree_label(
-                    ui, project, egui::TextStyle::Small, p.secondary, project_column,
-                );
-                body.max.x = project_column.left() - 8.0;
-            }
-            row_text(ui, body.shrink2(egui::vec2(0.0, (height - 40.0) / 2.0)), name, host);
-            if row.clicked() {
-                *action = Some(Action::Server(i, Section::Overview));
-            }
+            };
+            let width = ui.available_width();
+            let button_width = if width >= 350.0 { 146.0 } else if width >= 238.0 { 84.0 } else { 38.0 };
+            ui.horizontal(|ui| {
+                let size = egui::vec2(width - button_width - ui.spacing().item_spacing.x, height);
+                let layout = egui::Layout::top_down(egui::Align::Min);
+                let row = ui.allocate_ui_with_layout(size, layout, |ui| {
+                    quick_details(ui, server, height)
+                }).inner.on_hover_text(format!("Doppelklick · {}", target.label()));
+                if let Some(next) = shortcut_click(&row, i, &target, &mut index.pending) {
+                    *action = Some(next);
+                }
+                let session = target.tab.map(|t| t.session.as_str());
+                let button = ui.push_id(("open", session), |ui| {
+                    target.button(ui, button_width, server)
+                }).inner;
+                if button.clicked() {
+                    index.pending = None;
+                    *action = Some(target.action(i));
+                }
+            });
         });
     }
+}
+
+fn quick_details(ui: &mut egui::Ui, server: &Value, height: f32) -> egui::Response {
+    let p = design::Palette::new(ui.visuals().dark_mode);
+    let name = text(server, "name");
+    let host = text(server, "host");
+    let project = text(server, "project");
+    let favorite = server["favorite"] == true;
+    if ui.available_width() < 245.0 {
+        return navigation::server_row(
+            ui, name, host, favorite, height, navigation::RowLayout::Shortcut,
+        );
+    }
+    let mut description = format!("Server öffnen · {name}\n{host}");
+    if !project.is_empty() {
+        description.push_str(&format!("\nSammlung · {project}"));
+    }
+    if favorite {
+        description.push_str("\nFavorit");
+    }
+    let row = item_row(ui, height, description);
+    let rect = row.rect;
+    let tile = egui::Rect::from_center_size(
+        rect.left_center() + egui::vec2(30.0, 0.0),
+        egui::Vec2::splat(36.0),
+    );
+    design::icon_tile(ui, tile, Icon::Server);
+    let mut body = rect.with_min_x(tile.right() + 12.0).with_max_x(rect.right() - 34.0);
+    if favorite {
+        let star = egui::Rect::from_center_size(
+            body.right_center() - egui::vec2(8.0, 0.0),
+            egui::Vec2::splat(16.0),
+        );
+        Icon::Star.paint(ui.painter(), star, p.warning);
+    }
+    // Reserve the same column so collection names align with and without a favorite.
+    body.max.x -= 24.0;
+    if !project.is_empty() && body.width() > 205.0 {
+        let project_width = (body.width() * 0.38).min(168.0);
+        let project_column = body.with_min_x(body.right() - project_width);
+        navigation::tree_label(ui, project, egui::TextStyle::Small, p.secondary, project_column);
+        body.max.x = project_column.left() - 8.0;
+    }
+    row_text(ui, body.shrink2(egui::vec2(0.0, (height - 40.0) / 2.0)), name, host);
+    row
 }
 
 fn date_tile(ui: &egui::Ui, rect: egui::Rect, due: &str, color: egui::Color32) {
@@ -597,6 +774,84 @@ mod tests {
             } else {
                 assert!(matches!(action, Some(Action::Open(Section::Templates))));
             }
+        }
+    }
+
+    #[test]
+    fn shortcut_prefers_the_open_default_protocol_and_never_uses_an_empty_tab() {
+        let server = json!({"id":"db","protocol":"RDP"});
+        let sessions = [
+            Session::fixture("other", "Other", Section::Rdp, "unrelated"),
+            Session::fixture("db", "Opening", Section::Rdp, ""),
+            Session::fixture("db", "Viewer", Section::Vnc, "viewer"),
+            Session::fixture("db", "Desktop", Section::Rdp, "desktop"),
+        ];
+        let target = |n| Shortcut::for_server(&server, &sessions[..n]).unwrap().action(0);
+        assert!(matches!(target(2), Action::Connect(0)));
+        assert!(matches!(target(3), Action::Focus(Section::Vnc, id) if id == "viewer"));
+        assert!(matches!(target(4), Action::Focus(Section::Rdp, id) if id == "desktop"));
+        assert!(Shortcut::for_server(&json!({"protocol":"HTTPS"}), &[]).is_none());
+    }
+
+    #[test]
+    fn home_shortcuts_keep_details_and_connections_separate() {
+        let servers = [json!({"id":"db","protocol":"SSH","name":"Database","host":"db.example","favorite":true})];
+        let sessions = [Session::fixture("db", "Console", Section::Ssh, "shell")];
+        for width in [220.0, 320.0, 430.0, 620.0] {
+            let ctx = egui::Context::default();
+            ctx.set_fonts(crate::fonts::definitions());
+            let mut index = HomeIndex::new(&servers);
+            let mut target = egui::Pos2::ZERO;
+            let mut frame = |time: f64, pressed: Option<bool>, button: bool, tabs: &[Session]| {
+                let mut input = egui::RawInput { time: Some(time), ..Default::default() };
+                if let Some(pressed) = pressed {
+                    input.events.push(egui::Event::PointerMoved(target));
+                    input.events.push(egui::Event::PointerButton {
+                        pos: target, button: egui::PointerButton::Primary, pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                }
+                let mut action = None;
+                let mut output = ctx.run_ui(input, |ui| {
+                    ui.set_width(width);
+                    quick_servers(ui, &mut index, &servers, tabs, &mut action);
+                    let rect = ui.min_rect();
+                    assert!(rect.width() <= width + 1.0, "row width {} exceeds {width}", rect.width());
+                    target = egui::pos2(
+                        if button { rect.right() - 18.0 } else { rect.left() + 55.0 },
+                        rect.bottom() - 29.0,
+                    );
+                });
+                output.textures_delta.clear();
+                action
+            };
+            // One ordinary click may open details, never a connection.
+            assert!(frame(0., None, false, &[]).is_none());
+            assert!(frame(0.1, Some(true), false, &[]).is_none());
+            assert!(frame(0.2, Some(false), false, &[]).is_none());
+            assert!(matches!(frame(0.6, None, false, &[]), Some(Action::Server(0, Section::Overview))));
+            // Double click starts exactly one connection, with no pending navigation afterwards.
+            for (time, down) in [(1., true), (1.05, false), (1.10, true)] {
+                assert!(frame(time, Some(down), false, &[]).is_none());
+            }
+            assert!(matches!(frame(1.15, Some(false), false, &[]), Some(Action::Connect(0))));
+            assert!(frame(1.6, None, true, &[]).is_none());
+            assert!(frame(2., Some(true), true, &[]).is_none());
+            assert!(matches!(frame(2.05, Some(false), true, &[]), Some(Action::Connect(0))));
+            assert!(frame(2.6, None, true, &sessions).is_none());
+            assert!(frame(3., Some(true), true, &sessions).is_none());
+            assert!(matches!(frame(3.05, Some(false), true, &sessions),
+                Some(Action::Focus(Section::Ssh, id)) if id == "shell"));
+            // If that session disappears mid-gesture, the user did not request a new connection.
+            assert!(frame(4., Some(true), true, &sessions).is_none());
+            assert!(frame(4.05, Some(false), true, &[]).is_none());
+            // A second row click after a disconnection must also stay local.
+            assert!(frame(4.6, None, false, &sessions).is_none());
+            assert!(frame(5., Some(true), false, &sessions).is_none());
+            assert!(frame(5.05, Some(false), false, &sessions).is_none());
+            assert!(frame(5.10, Some(true), false, &[]).is_none());
+            assert!(frame(5.15, Some(false), false, &[]).is_none());
+            assert!(matches!(frame(5.6, None, false, &[]), Some(Action::Server(0, Section::Overview))));
         }
     }
 

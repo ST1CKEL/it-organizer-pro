@@ -527,7 +527,8 @@ impl App {
     }
 
     fn ssh_terminal(&mut self, ui: &mut egui::Ui, here: bool) {
-        let actions = self.terminal.ui(ui, here);
+        let local_input = self.has_dialog() || self.commands.open;
+        let actions = self.terminal.ui(ui, here && !local_input);
         self.ssh_pending.extend(actions.input);
         if let Some((columns, rows)) = actions.resized && !self.ssh_session.is_empty() {
             self.call(
@@ -774,7 +775,11 @@ impl App {
             ));
         }
         if let Some(texture) = &self.vnc_texture {
-            self.vnc_input.desktop(ui, texture, true);
+            if self.has_dialog() || self.commands.open || egui::Popup::is_any_open(ui.ctx()) {
+                self.vnc_input.desktop_region(ui, texture, false, 0, false, true);
+            } else {
+                self.vnc_input.desktop(ui, texture, true);
+            }
         } else {
             ui.spinner();
             ui.label("Desktop wird geladen …");

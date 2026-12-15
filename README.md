@@ -12,7 +12,7 @@ Der Quellstand auf `main` enthält Funktionen, die in den [stabilen Downloads](n
 
 | Aufgabe | Einstieg |
 | --- | --- |
-| Mehrere Server gleichzeitig bedienen | [Sitzungen suchen und trennen](native/rdp/README.md#mehrere-sitzungen-verwalten), [SSH, VNC und SFTP](native/README.md#serverarbeitsfläche-terminal-und-vnc) |
+| Mehrere Server gleichzeitig bedienen | [Sitzungen suchen, anheften und gruppieren](native/rdp/README.md#mehrere-sitzungen-verwalten), [SSH, VNC und SFTP](native/README.md#serverarbeitsfläche-terminal-und-vnc) |
 | Windows-Server verbinden | [.rdp-Datei übernehmen](native/rdp/IMPORT.md), [RDP-Tabs mit FreeRDP und RD-Gateway](native/rdp/README.md) |
 | Passwörter, Schlüssel und TOTP verwalten | [Tresore, Sicherheit und Import](native/PASSWORTMANAGER.md) |
 | Server und Zugänge gemeinsam pflegen | [Teamdienst selbst betreiben](native/team/README.md), [Gruppen und Rechte](native/TEAM-MCP.md) |
@@ -35,6 +35,8 @@ Wähle im [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) das Paket fü
 Für den Umzug von einem anderen Gerät oder von IT-Organizer Classic öffnest du am Sperrbildschirm **Sicherung wiederherstellen**. Prüfe die Vorschau vor der Bestätigung. Beim Wiederherstellen ersetzt die App den lokalen Zielbestand. [Einrichten und umziehen](native/README.md#einrichten-und-umziehen) · [Wiederherstellung im Detail](native/README.md#formatwechsel-und-wiederherstellung)
 
 ## Mit dem Organizer arbeiten
+
+In der Entwicklungsvorschau öffnet ein Klick auf einen Server im **Schnellzugriff** die Details. Ein Doppelklick verbindet dich oder bringt dich zum laufenden Tab. Das Monitorsymbol neben dem Server im Verzeichnis zeigt alle offenen Sitzungen dieses Servers.
 
 [Funktionsvergleich mit Remote Desktop Manager und offene Punkte](docs/RDM-VERGLEICH.md)
 
