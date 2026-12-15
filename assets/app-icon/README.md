@@ -1,21 +1,29 @@
-# IT-Organizer Pro: Serverregister
+# Schlüsselsignal für IT-Organizer Pro
 
-Eigenständiges Produktzeichen der nativen Desktop-App: drei versetzte Registerelemente mit zwei Servereinschüben. Die grüne Staffelung greift die Fluent-Farben der App auf. Das unveränderte Herausgeberlogo bleibt unter `assets/stickelbroeck-mark.png` und erscheint in der App-Info.
+![Produktzeichen auf dunklem und hellem Grund](preview.png)
 
-## Quelldateien und Exporte
+Das sechseckige **O** bildet den Rahmen. Das **i** trägt einen schrägen Einschnitt wie ein Schlüssel. Sein gelbgrüner Punkt erinnert an die Statusleuchte eines Servers. Auf dem Sperrbildschirm erscheint das gleiche Motiv auf dem oberen Servermodul.
 
-- `it-organizer.svg`: Master mit 1024 × 1024 Einheiten, transparentem Hintergrund, Lichtkanten und dezenten Tiefenschatten.
-- `it-organizer-small.svg`: vereinfachte, kräftigere Silhouette für 16, 24 und 32 Pixel.
-- `icon-*.png`: RGBA-Dateien mit 16, 24, 32, 48, 64, 128, 256, 512 und 1024 Pixeln.
-- `it-organizer.ico`: sieben einzelne, optisch passende Größen von 16 bis 256 Pixeln für die Windows-EXE.
-- `it-organizer.icns`: Standard- und Retina-Repräsentationen von 16 bis 1024 Pixeln für das macOS-Bundle.
-- `preview.png`: große Ansichten und Desktop-Größen in tatsächlicher Auflösung auf hellen und dunklen Flächen.
+## Herkunft und Lizenz
 
-Palette: Tannengrün `#06462D`, Smaragdgrün `#058452`, Mintgrün `#52DB95`, Lichtkante `#DDFFF0`. Schrift gehört ausschließlich zur Vorschautafel; das Icon selbst enthält keine Schrift.
+Die Vektordateien wurden für dieses Projekt mit KI-Unterstützung direkt als SVG-Code entworfen. Die Formen bestehen aus selbst definierten Pfaden und Farbverläufen. Das Zeichen enthält weder externe Bilder noch Schriftzeichen, Vorlagen oder fremde Symbolbibliotheken. Die Vorschautafel verwendet das im Projekt enthaltene [Red Hat Text](../fonts/LICENSE).
+
+Für die SVG-Dateien, die daraus exportierten Grafiken und die Vorschautafel gilt die [MIT-Projektlizenz](../../LICENSE), soweit Rechte daran bestehen. Copyright-Hinweis und Erlaubnistext bei der Weitergabe beilegen. Die Lizenz der Schrift bleibt erhalten. Die Verwendung als Marke erfordert eine gesonderte Prüfung.
+
+## Dateien
+
+| Datei | Verwendung |
+| --- | --- |
+| [it-organizer.svg](it-organizer.svg) | Master auf einem Raster aus 128 Einheiten, transparente Außenfläche |
+| [it-organizer-small.svg](it-organizer-small.svg) | Angepasste Silhouette, weniger Schattierung und stärkerer Kontrast bei 16, 24 und 32 Pixeln |
+| `icon-*.png` | Neun Größen von 16 bis 1024 Pixeln, darunter 256 für die App und 128 für die Projektseite |
+| `it-organizer.ico` | Sieben Windows-Formate bis 256 Pixel |
+| `it-organizer.icns` | Elf macOS-Repräsentationen für Standard- und Retina-Displays |
+| [workspace.svg](workspace.svg) und `workspace.png` | Serverillustration für Anmeldung und Startseite |
 
 ## Erneut exportieren
 
-Für den optionalen Export im Projektstamm wird Sharp benötigt. Die folgenden Befehle installieren es in einem temporären Verzeichnis und lassen die Projektabhängigkeiten unverändert.
+Der Export läuft im Projektstamm mit Node.js und Sharp. Für die fertige App werden diese Werkzeuge nicht benötigt.
 
 ```sh
 export_dir="$(mktemp -d)"
@@ -23,8 +31,15 @@ npm install --prefix "$export_dir" --no-save sharp@0.35.6
 export NODE_PATH="$export_dir/node_modules"
 node native/scripts/export-app-icon.cjs
 node native/scripts/export-app-icon.cjs --check
+python3 native/tests/app_icon_test.py
 ```
 
-Die grünen Exporte entstanden auf macOS mit Node.js, Sharp 0.35.6 und librsvg 2.63.4. Der Schalter `--check` vergleicht die Dateien byteweise. Andere Renderer-Versionen und Systemschriften auf der Vorschautafel können abweichen. Das ältere Skript `native/scripts/export-app-icon.py` verwendet ImageMagick und Pillow und erzeugt abweichende Dateien. Die installierte App und die Paket-Builds verwenden die eingebetteten Exporte und benötigen keine Bildbearbeitungswerkzeuge.
+Der JavaScript-Export aktualisiert auch `pages/assets/app-icon.png`. Der Bytevergleich wurde unter Linux mit Sharp 0.35.6 und librsvg 2.63.4 geprüft. Andere Renderer können abweichende Pixel erzeugen. Der plattformunabhängige Python-Test prüft die SVG-Verweise, die PNG-Größen, die Website-Kopie sowie jedes im ICO und ICNS enthaltene PNG.
 
-Das native Fenster verwendet `icon-256.png`; Linux-Pakete liefern dieselbe Datei als `icon.png`. Das Windows-Buildskript bettet die ICO-Datei als Ressource ein und unterstützt dabei auch das Windows-Ziel beim Cross-Build. macOS-Pakete verwenden die ICNS-Datei aus diesem Verzeichnis. Die ältere Tauri-Ausgabe besitzt weiterhin ihre bisherigen Assets.
+## Weitere Projektgrafiken
+
+Der Export erzeugt auch die [Classic-Plattformicons](../../classic/src-tauri/icons/). Die kleine Variante gilt dort bis 32 Pixel. Die iOS-Exporte erhalten einen dunklen Hintergrund. Die Android-Vordergründe lassen außen Platz für die Systemmaske.
+
+Der [Verbindungshintergrund](../network.svg) und die [34 Bedienicons](../../classic/icons.js) sind weitere hier entworfene SVG-Pfade unter MIT. Die [Serveransicht](../../pages/assets/serveransicht.webp) zeigt die eigene Linux-Oberfläche mit Testdaten. Das Stickelbroeck-Labs-Logo ist davon unabhängig und wird vom Export nicht verändert.
+
+Nach Änderungen zuerst Quelle, Lizenz und fertige Bilder prüfen. Anschließend die betroffenen SHA-256-Werte in [artwork-evidence.json](../../scripts/artwork-evidence.json) gezielt aktualisieren. Bei Textdateien vor dem Hashen CRLF auf LF normalisieren. Der reguläre Build übernimmt keine neuen Prüfsummen automatisch.

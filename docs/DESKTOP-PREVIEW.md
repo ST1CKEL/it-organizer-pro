@@ -62,17 +62,17 @@ JavaScript- und native Rust-Tests aus. Er benötigt keine privaten Signierschlü
 und veröffentlicht weder einen GitHub-Release noch Downloads auf der Website.
 Die Build-Artefakte werden 14 Tage aufbewahrt.
 
-Lokal auf dem jeweils passenden Betriebssystem: Node 22, Rust 1.98.1 und die
+Installiere auf dem jeweiligen Betriebssystem Python ab 3.11, Node.js 22, Rust 1.98.1 und die
 [nativen Tauri-Buildvoraussetzungen](https://v2.tauri.app/start/prerequisites/)
-installieren; danach `npm ci`, `npm run check`, `npm test` und
-`npm run prepare:frontend` ausführen. Anschließend native Tests mit
-`cargo test --locked --release --features custom-protocol --manifest-path src-tauri/Cargo.toml`
+und führe danach `npm ci`, `npm run check`, `npm test` und
+`npm run prepare:frontend` aus. Anschließend die nativen Tests mit
+`cargo test --locked --release --features custom-protocol --manifest-path classic/src-tauri/Cargo.toml`
 und den passenden Build starten:
 
 ```text
-node scripts/build-preview.mjs x86_64-pc-windows-msvc
-node scripts/build-preview.mjs aarch64-apple-darwin
-node scripts/build-preview.mjs x86_64-apple-darwin
+node classic/scripts/build-preview.mjs x86_64-pc-windows-msvc
+node classic/scripts/build-preview.mjs aarch64-apple-darwin
+node classic/scripts/build-preview.mjs x86_64-apple-darwin
 ```
 
 Ergebnisse liegen unter `output/preview/<plattform>/`. Das Linux-Release-Skript

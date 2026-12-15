@@ -96,6 +96,7 @@ fn kind(reminder: &Value) -> &'static str {
     match reminder["kind"].as_str() {
         Some("access") => "Zugänge prüfen",
         Some("rotation") => "Schlüsselrotation",
+        Some("certificate") => "Zertifikatsablauf",
         _ => "Wartung",
     }
 }
@@ -346,6 +347,7 @@ impl App {
                         ("maintenance", "Wartung"),
                         ("access", "Zugänge prüfen"),
                         ("rotation", "Schlüsselrotation"),
+                        ("certificate", "Zertifikatsablauf"),
                     ]
                     .map(|(a, b)| (a.into(), b.into()))
                     .into(),

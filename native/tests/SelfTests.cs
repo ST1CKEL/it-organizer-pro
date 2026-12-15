@@ -550,6 +550,29 @@ public static class SelfTests
                     },
                     "symlink parent rejected before writing"
                 );
+                // Files the person picks may be links (dotfile managers, moved folders).
+                Check(CryptoStore.Read(link, userSelected: true).Ciphertext.Length > 0, "chosen backup behind a link can be read");
+                var linkedFolder = Path.Combine(dir, "linked-folder");
+                Directory.CreateSymbolicLink(linkedFolder, w.DirectoryPath);
+                Check(CryptoStore.Read(Path.Combine(linkedFolder, "workspace.itvault"), userSelected: true).Ciphertext.Length > 0,
+                    "chosen file inside a linked folder can be read");
+                var keyTarget = Path.Combine(dir, "dotfiles-key.pub");
+                File.WriteAllText(keyTarget, Keys.Generate("Verknüpft").Item1.PublicKey);
+                var keyLink = Path.Combine(dir, "id_linked.pub");
+                File.CreateSymbolicLink(keyLink, keyTarget);
+                await Call("import-key", new { path = keyLink });
+                Check(w.Clone().Keys.Any(k => k.Name == "id_linked.pub"), "public key behind a link is imported under the chosen name");
+                var dangling = Path.Combine(dir, "dangling");
+                File.CreateSymbolicLink(dangling, Path.Combine(dir, "missing"));
+                await Rejected(() => { CryptoStore.UserFile(dangling); return Task.CompletedTask; }, "dangling link rejected");
+                await Rejected(() => { CryptoStore.UserFile(linkedFolder); return Task.CompletedTask; }, "link to a folder rejected as input file");
+                await Rejected(() => { CryptoStore.UserFile(Path.Combine(dir, "..", "x")); return Task.CompletedTask; }, "chosen file with .. rejected");
+                var previous = w.FilePath + ".previous";
+                File.Delete(previous);
+                File.CreateSymbolicLink(previous, w.FilePath);
+                await Call("preview-backup", new { path = previous, password = "new-master-passphrase" });
+                await Rejected(() => Call("preview-previous", new { password = "new-master-passphrase" }),
+                    "automatic recovery rejects a linked vault even when an explicit import can read it");
             }
         }
         if (OperatingSystem.IsLinux())

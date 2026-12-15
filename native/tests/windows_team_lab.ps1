@@ -19,6 +19,17 @@ function Start-Child($File,$Arguments,$Environment=@{}) {
  $p=[Diagnostics.Process]::new();$p.StartInfo=$si;$p.Start()|Out-Null
  return @{Process=$p;Out=$p.StandardOutput.ReadToEndAsync();Err=$p.StandardError.ReadToEndAsync()}
 }
+function Remove-ViewDirectory($Directory) {
+ # On Windows the backend may still be releasing instance.lock after its frontend exits.
+ $deadline=[DateTime]::UtcNow.AddSeconds(10)
+ do {
+  try {Remove-Item -LiteralPath $Directory -Recurse -Force -ErrorAction Stop;return}
+  catch [System.IO.IOException] {
+   if([DateTime]::UtcNow -ge $deadline){throw}
+   Start-Sleep -Milliseconds 200
+  }
+ }while(Test-Path -LiteralPath $Directory)
+}
 function Finish-Child($Child,$Name,$Timeout=30000) {
  $p=$Child.Process
  if(!$p.WaitForExit($Timeout)) { $p.Kill();$p.WaitForExit();throw ($Name+' timed out') }
@@ -258,8 +269,8 @@ if($Mode -eq 'Encoding') {
    $environment=Test-Environment $directory $case.view $case.theme
    $environment.ITOP_UI_SHOT=Join-Path $state.output ($case.name+'.png');$environment.ITOP_UI_REPORT=Join-Path $state.output ($case.name+'.json')
    foreach($entry in $case.environment.psobject.Properties){$environment[$entry.Name]=[string]$entry.Value}
-   $child=Start-Child $state.frontend '' $environment;Finish-Child $child $case.name 45000
-   $report=Get-Content $environment.ITOP_UI_REPORT -Raw|ConvertFrom-Json
+   $child=Start-Child $state.frontend '' $environment;Finish-Child $child $case.name 90000
+   $report=Get-Content $environment.ITOP_UI_REPORT -Encoding UTF8 -Raw|ConvertFrom-Json
    if($case.keyboard){if(@($report.psobject.Properties|Where-Object {$_.Value -ne $true}).Count){throw ($case.name+' keyboard failure')}}else{
     if($report.unlocked -ne ($case.view -ne 'locked')){throw ($case.name+' unlock mismatch')}
     if($case.view -ne 'locked' -and !$report.workspacePickerVisible){throw ($case.name+' workspace picker clipped')}
@@ -267,7 +278,13 @@ if($Mode -eq 'Encoding') {
     if($case.sidebar -and $case.view -eq 'server' -and (!$report.sidebarToolsVisible -or !$report.sidebarSearchVisible -or !$report.sidebarSelectionVisible)){throw ($case.name+' navigation clipped')}
    }
    $reports[$case.name]=$report;'PASS Windows native view '+$case.name
-  }finally{Remove-Item $directory -Recurse -Force}
+  }catch{
+   # Keep the original assertion or timeout even when cleanup also fails.
+   $failure=$_
+   try {Remove-ViewDirectory $directory} catch {Write-Warning $_}
+   throw $failure
+  }
+  Remove-ViewDirectory $directory
  }
  Save-Json (Join-Path $state.output 'views-result.json') $reports
 }elseif($Mode -eq 'Production') {
@@ -284,7 +301,11 @@ if($Mode -eq 'Encoding') {
    Start-Sleep -Milliseconds 100
   }while($true)
   if($backendChildren.Count -ne 1 -or $backendChildren[0].ExecutablePath -ne $state.backend -or !$backendChildren[0].CommandLine.Contains($folder)){throw 'Expected isolated bundled backend child'}
-  if(!$p.CloseMainWindow()){throw 'Production window close rejected'};Finish-Child $child 'production' 15000
+  # A window handle appears before the first frame on a cold software renderer.
+  if(!$p.WaitForInputIdle(15000)){throw 'Production frontend did not finish starting'}
+  Start-Sleep -Seconds 3
+  $p.Refresh()
+  if(!$p.CloseMainWindow()){throw 'Production window close rejected'};Finish-Child $child 'production' 45000
   $crt=Test-Path 'C:\Windows\System32\VCRUNTIME140.dll'
   if(Get-Process -Id $backendChildren[0].ProcessId -ErrorAction SilentlyContinue){throw 'Backend child remained after closing frontend'}
   Save-Json (Join-Path $state.output 'production-result.json') @{started=$true;bundledBackendChild=$true;gracefulClose=$true;backendExited=$true;noUiHarness=$true;softwareGpuFixture=$true;systemVisualCppRuntimePresent=$crt;os=[Environment]::OSVersion.VersionString}

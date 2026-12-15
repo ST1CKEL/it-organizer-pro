@@ -1,0 +1,90 @@
+"""Regression tests for the offline build gates. Never change the working tree."""
+
+import json
+import runpy
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+artwork = runpy.run_path(str(ROOT / 'scripts/check-artwork.py'))
+licenses = runpy.run_path(str(ROOT / 'native/scripts/collect-licenses.py'))
+
+
+class DistributionTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+
+    def test_scopes_and_unreviewed_assets(self):
+        for folder in artwork['FOLDERS']:
+            shutil.copytree(ROOT / folder, self.root / folder)
+        for file in ('LICENSE', 'classic/icons.js', 'scripts/artwork-evidence.json', 'pages/LICENSE.txt'):
+            path = self.root / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / file, path)
+        verify = artwork['verify']
+        all_scopes = set(artwork['FOLDERS'].values())
+        self.assertGreater(verify(self.root, all_scopes), 0)
+        for name in ('assets/font.ttf', 'classic/src-tauri/icons/a.ico', 'pages/assets/extra.dll'):
+            path = self.root / name
+            path.write_bytes(b'unknown')
+            with self.assertRaisesRegex(ValueError, 'unbelegte'):
+                verify(self.root, all_scopes)
+            path.unlink()
+        for name in ('assets/stickelbroeck-mark.png', 'assets/fonts/LICENSE', 'LICENSE'):
+            path = self.root / name
+            path.write_bytes(b'replaced')
+            with self.assertRaisesRegex(ValueError, 'Prüfsumme'):
+                verify(self.root, {'shared'})
+            shutil.copyfile(ROOT / name, path)
+        (self.root / 'pages/assets/Inter-LICENSE.txt').unlink()
+        verify(self.root, {'shared', 'classic'})
+        with self.assertRaisesRegex(ValueError, 'unbelegte'):
+            verify(self.root, {'shared', 'pages'})
+
+    def test_no_proprietary_license(self):
+        with self.assertRaisesRegex(ValueError, 'Lizenz'):
+            folder = self.root / 'scripts'
+            folder.mkdir()
+            evidence = {'groups': [{'scope': 'shared', 'license': 'Proprietary', 'source': 'Unknown'}]}
+            (folder / 'artwork-evidence.json').write_text(json.dumps(evidence))
+            artwork['verify'](self.root, {'shared'})
+
+    def test_restored_graph_must_be_reviewed_even_with_an_unchanged_portable_lock(self):
+        path = self.root / 'project.assets.json'
+        data = {'project': {'frameworks': {}}, 'libraries': {}}
+        for name, kind in [('Unknown/1.0', 'package'), ('Other/1.2', 'project'), ('SSH.NET/2026.0.0', 'package')]:
+            data['libraries'] = {name: {'type': kind, 'sha512': 'wrong'}}
+            path.write_text(json.dumps(data))
+            with self.assertRaises(ValueError):
+                licenses['check_project_assets'](path)
+        data['libraries'] = {}
+        for name in ('Microsoft.NETCore.App.Runtime.linux-x64', 'Unreviewed.Download'):
+            runtime = {'name': name, 'version': '[0.0.0]'}
+            data['project']['frameworks'] = {'net10.0': {'downloadDependencies': [runtime]}}
+            path.write_text(json.dumps(data))
+            with self.assertRaises(ValueError):
+                licenses['check_project_assets'](path)
+
+    def test_cross_target_packs_are_reviewed(self):
+        for rid in ('win-x64', 'osx-x64', 'osx-arm64', 'linux-x64'):
+            packs = [
+                'Microsoft.AspNetCore.App.Runtime.',
+                'Microsoft.NETCore.App.Host.',
+                'Microsoft.NETCore.App.Runtime.',
+            ]
+            downloads = [{'name': name + rid, 'version': '[10.0.13, 10.0.13]'} for name in packs]
+            path = self.root / 'project.assets.json'
+            path.write_text(
+                json.dumps(
+                    {'libraries': {}, 'project': {'frameworks': {'net10.0': {'downloadDependencies': downloads}}}}
+                )
+            )
+            licenses['check_project_assets'](path)
+
+
+if __name__ == '__main__':
+    unittest.main()

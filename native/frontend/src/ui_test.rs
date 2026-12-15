@@ -65,7 +65,7 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
     }
     if app.unlocked {
         match std::env::var("ITOP_UI_VIEW").unwrap_or_default().as_str() {
-            view @ ("home" | "home-single" | "home-archive" | "directory-filtered" | "directory-archive")
+            view @ ("home" | "home-recent" | "home-single" | "home-archive" | "directory-filtered" | "directory-archive")
                 if app.snapshot["servers"].as_array().is_some_and(Vec::is_empty) => {
                 let mut snapshot = app.snapshot.clone();
                 snapshot["servers"] = json!([
@@ -75,6 +75,11 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                      "reminders":[{"id":"home-access","title":"Dienstkonto prüfen","due":"2026-12-03"}]},
                     {"id":"home-web","name":"Kundenportal","host":"web-01.intern","project":"Produktion","favorite":true}
                 ]);
+                if view == "home-recent" {
+                    snapshot["servers"][1]["protocol"] = json!("RDP");
+                    snapshot["servers"][0]["protocol"] = json!("SSH");
+                    snapshot["recent"] = json!([{"id":"home-db","protocol":"RDP"},{"id":"home-backup","protocol":"SSH"}]);
+                }
                 if view == "home-single" {
                     snapshot["servers"] = json!([snapshot["servers"][2]]);
                 }
@@ -125,7 +130,8 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
             }
             "notes" | "git" | "server" | "collection" | "ssh" | "vnc" | "credentials" | "keys" | "vault-key-detail" | "vault-credential-detail" | "credential-form" | "vnc-form"
             | "settings" | "app-info" | "commands" | "maintenance"
-            | "connections" | "templates" | "ai-access" | "history" => {
+            | "vault-security" | "vault-authenticator" | "vault-import"
+            | "connections" | "rdp" | "gateways" | "sftp" | "templates" | "ai-access" | "history" => {
                 if list(&app.snapshot, "servers").is_empty() {
                     app.snapshot["servers"] = json!([
                         {"id":"visual-1", "name":"Produktionsserver Berlin", "host":"192.0.2.10", "port":22, "user":"deploy", "protocol":"SSH", "project":"Produktion", "purpose":"Webanwendungen und zentrale Dienste", "notes":[], "repositories":[], "reminders":[]},
@@ -143,6 +149,21 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                     ]);
                     app.snapshot["servers"][0]["notes"] = json!([{"id":"visual-note","title":"Betrieb und Wartung","text":"Webportal und zentrale Dienste. Wartungsfenster am Samstag abstimmen.","date":"2026-10-31"}]);
                     match std::env::var("ITOP_UI_VIEW").as_deref() {
+                        Ok("gateways") => {
+                            app.snapshot["servers"][1]["protocol"] = json!("HTTPS");
+                            app.snapshot["servers"][1]["role"] = json!("RD-Gateway");
+                            app.snapshot["servers"][1]["name"] = json!("Zentrale Berlin");
+                            app.snapshot["servers"][1]["port"] = json!(443);
+                            app.snapshot["servers"][2]["rdp"] = json!({"gatewayId":"visual-2"});
+                            app.snapshot["servers"][2]["vnc"] = json!({"transport":"ssh","gatewayId":"visual-1"});
+                        }
+                        Ok("rdp") => {
+                            let server = &mut app.snapshot["servers"][0];
+                            server["protocol"] = json!("RDP");
+                            server["port"] = json!(3389);
+                            server["user"] = json!(r"FIRMA\admin");
+                            server["guacamoleUrl"] = json!("https://remote.example.org/guacamole/");
+                        }
                         Ok("templates") => {
                             app.snapshot["templates"] = json!([
                                 {"id":"visual-template", "name":"Webserver Produktion"},
@@ -172,6 +193,20 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                             app.snapshot["credentials"][1]["name"] = json!("Deployment-Konto für die automatisierten Aktualisierungen des produktiven Kundenportals");
                             app.vault_selection.credential = "visual-token".into();
                             app.snapshot["context"]["readOnly"] = json!(true);
+                        }
+                        Ok("vault-security" | "vault-authenticator") => {
+                            app.snapshot["credentials"][0]["name"] = json!("Bereitschaft Berlin");
+                            app.snapshot["credentials"][0]["serverIds"] = json!(["visual-2"]);
+                            app.snapshot["credentials"][0]["expiresOn"] = json!("2026-12-20");
+                            app.snapshot["credentials"].as_array_mut().unwrap().push(json!({
+                                "id":"visual-alt","name":"Wartung","username":"technik","kind":"password","serverId":"visual-1"
+                            }));
+                            app.snapshot["credentialHealth"] = json!({
+                                "visual-credential":{"strength":1,"reused":true,"hasTotp":true,"remindOn":"2026-12-06",
+                                    "history":[{"replacedAt":1234,"label":"14.12.2026 10:25"}]},
+                                "visual-alt":{"strength":1,"reused":true,"hasTotp":false,"history":[]}
+                            });
+                            app.vault_selection.credential = "visual-credential".into();
                         }
                         Ok("notes") => {
                             app.snapshot["servers"][0]["notes"] = json!([
@@ -215,14 +250,15 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                 app.section = match std::env::var("ITOP_UI_VIEW").unwrap_or_default().as_str() {
                     "notes" => "Dokumentation",
                     "git" => "Git",
-                    "connections" => "Verbindungen",
+                    "connections" | "rdp" => "Verbindungen",
                     "templates" => "Vorlagen",
                     "ai-access" => "Alle KI-Freigaben",
                     "history" => "Verlauf",
                     "collection" => "Sammlung",
-                    "ssh" => "SSH-Konsole",
+                    "gateways" => "Gateways",
+                    "ssh" | "sftp" => "SSH-Konsole",
                     "vnc" => "VNC Viewer",
-                    "credentials" | "vault-credential-detail" => "Alle Zugänge",
+                    "credentials" | "vault-credential-detail" | "vault-security" | "vault-authenticator" | "vault-import" => "Alle Zugänge",
                     "keys" | "vault-key-detail" => "Alle Schlüssel",
                     "settings" | "app-info" => "Einstellungen",
                     "maintenance" => {
@@ -238,6 +274,17 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                 }
                 if app.form.is_none() {
                     match std::env::var("ITOP_UI_VIEW").unwrap_or_default().as_str() {
+                        "vault-import" => app.confirm_vault_import(&json!({
+                            "id":"synthetic-preview", "format":"Bitwarden JSON", "added":7, "totp":3,
+                            "duplicates":2, "skipped":1, "omitted":0
+                        })),
+                        "vault-security" | "vault-authenticator" => {
+                            app.status["today"] = json!("2026-12-15");
+                            if std::env::var("ITOP_UI_VIEW").as_deref() == Ok("vault-authenticator") && app.secret.is_empty() {
+                                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+                                app.show_totp(json!({"value":"123456","validUntil":now+30}));
+                            }
+                        }
                         "credential-form" => {
                             app.credential_form(json!({"serverId":"visual-1","kind":"password"}))
                         }
@@ -250,6 +297,7 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                 }
             }
             "form" if app.form.is_none() => app.add_server(),
+            "quick-rdp" if app.form.is_none() => app.quick_rdp(),
             kind @ ("preview-import" | "preview-previous" | "preview-backup") => {
                 app.section = Section::Settings;
                 app.settings_page = settings_ui::Page::Backups;
@@ -311,6 +359,15 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
     {
         app.open_commands(ctx);
         app.commands.query = std::env::var("ITOP_UI_COMMAND_QUERY").unwrap_or_default();
+    }
+    if app.unlocked && std::env::var("ITOP_UI_VIEW").as_deref() == Ok("sftp") {
+        app.remote_poll = Instant::now();
+        app.ssh_session = "test-a".into();
+        app.ssh_server = "visual-1".into();
+        app.ssh_connected = true;
+        app.sessions.files = Some(json!({"directory":"/home/deploy","entries":[
+            {"name":"Sicherungen","directory":true},{"name":"Protokoll.txt","file":true,"size":5607}
+        ]}));
     }
     super::ui_command_test::drive(app, ctx);
     super::ui_team_test::fixture(app, ctx);
@@ -426,7 +483,7 @@ pub fn capture(app: &mut App, ctx: &egui::Context) {
                 if let Ok(path) = std::env::var("ITOP_UI_REPORT") {
                     let visible_servers = app.search.server_list.as_ref().map(|list| list.matches.len());
                     let search_width = ctx.read_response(egui::Id::unique("server-search")).map(|r| r.rect.width());
-                    std::fs::write(path,json!({"directorySearchWidth":search_width,"visibleServers":visible_servers,"currentDialog":ctx.data(|d| d.get_temp::<&'static str>(egui::Id::unique("test-current-dialog"))),"dialogFooterVisible":ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("test-dialog-footer-visible"))),"previewVisible":ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("test-preview-visible"))),"lockFormVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-lock-form-visible"))),"unlocked":app.unlocked,"workspacePickerVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-workspace-picker-visible"))),"section":app.section.as_str(),"hasSelectedServer":!app.selected.is_empty(),"servers":list(&app.snapshot,"servers").len(),"sidebarToolsVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-tools-visible"))),"sidebarSearchVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-search-visible"))),"sidebarSelectionVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-selection-visible"))),"appInfoVisible":ctx.data(|d|d.get_temp::<bool>(egui::Id::unique("test-app-info-visible"))),"publisherLinkKeyboardFocus":ctx.data(|d|d.get_temp::<bool>(egui::Id::unique("test-publisher-link-focus")))}).to_string()).unwrap();
+                    std::fs::write(path,json!({"vaultTotpVisible":ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("vault-totp-visible"))),"rdpVisible":ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("test-rdp-visible"))),"directorySearchWidth":search_width,"visibleServers":visible_servers,"currentDialog":ctx.data(|d| d.get_temp::<&'static str>(egui::Id::unique("test-current-dialog"))),"dialogFooterVisible":ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("test-dialog-footer-visible"))),"previewVisible":ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("test-preview-visible"))),"lockFormVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-lock-form-visible"))),"unlocked":app.unlocked,"workspacePickerVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-workspace-picker-visible"))),"section":app.section.as_str(),"hasSelectedServer":!app.selected.is_empty(),"servers":list(&app.snapshot,"servers").len(),"sidebarToolsVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-tools-visible"))),"sidebarSearchVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-search-visible"))),"sidebarSelectionVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-selection-visible"))),"appInfoVisible":ctx.data(|d|d.get_temp::<bool>(egui::Id::unique("test-app-info-visible"))),"publisherLinkKeyboardFocus":ctx.data(|d|d.get_temp::<bool>(egui::Id::unique("test-publisher-link-focus")))}).to_string()).unwrap();
                 }
             }
             let ctx = ctx.clone();

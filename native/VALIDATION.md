@@ -1,5 +1,74 @@
 # Prüfstand – native Ausgaben
 
+## Erweiterte Sitzungsverwaltung am 15. Dezember 2026
+
+Der [Funktionsvergleich](https://github.com/ST1CKEL/it-organizer-pro/blob/main/docs/RDM-VERGLEICH.md) beschreibt die erneute Prüfung mit einem leeren, netzisolierten Profil der installierten Linux-Ausgabe von Remote Desktop Manager Free. Die Entwicklungsvorschau ergänzt die gemeinsame Sitzungsübersicht, den Import einzelner RDP-Profile, das Anlegen eines Servers aus der Schnellverbindung, den Ansichtsmodus, zusätzliche Tastenkombinationen und einzelne PNG-Bilder.
+
+- Unter Linux bestanden 108 Rust-Frontendtests, sechs Migrationstests und 225 Backendprüfungen. Geprüft wurden unter anderem die Bestätigung nach Änderung eines importierten Ziels, das Zurückweisen von Gateway-Vorgaben, die Freigabe gedrückter Tasten beim Wechsel zu **Nur ansehen**, die Reihenfolge der Tastenkombinationen und der Schutz bestehender Bilddateien.
+- Im isolierten X11-Test liefen zehn ausgewählte Oberflächenszenarien zu RDP, Gateways, SFTP, Startseite, Verzeichnis, Sammlung, Tastatursperre und Formularantworten. Die reale FreeRDP-Bibliothek bestand 15 lokale TLS-Fälle und die Shadow-Tests mit einem und zwei Monitoren, Vollbildern, Teilbildern, Eingabe, Aktualisierung und Verbindungsabbruch.
+- Der lokale Linux-Paketbau mit RDP und der zugehörige Quellenexport bestanden die Prüfsummenkontrolle. Eine separate Quellkopie bestand 54 Python- und 54 JavaScript-Tests sowie die Lizenz-, Grafik- und Syntaxprüfungen.
+
+Der unten beschriebene Windows-11-Test erfolgte vor diesen Ergänzungen. Die [Abnahme der neuen Bedienabläufe](MANUAL-ACCEPTANCE.md) an echten Windows-Desktops steht aus. Die [automatischen Plattformtests](https://github.com/ST1CKEL/it-organizer-pro/actions/workflows/main-checks.yml) verwenden die Standardpakete ohne eingebetteten FreeRDP-Helfer. Der stabile Updatekanal bleibt unverändert.
+
+## Ausbau von Remotedesktop, Tresor, Team und MCP am 15. Dezember 2026
+
+Die lokale Vorschau basiert auf `3a1c307` mit Änderungen im Arbeitsverzeichnis. Alle Prüfungen verwendeten isolierte Testbestände. Die Paketversionen 1.1.2 für Linux und 1.1.0 für Windows stammen aus den jeweiligen Versionsdateien. Die Archive mit dem Zusatz `suite-vorschau` sind eigenständige Testausgaben außerhalb des stabilen Updatekanals. Das Windows-Paket ist unsigniert. Vor dem Öffnen bestehender Daten eine verschlüsselte Sicherung erstellen.
+
+| Prüfbereich | Ergebnis |
+| --- | --- |
+| Linux x64 | 91 Frontendtests, 225 Backendprüfungen, 78 Oberflächenszenarien und drei Tastaturabläufe. Zehn Ansichten wurden mit dem letzten Build wiederholt. Weitere elf Prüfungen mit der normalen Anwendung decken unter anderem den expliziten Start des externen RDP-Clients, das Speichern und das erneute Öffnen ab. |
+| Windows 11 Enterprise, Build 26300, KVM | 91 Frontendtests, 214 Backendprüfungen und sechs gerenderte Ansichten für Gateways, SFTP, Tresorprüfung, Verlauf, Kunden und RDP. Für die virtuelle Grafikkarte wurde ein separater Mesa-Treiber im Labor verwendet. Die zusätzlichen Linux-Prüfungen betreffen Dateipfade, Updates und Desktopsperre. |
+| RDP unter Windows | Der Windows-Client verband sich über NLA mit einem isolierten FreeRDP-Shadow-Desktop. Nach unabhängigem Fingerabdruckvergleich lieferte die Schnellverbindung 1280 × 720 Pixel und blieb aus dem Verlauf. Nach dem Speichern des Profils, Sperren und Entsperren genügte die Server-ID für die erneute Anmeldung. Das Bild enthielt 3.686.400 RGBA-Bytes und das Ziel erschien im Verlauf. |
+| RDP unter Linux | 15 TLS-Fälle und Live-Tests mit Vollbilddaten, Bildausschnitten, Eingaben, Layoutanforderungen und Transportabbruch. Mit einem erweiterten Shadow-Testserver funktionierten zwei Sitzungen nebeneinander, dynamische Auflösung, einmalige Texteingabe, GIF-Aufnahme und ein einzelner Neuversuch nach Netzabbruch. |
+| SSH, SFTP und VNC | 16 Prüfungen am Linux-Paket einschließlich paralleler Verbindungen, Binärtransfer, Überschreibschutz und Sperren. Im virtuellen Desktop liefen Bash, Vim und htop über SSH. Die drei VNC-Wege direkt, über denselben SSH-Server und über ein separates Gateway blieben beim Tabwechsel erhalten. |
+| Teamdienst | 200 Prüfungen und 13 Mehrprozessprüfungen. Der separat verpackte Dienst antwortete lokal auf `/health`. Für diese Prüfung wurde kein dauerhaft erreichbarer Server eingerichtet. |
+| MCP | 46 Prüfungen zu begrenzten Leserechten und 47 Katalogprüfungen am Linux-Paket. Die Tests verwendeten den lokalen Protokollclient und keine externen KI-Dienste. |
+
+### Grenzen der Prüfung
+
+- Die Systementsperrung wurde mit einem Testschlüsselspeicher geprüft. Die echten Dialoge von Windows Hello, Touch ID und Linux-Polkit sowie ein neuer macOS-Build stehen noch aus. Die Tests für die Reihenfolge der macOS-Signierung verwenden eine Simulation.
+- Zwei virtuelle Monitorflächen liegen im selben Fenster. Physische Mehrmonitorplätze und Microsofts RD-Gateway mit MFA wurden nicht abgenommen. Der vorangegangene Gateway-Test mit rdpgw ist unten beschrieben.
+- Die [Sitzungsaufnahme](rdp/README.md) erzeugt eine unverschlüsselte GIF-Datei. Der Texttransfer ist auf bestätigtes Einfügen zum Ziel beschränkt.
+- Der [Teamdienst](TEAM-MCP.md) teilt einen vollständigen Gruppenbestand mit seinen Mitgliedern. Die initiale Serverauswahl ist eine Kopie. Weitere Änderungen werden nur innerhalb der jeweiligen Gruppe synchronisiert.
+- Die [Importprüfung](PASSWORTMANAGER.md) bezieht sich auf lesbare Exporte, nicht auf verschlüsselte Quelldatenbanken.
+
+## Eingebettetes RDP am 15. Dezember 2026
+
+Die lokale Entwicklungsvorschau verwendet FreeRDP 3.34.2. Alle Verbindungsprüfungen liefen mit eigenen Testkonten, isolierten Datenverzeichnissen und lokalen, temporären Gegenstellen.
+
+- **Linux als Client** · Zwei Sitzungen zu Windows 11 und einem Linux-Testdesktop liefen gleichzeitig in der Produktionsoberfläche. Beide Zertifikate wurden unabhängig mit den Testservern abgeglichen und über den Dialog bestätigt. Automatische Anmeldung, Tabwechsel, Mausklicks, Texteingabe und Sperren wurden geprüft. Beim Sperren endeten beide Prozesse. Keines der beiden Testpasswörter stand in der Befehlszeile, der Prozessumgebung oder im Klartext in der Tresordatei.
+- **Windows als Client** · In der frischen Windows-11-KVM (Enterprise Evaluation, Build 26300) bestanden 78 Rust-Tests. Der Windows-Prozess verband sich per NLA mit dem Linux-Testdesktop, empfing 1280 × 720 Pixel und endete bei der Tresorsperre. Ein erster Versuch in der interaktiven Testsitzung brach beim Verbindungsaufbau ab. Zwei Wiederholungen und die Bedienung im echten Programmfenster gelangen. Der Grafikadapter der VM benötigte für die GUI einen separaten Mesa-Testtreiber. Dieser Treiber ist im ZIP nicht enthalten.
+- **Gateway** · Unter Linux gelang eine echte Sitzung vom Backend über [rdpgw](https://github.com/bolkedebruin/rdpgw) zu FreeRDP Shadow mit getrennten Konten für Gateway und Ziel. Das RDP-Profil ließ sich über die GUI erneut speichern. Der Test verwendete eine temporäre CA und einen getrennten Fingerabdruck des Zielservers. Unbekannte Gateway-CA, falsches Gateway-Passwort und falscher Zielpin wurden abgewiesen. Die lokale TLS-Testreihe prüfte 15 Fälle einschließlich abgelehnter Verbindungen ohne NLA und fehlender direkter Ausweichverbindung.
+- **Weitere Prüfungen unter Linux** · 78 Rust-Tests, 75 GUI-Szenarien im Verlauf der Entwicklung, Tastaturtest der Produktionsoberfläche, 165 Backend-Prüfungen einschließlich 31 RDP-Prüfungen, 182 Team-Prüfungen, 46 MCP-Prüfungen und API-Vertragstest.
+- **Grenzen** · Kein Test auf macOS, mit Microsofts RD-Gateway-Rolle, einem Gateway mit interaktivem zweiten Faktor oder einem produktiven Team-Bestand. Der Windows-Test verwendete eine direkte RDP-Verbindung mit geprüftem Zertifikatsfingerabdruck. Die Vorschau gehört nicht zum stabilen Updatekanal.
+
+## Früherer Stand mit externem RDP-Client am 15. Dezember 2026
+
+Geprüft wurde der lokale Entwicklungsstand auf Basis von `3a1c307`. Die Tests verwendeten temporäre Bestände mit synthetischen Daten. Das Linux-Paket trägt 1.1.2, der Windows-Build die im Projekt hinterlegte 1.1.0. Beide sind lokale Vorschauen. Der macOS-Prüfstand vom 13. Dezember umfasst die neuen RDP-Funktionen noch nicht.
+
+### Fedora 45 x86_64
+
+- 73 Frontend-Tests und 75 Oberflächenszenarien bestanden. Dazu gehören die RDP-Schnellverbindung, gespeicherte RDP-Profile, der Passwortmanager und die kleine Darstellung mit 820 × 620 Pixeln.
+- Am echten Linux-Paket starteten der Serverknopf und die Schnellverbindung Remmina. Beide übergaben ausschließlich das RDP-Ziel mit dem Testport 53389. Der per Gastkonsole abgeglichene Zertifikatsfingerabdruck und die Anmeldefelder waren sichtbar. Nach der Schnellverbindung blieb der neu geöffnete Testtresor leer.
+- Der Klick am gespeicherten Server führte zur Anmeldung mit dem temporären Windows-Testkonto. Die VM bestätigte eine aktive RDP-Sitzung und Remmina zeigte den Windows-Desktop. Nach dem Trennen über den Remmina-Tab beendeten sich Client, Organizer und Backend regulär.
+- Die Produktionsoberfläche bestand die Tastaturprüfung einschließlich RDP-Übergabe, Fensterkennung, Symbol, Linkfokus und regulärem Schließen. Die Zeitgrenzen für Geheimnisanzeige und Zwischenablage sowie der Erhalt fremder Zwischenablageinhalte wurden im isolierten X11-Desktop getestet. Das KDE-Farbschema wurde unter KWin und Wayland während laufender SSH- und VNC-Sitzungen gewechselt.
+- 43 Katalog-MCP-Prüfungen und 17 SSH/MCP-Integrationsprüfungen bestanden. Das vollständige Teamprotokoll, zwei grafische Clients, ein Vergleich mit 110 Konflikten und elf Prüfungen mit gepacktem Backend und gepacktem Teamdienst bestanden ebenfalls.
+
+### Windows 11 Enterprise Evaluation x64
+
+Die frische QEMU/KVM-VM verwendete Build 26300. Der virtuelle Grafikadapter benötigte für die Fensterprüfungen einen separaten Mesa-Softwaretreiber im Testordner. Der Treiber gehört nicht zum ZIP.
+
+- Die 73 Frontend-Tests sowie die Backend-, Arbeitsbereichs- und Protokollprüfungen bestanden. Der Produktionsprozess öffnete ein Fenster mit dem zugehörigen Backend. Beide Prozesse beendeten sich nach dem Schließen des Fensters. Der Test wartet auf die Eingabebereitschaft, um ein zu frühes Schließen während des Grafikstarts zu vermeiden.
+- In der Produktionsoberfläche öffnete der Befehl **RDP verbinden** den Windows-Client `mstsc.exe`. Der Test kontrollierte Ziel, Port und die Optionen `/prompt` und `/public` am gestarteten Prozess.
+- Die Prüfungen für UTF-8-Daten, Teambeitritt und Konfliktlösung, SSH mit Bash, vim und htop, drei VNC-Verbindungswege, vollständige Wiederherstellung, große Antworten und einen Wechsel des Windows-Farbschemas bei aktiven Sitzungen bestanden.
+- Für alle 72 Ansichten und drei zusätzlichen Abläufe wurden die Bilder und Einzelberichte geprüft. Ein Lauf brach beim Löschen einer noch gesperrten `instance.lock` im temporären Testordner ab. Die ersten 64 Ergebnisse blieben erhalten. Die übrigen elf Fälle bestanden beim Nachlauf auf derselben VM. Das Testskript wartet beim Aufräumen jetzt auf die Dateifreigabe und lässt bei der Auswertung die `.ready`-Markierungen der Fenster aus. Der vollständige Ablauf wurde nach diesen Änderungen nicht noch einmal am Stück ausgeführt.
+
+### Vergleich mit Devolutions und optionales Portal
+
+In der installierten Linux-Ausgabe von Devolutions Remote Desktop Manager Free 2027.1.0.5 wurden Schnellverbindung, Profilfelder, verknüpfte Anmeldedaten, Anzeigeoptionen und RD Gateway in einem leeren, vom Netzwerk getrennten Profil angesehen. Bei diesem früheren Test öffneten Schnellverbindung und Serverprofile noch ausschließlich den externen Client. Für die spätere integrierte Vorschau gilt der Prüfstand oben.
+
+Die optionale Guacamole-Konfiguration bestand einen isolierten Podman-Test mit PostgreSQL, geändertem Erstzugang, TOTP-Registrierung, Anmeldung, Neustart und RDP-Protokollauswahl durch guacd. Der Organizer übergab einen Testlink mit Verbindungskennung unverändert an einen lokalen Browser-Ersatz. Der Test umfasste keine vollständige Browser-Sitzung am Zielserver. Der Dienst wurde anschließend entfernt.
+
 ## Design der nativen App
 
 Am 13. Dezember 2026 wurde die überarbeitete Oberfläche auf macOS ARM64 mit temporären Testbeständen geprüft.

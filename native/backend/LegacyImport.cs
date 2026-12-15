@@ -6,9 +6,10 @@ namespace Organizer;
 /// <summary>Reads backups from releases 0.3–0.6. Never opens the existing app's live vault.</summary>
 public static class LegacyImport
 {
+    /// <param name="path">A backup the person picked; links are followed (see CryptoStore.UserFile).</param>
     public static WorkspaceData Read(string path, string password)
     {
-        CryptoStore.SafePath(path);
+        path = CryptoStore.UserFile(path);
         var exe = Path.Combine(
             AppContext.BaseDirectory,
             OperatingSystem.IsWindows() ? "itop-legacy-import.exe" : "itop-legacy-import"

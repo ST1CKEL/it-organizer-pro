@@ -64,12 +64,17 @@ internal static class ServerPackageImport
         foreach (var match in selected)
         {
             var server = match.Source;
+            server.Rdp = null;
             var sourceId = server.Id;
             var target = replace ? match.Existing : null;
             server.Id = target?.Id ?? Guid.NewGuid().ToString("N");
             serverMap.Add(sourceId, server.Id);
             if (target is not null)
             {
+                foreach (var entry in local.Credentials.Where(c => c.ServerIds?.Contains(target.Id) == true))
+                    entry.ServerIds = entry.ServerIds!.Where(id => id != target.Id).ToArray();
+                foreach (var desktop in local.Servers.Where(s => s.Rdp?.GatewayId == target.Id))
+                    desktop.Rdp = null;
                 local.Servers.Remove(target);
                 removedFiles.UnionWith(target.Notes.SelectMany(n => n.Attachments).Select(f => f.Id));
                 replaced++;
@@ -114,6 +119,7 @@ internal static class ServerPackageImport
             foreach (var id in removedFiles)
                 local.Attachments.Remove(id);
         }
+        RdpProfiles.Check(local, clearInvalid: true);
         return new(selected.Length, replaced, matches.Length - selected.Length);
     }
 
@@ -173,6 +179,7 @@ internal static class ServerPackageImport
             credentials.Add(credential.Id, newId);
             credential.Id = newId;
             credential.ServerId = server.Id;
+            credential.ServerIds = null;
             credential.RepositoryId = repositories.GetValueOrDefault(credential.RepositoryId, "");
             local.Credentials.Add(credential);
         }

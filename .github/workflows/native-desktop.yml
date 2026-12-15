@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['codex/**']
-    paths: ['native/**', 'assets/**', '.github/workflows/native-desktop.yml']
+    paths: ['native/**', 'assets/**', 'scripts/check-artwork.py', 'scripts/artwork-evidence.json', 'LICENSE', '.github/workflows/native-desktop.yml']
 permissions:
   contents: read
 concurrency:
@@ -39,7 +39,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      - name: Verify distribution licenses and assets
+        run: python native/scripts/collect-licenses.py --check-locks
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: '10.0.402'
       - name: Rust toolchain
@@ -51,7 +53,9 @@ jobs:
           python native/tests/signpath_windows_test.py
           python native/tests/self_signed_windows_test.py
       - name: Packaging regression checks
-        run: python native/tests/package_ci_test.py
+        run: |
+          python native/tests/package_ci_test.py
+          python native/tests/version_test.py
       - name: Backend checks
         run: dotnet run --project native/tests/Organizer.Tests.csproj
       - name: Frontend and migration checks
@@ -69,6 +73,7 @@ jobs:
           python native/tests/remote_test.py
           python native/tests/network_test.py
           python native/tests/catalog_mcp_test.py
+          python native/tests/read_mcp_test.py
       - name: Real terminal application checks
         if: runner.os == 'Linux'
         run: |
@@ -77,7 +82,8 @@ jobs:
           python native/tests/tui_test.py
       - name: Build self-contained binaries
         run: |
-          dotnet publish native/backend/Organizer.Backend.csproj -c Release -r "$RUNTIME_ID" --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o native/output/publish
+          dotnet restore native/backend/Organizer.Backend.csproj --locked-mode
+          dotnet publish native/backend/Organizer.Backend.csproj -c Release -r "$RUNTIME_ID" --self-contained true -p:NuGetLockFilePath=obj/publish.lock.json -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o native/output/publish
           if [ "$RUNNER_OS" = "Windows" ]; then
             export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=+crt-static"
             cargo build --locked --release --target x86_64-pc-windows-msvc --manifest-path native/frontend/Cargo.toml
@@ -102,7 +108,23 @@ jobs:
           }
       - name: Packaged runtime smoke test
         run: python native/tests/release_smoke.py --platform '${{ matrix.platform }}' native/migration/native-legacy-test.age
+      - name: Export matching frontend sources for Linux
+        if: runner.os == 'Linux'
+        run: |
+          cd native/output
+          python ../scripts/export-linux-sources.py IT-Organizer-Frontend-sources.tar.gz
+          sha256sum IT-Organizer-Frontend-sources.tar.gz > IT-Organizer-Frontend-sources.tar.gz.sha256
+      # Automatic checks build and test each package, but only a manual run shares it.
+      - name: Store Linux source companion
+        if: runner.os == 'Linux' && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: it-organizer-linux-frontend-sources
+          path: native/output/IT-Organizer-Frontend-sources.tar.gz*
+          if-no-files-found: error
+          retention-days: 14
       - id: upload
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: it-organizer-native-${{ matrix.platform }}

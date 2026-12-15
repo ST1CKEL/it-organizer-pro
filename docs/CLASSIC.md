@@ -137,15 +137,16 @@ Linux RPM nutzt die native Paketinstallation mit Systembestätigung. Die entpack
 
 `npm run build` erzeugt Pakete, Signaturen, `SHA256SUMS` und das Update-Manifest unter `output/release/`. Der produktbezogene private Signierschlüssel liegt ausschließlich lokal unter `~/.local/share/it-organizer-release/updater.key` (0600). Für spätere Releases getrennt sichern und niemals veröffentlichen. Alternativ `TAURI_SIGNING_PRIVATE_KEY` auf eine Schlüsseldatei setzen. Der öffentliche Schlüssel ist in der Tauri-Konfiguration eingebettet.
 
-Die frühere Web-Bereitstellung wurde stillgelegt. Quell- und Deployment-Dateien unter `web/` und `deploy/` bleiben als historische Referenz erhalten; sie werden nicht als Online-App veröffentlicht. Die Desktop-Oberfläche besitzt keinen Web-Backend-Fallback.
+Die frühere Web-Bereitstellung wurde stillgelegt. Quell- und Deployment-Dateien unter `classic/web/` und `classic/deploy/` bleiben als historische Referenz erhalten; sie werden nicht als Online-App veröffentlicht. Die Desktop-Oberfläche besitzt keinen Web-Backend-Fallback.
 
 ## Entwicklung und Prüfung
 
-Node.js 22+, Rust sowie GTK-3-/WebKitGTK-4.1-Entwicklungsbibliotheken sind erforderlich. Abhängigkeiten sind in den Lockdateien festgehalten.
+Python ab 3.11, Node.js ab 22, Rust sowie GTK-3-/WebKitGTK-4.1-Entwicklungsbibliotheken sind erforderlich. Abhängigkeiten sind in den Lockdateien festgehalten. Der Quellcode der Classic-Ausgabe liegt unter `classic/`: Oberfläche, Tauri-Projekt (`classic/src-tauri/`), Build-Skripte und Tests. Die npm-Befehle laufen weiterhin im Projektstamm.
 
 ```bash
 npm ci
-npm run build
+npm run prepare:frontend
+cargo build --locked --release --features custom-protocol --manifest-path classic/src-tauri/Cargo.toml
 npm run start:tauri
 npm run check
 npm test
@@ -153,7 +154,7 @@ npm run test:native
 npm run smoke:native
 ```
 
-`npm run dev` startet ohne Entwicklungs-Webserver. Die native Integrationsprüfung startet ein echtes Fenster mit einem isolierten temporären Datenverzeichnis. Sie prüft unter anderem Erststart, Master-Zugang und Passphrasenwechsel, Sperre, Navigation, Formulare, Notizarchive, Schlüsselverwaltung, Git-Zuordnungen, stdio-MCP, Einzelbestätigungen und Komplettsicherung. Screenshots und Ergebnis stehen unter `output/native-*.png` und `output/native-smoke.json`. Anschließend wird die Produktions-App ohne Testfunktionen gebaut.
+Für die lokale Entwicklung startet `npm run dev` ohne Entwicklungs-Webserver. Das separate `npm run build` bereitet signierte Veröffentlichungspakete vor und benötigt dafür den Signierschlüssel des Herausgebers. Die native Integrationsprüfung startet ein echtes Fenster mit einem isolierten temporären Datenverzeichnis. Sie prüft unter anderem Erststart, Master-Zugang und Passphrasenwechsel, Sperre, Navigation, Formulare, Notizarchive, Schlüsselverwaltung, Git-Zuordnungen, stdio-MCP, Einzelbestätigungen und Komplettsicherung. Screenshots und Ergebnis stehen unter `output/native-*.png` und `output/native-smoke.json`. Anschließend wird die Produktions-App ohne Testfunktionen gebaut.
 
 Rust-Tests prüfen Verschlüsselung, Migration, Wiederherstellung, falsche Passwörter, Entwurfsrettung, Ressourcenlimits und tatsächliches SSH gegen einen temporären lokalen Test-sshd mit eigenen Testschlüsseln. Es werden dafür keine realen Serverzugänge verwendet. JavaScript-Tests prüfen Datenbeziehungen, sichere Importe, Unicode-Passphrasengrenzen und die Entwurfsübergabe beim Zusammentreffen von Speichern und Sperren.
 

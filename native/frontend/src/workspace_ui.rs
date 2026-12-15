@@ -80,6 +80,10 @@ impl App {
             self.collection_page(ui);
             return;
         }
+        if self.section == Section::Gateways {
+            self.gateways_page(ui);
+            return;
+        }
         if self.section == Section::Workspaces {
             self.workspaces(ui);
             return;
@@ -108,6 +112,10 @@ impl App {
             self.templates(ui);
             return;
         }
+        if self.section == Section::Rdp && let Some(server) = self.rdp.quick_server(&self.selected).cloned() {
+            self.rdp_view(ui, &server);
+            return;
+        }
         let server = self.server();
         if server.is_null() {
             self.empty_server_view(ui);
@@ -122,6 +130,7 @@ impl App {
             "Verbindungen" => self.connections(ui, &server),
             "SSH-Konsole" => self.ssh_console(ui, &server),
             "VNC Viewer" => self.vnc_view(ui, &server),
+            "Remotedesktop" => self.rdp_view(ui, &server),
             "Schlüssel" => self.keys(ui, server),
             "Zugänge" => self.credentials(ui, &s(&server, "id")),
             "Dokumentation" => self.notes(ui, &server),
@@ -240,8 +249,32 @@ impl App {
                     self.start_ssh(server);
                 }
             }
+            if !archived && self.can_edit() && server["protocol"] == "HTTPS"
+                && s(server, "role").eq_ignore_ascii_case("RD-Gateway")
+                && design::primary_icon(ui, design::Icon::Key, "Gateway-Passwort hinzufügen").clicked()
+            {
+                self.rdp_password(server);
+            }
+            if !archived && server["protocol"] == "RDP" {
+                let label = if self.rdp.contains(&s(server, "id")) {
+                    "RDP-Sitzung öffnen"
+                } else if self.snapshot["rdpAvailable"] != true {
+                    "RDP extern öffnen"
+                } else {
+                    "RDP verbinden"
+                };
+                let connect = design::primary_icon(ui, design::Icon::Monitor, label);
+                #[cfg(feature = "ui-test")]
+                {
+                    let visible = ui.clip_rect().contains_rect(connect.rect);
+                    ui.ctx().data_mut(|data| data.insert_temp(egui::Id::unique("test-rdp-visible"), visible));
+                }
+                if connect.clicked() {
+                    self.open_rdp(server);
+                }
+            }
             if !archived {
-                let open = if server["protocol"] == "SSH" {
+                let open = if server["protocol"] == "SSH" || server["protocol"] == "RDP" {
                     ui.add(egui::Button::new((design::Icon::Monitor.atom(16.0), "VNC öffnen")))
                 } else {
                     design::primary_icon(ui, design::Icon::Monitor, "VNC öffnen")
@@ -278,7 +311,7 @@ impl App {
             Section::History,
         ];
         let current = match self.section {
-            Section::Ssh | Section::Vnc => Section::Connections,
+            Section::Ssh | Section::Vnc | Section::Rdp => Section::Connections,
             other => other,
         };
         if compact {
@@ -372,6 +405,7 @@ impl App {
     }
     pub(super) fn start_ssh(&mut self, server: &Value) {
         if server["archived"] == true || server["protocol"] != "SSH" { return; }
+        self.resume_for_server(Section::Ssh, server);
         if self.ssh_connected && server["id"] == self.ssh_server {
             self.enter_remote(Section::Ssh);
             return;
@@ -395,46 +429,9 @@ impl App {
             SshStep::Host => self.call("host-scan", json!({"id":server["id"]})),
             SshStep::Connect => {
                 self.enter_remote(Section::Ssh);
-                if self.ssh_connected {
-                    let old = self.snapshot["servers"].as_array().and_then(|servers|
-                        servers.iter().find(|s| s["id"] == self.ssh_server))
-                        .and_then(|s| s["name"].as_str()).unwrap_or(&self.ssh_server);
-                    self.form = Some(Form::new("SSH-Sitzung wechseln", "ssh-open")
-                        .confirm(&format!("Die Sitzung auf {old} schließen, sobald die Verbindung zu {} steht.", s(server, "name")))
-                        .args(json!({"id":server["id"]})));
-                } else {
-                    self.call("ssh-open", json!({"id":server["id"]}));
-                }
+                self.call("ssh-open", json!({"id":server["id"], "parallel":true}));
             }
         }
-    }
-    pub(super) fn disconnect_remote(&mut self, section: Section) -> bool {
-        let kind = match section {
-            Section::Ssh => "ssh",
-            Section::Vnc => "vnc",
-            _ => return false,
-        };
-        if self.busy.contains("remote-close") {
-            return false;
-        }
-        self.call("remote-close", json!({"kind":kind}));
-        match section {
-            Section::Ssh => {
-                self.ssh_connected = false;
-                self.ssh_session.clear();
-                self.terminal = terminal::Terminal::default();
-                self.ssh_pending.zeroize();
-            }
-            Section::Vnc => {
-                self.vnc_connected = false;
-                self.vnc_session.clear();
-                self.vnc_texture = None;
-                self.vnc_pending = None;
-                self.vnc_input = Default::default();
-            }
-            _ => unreachable!(),
-        }
-        true
     }
     fn session_header(&mut self, ui: &mut egui::Ui, server: &Value, connected: bool) {
         let ssh = self.section == Section::Ssh;
@@ -459,6 +456,17 @@ impl App {
                 } else if ui.add_enabled(server["archived"] != true, egui::Button::new("Erneut verbinden")).clicked() {
                     self.start_ssh(server);
                 }
+                if connected && ssh {
+                    if ui.selectable_label(self.sessions.files.is_some(), "SFTP").clicked() {
+                        if self.sessions.files.take().is_none() {
+                            self.sessions.files = Some(Value::Null);
+                            self.sftp_list(String::new());
+                        }
+                    }
+                    if ui.add_enabled(!opening, egui::Button::new("+ SSH")).on_hover_text("Weiteres Terminal öffnen").clicked() {
+                        self.call("ssh-open", json!({"id":server["id"],"parallel":true}));
+                    }
+                }
                 ui.small(status);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     let icon = if ssh { design::Icon::Terminal } else { design::Icon::Monitor };
@@ -479,7 +487,11 @@ impl App {
             let connected = self.ssh_connected;
             self.session_header(ui, server, connected);
             if self.session_workspace() {
-                self.ssh_terminal(ui, connected);
+                if connected && self.sessions.files.is_some() {
+                    self.sftp_panel(ui);
+                } else {
+                    ui.push_id(self.ssh_session.clone(), |ui| self.ssh_terminal(ui, connected));
+                }
             }
             return;
         }
@@ -488,7 +500,7 @@ impl App {
             ui.set_width(ui.available_width());
             design::section_heading(ui, design::Icon::Terminal, "SSH-Terminal");
             if self.ssh_connected {
-                ui.label("Die aktive Sitzung gehört zu einem anderen Server. Verbinden ersetzt sie.");
+                ui.label("Die neue Verbindung öffnet sich in einem eigenen Tab.");
             }
             ui.horizontal_wrapped(|ui| {
                 if opening {
@@ -553,6 +565,22 @@ impl App {
             }
             if protocol == "SSH" {
                 self.ssh_details(ui, server, true);
+            } else if protocol == "RDP" {
+                self.rdp_settings(ui, server);
+            }
+            if server["archived"] != true {
+                ui.horizontal_wrapped(|ui| {
+                    let url = server["guacamoleUrl"].as_str().filter(|s| !s.is_empty());
+                    if let Some(url) = url {
+                        ui.label("Guacamole");
+                        ui.hyperlink_to(url, url);
+                    }
+                    if self.can_edit() && ui.link(if url.is_some() { "Link bearbeiten" } else { "Guacamole verknüpfen" }).clicked() {
+                        self.form = Some(Form::from_entity("Guacamole verknüpfen", "save-server", "server", server.clone())
+                            .input("guacamoleUrl", "Portal- oder Verbindungslink", Kind::Text)
+                            .hint("HTTPS-Link ohne Anmeldedaten oder Parameter. Zum Entfernen das Feld leeren."));
+                    }
+                });
             }
             ui.add_space(4.0);
             ui.separator();
@@ -615,7 +643,7 @@ impl App {
         credentials.extend(
             list(&self.snapshot, "credentials")
                 .iter()
-                .filter(|c| c["serverId"] == server["id"] && s(c, "kind") == "password")
+                .filter(|c| vault_ui::linked_to(c, &s(server, "id")) && s(c, "kind") == "password")
                 .map(|v| (s(v, "id"), s(v, "name"))),
         );
         if !s(&profile, "credentialId").is_empty()
@@ -665,6 +693,7 @@ impl App {
         self.form = Some(form);
     }
     pub(super) fn open_vnc(&mut self, server: &Value) {
+        self.resume_for_server(Section::Vnc, server);
         self.enter_remote(Section::Vnc);
         if !self.session_workspace() && !server["vnc"].is_object() && self.can_edit() {
             self.vnc_form(server);
@@ -695,12 +724,13 @@ impl App {
                 self.vnc_form(server);
             }
             if s(profile, "credentialId").is_empty() {
-                ui.add(
+                let secret = ui.add(
                     egui::TextEdit::singleline(&mut *self.vnc_draft.password)
                         .password(true)
                         .hint_text("VNC-Passwort (falls erforderlich)")
                         .desired_width(ui.available_width().min(360.0)),
                 );
+                forms::clear_secret_history(&secret);
             }
             ui.horizontal_wrapped(|ui| {
                 if ui
@@ -714,7 +744,7 @@ impl App {
                     if profile.is_object() {
                         self.call(
                             "vnc-open",
-                            json!({"id":server["id"],"password":self.vnc_draft.password.as_str()}),
+                            json!({"id":server["id"],"parallel":true,"password":self.vnc_draft.password.as_str()}),
                         );
                         self.vnc_draft.password.zeroize();
                     } else {
@@ -730,7 +760,7 @@ impl App {
                 }
             });
             if self.vnc_connected {
-                ui.label("Die aktive VNC-Sitzung gehört zu einem anderen Server. Verbinden ersetzt sie.");
+                ui.label("Der neue Desktop öffnet sich in einem eigenen Tab.");
             }
         });
     }
@@ -744,50 +774,7 @@ impl App {
             ));
         }
         if let Some(texture) = &self.vnc_texture {
-            let size = egui::vec2(self.vnc_size[0] as f32, self.vnc_size[1] as f32);
-            let height = ui.available_height().max(1.0);
-            let display = size
-                * (ui.available_width() / size.x)
-                    .min(height / size.y)
-                    .min(1.0);
-            let response = ui.add(
-                egui::Image::new(texture)
-                    .fit_to_exact_size(display)
-                    .sense(egui::Sense::click_and_drag()),
-            );
-            #[cfg(feature = "ui-test")]
-            if std::env::var_os("ITOP_UI_LIVE_CONFIG").is_some() {
-                response.scroll_to_me(Some(egui::Align::Max));
-            }
-            if response.clicked() {
-                response.request_focus();
-            }
-            if ui.ctx().current_pass_index() == 0 {
-                let (events, hover_pos) = ui.input(|i| (i.events.clone(), i.pointer.hover_pos()));
-                let canvas = vnc_pointer::Canvas {
-                    rect: response.rect,
-                    size: self.vnc_size,
-                    keyboard_focus: response.has_focus(),
-                    points_per_line: ui.ctx().options(|o| o.input_options.line_scroll_speed),
-                };
-                self.vnc_input.capture(&events, hover_pos, canvas, |pos| {
-                    response.enabled() && response.interact_rect.contains(pos)
-                        && ui.ctx().layer_id_at(pos) == Some(response.layer_id)
-                });
-            }
-            if response.has_focus() {
-                ui.memory_mut(|memory| {
-                    memory.set_focus_lock_filter(
-                        response.id,
-                        egui::EventFilter {
-                            tab: true,
-                            horizontal_arrows: true,
-                            vertical_arrows: true,
-                            escape: true,
-                        },
-                    )
-                });
-            }
+            self.vnc_input.desktop(ui, texture, true);
         } else {
             ui.spinner();
             ui.label("Desktop wird geladen …");
@@ -891,6 +878,18 @@ impl App {
         if server["protocol"] == "SSH" {
             self.ssh_details(ui, server, false);
             ui.separator();
+        } else if server["protocol"] == "RDP" {
+            let label = if self.snapshot["rdpAvailable"] != true {
+                "Remotedesktop · externer Client"
+            } else if s(&server["rdp"], "credentialId").is_empty() {
+                "RDP im Tab · manuelle Anmeldung"
+            } else {
+                "RDP im Tab · automatische Anmeldung"
+            };
+            ui.label(label);
+            if ui.link("RDP-Profil und Gateway").clicked() {
+                self.section = Section::Connections;
+            }
         } else if let Some(protocol) = server["protocol"].as_str().filter(|s| !s.is_empty()) {
             ui.label(format!("Dokumentierter Zugang über {protocol}"));
         } else {

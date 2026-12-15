@@ -3,7 +3,7 @@ use eframe::egui::{self, Color32, RichText};
 
 const PRODUCT_ICON: &[u8] = include_bytes!("../../../assets/app-icon/icon-256.png");
 const PUBLISHER_LOGO: &[u8] = include_bytes!("../../../assets/stickelbroeck-mark.png");
-const LOCK_ART: &[u8] = include_bytes!("../../../assets/workspace-lock.png");
+const LOCK_ART: &[u8] = include_bytes!("../../../assets/app-icon/workspace.png");
 
 pub(super) fn app_icon() -> egui::IconData {
     let image = image::load_from_memory(PRODUCT_ICON)
@@ -217,18 +217,20 @@ pub(super) fn workspace_summary(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sha2::{Digest, Sha256};
 
     #[test]
-    fn product_icon_has_transparency_and_is_distinct_from_publisher() {
+    fn product_icon_has_transparency_and_opaque_signal() {
         let icon = app_icon();
         assert_eq!((icon.width, icon.height), (256, 256));
         assert!(icon.rgba.chunks_exact(4).any(|pixel| pixel[3] == 0));
-        assert_ne!(PRODUCT_ICON, PUBLISHER_LOGO);
+        let signal = (93 * 256 + 128) * 4;
+        assert!(icon.rgba[signal + 1] > 220 && icon.rgba[signal + 3] == 255);
     }
 
     #[test]
     fn original_publisher_logo_is_preserved() {
+        use sha2::{Digest, Sha256};
+        assert_ne!(PRODUCT_ICON, PUBLISHER_LOGO);
         assert_eq!(
             format!("{:x}", Sha256::digest(PUBLISHER_LOGO)),
             "32ed078065624d8f75874116b2b98e368f9271c3a576e84ee109b9fd1e6efa04"

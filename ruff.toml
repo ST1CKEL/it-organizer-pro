@@ -1,0 +1,17 @@
+# Lint and format rules for the Python test, packaging and release scripts.
+target-version = "py311"
+line-length = 120
+extend-exclude = ["classic/src-tauri/vendor"]
+
+[lint]
+# Pyflakes, pycodestyle errors, import order and a few likely-bug checks.
+select = ["E4", "E7", "E9", "F", "I", "B"]
+# zip() over equally long sequences; strict= would only change failure messages.
+ignore = ["B905"]
+
+[lint.per-file-ignores]
+# until() evaluates each lambda within the same loop iteration.
+"native/tests/remote_test.py" = ["B023"]
+
+[format]
+quote-style = "preserve"

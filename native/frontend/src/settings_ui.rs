@@ -136,7 +136,7 @@ impl App {
         for (label, shortcut) in [
             ("Befehlsübersicht", Shortcut::COMMANDS),
             ("Serversuche", Shortcut::SERVERS),
-            ("Suche in SSH und VNC", Shortcut::REMOTE),
+            ("Suche in SSH, VNC und RDP", Shortcut::REMOTE),
         ] {
             if ui.available_width() >= 264.0 {
                 ui.horizontal(|ui| {
@@ -322,6 +322,27 @@ impl App {
                 );
             }
         });
+        let device = &self.status["workspace"]["deviceUnlock"];
+        let enabled = device["enabled"] == true;
+        let name = s(device, "name");
+        if !name.is_empty() {
+            ui.add_space(10.0);
+            ui.strong(format!("Geräteentsperrung · {name}"));
+            ui.weak("Optional für dieses Benutzerkonto. Der Systemschlüsselbund schützt einen zusätzlichen Schlüssel. Die Master-Passphrase bleibt gültig und wird nach einer Änderung erneut benötigt.");
+            if cfg!(target_os = "linux") && device["available"] != true {
+                ui.label("Erfordert Secret Service, secret-tool und die mitgelieferte Polkit-Richtlinie. Einrichtung siehe LIESMICH.");
+            }
+            if !cfg!(target_os = "macos") {
+                ui.weak("Programme mit Zugriff auf das angemeldete Systemkonto können unter Umständen auf den Schlüssel zugreifen.");
+            }
+            let title = if enabled { "Geräteentsperrung deaktivieren" } else { "Geräteentsperrung einrichten" };
+            if ui.add_enabled(enabled || device["available"] == true, egui::Button::new(title)).clicked() {
+                self.form = Some(Form::new(title, "configure-device")
+                    .field("password", "Master-Passphrase", "", Kind::Password)
+                    .args(json!({"enable":!enabled})));
+            }
+            ui.add_space(8.0);
+        }
         let monitor = &self.status["systemLock"];
         if monitor["supported"] == true
             && (monitor["sessionConnected"] != true || monitor["systemConnected"] != true)

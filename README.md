@@ -1,12 +1,26 @@
-# IT-Organizer Pro
+# <img src="assets/app-icon/icon-64.png" width="48" height="48" alt=""> IT-Organizer Pro
 
-IT-Organizer Pro bündelt Server, SSH-Schlüssel, Zugangsdaten, Git-Repositories und Betriebsdokumentation in einer lokalen Desktop-App. Wer einen Server öffnet, findet dort auch die zugehörigen Notizen, Wartungstermine und Verbindungen. Der persönliche Arbeitsbereich liegt verschlüsselt auf dem Gerät. Für einen gemeinsamen Bestand kann ein Team einen eigenen Koordinationsdienst betreiben.
+**Serververwaltung, Passwortmanager und Remotedesktop für Linux, Windows und macOS.** Öffne einen Server und finde seine Zugänge, SSH-Schlüssel, Git-Repositories und Wartungsnotizen an einem Ort. Der persönliche Arbeitsbereich liegt verschlüsselt auf deinem Gerät. Für gemeinsame Bestände kannst du einen eigenen Teamdienst betreiben.
 
-Die Projektwebsite führt zu den Downloads, der Installation für dein Betriebssystem und dem Handbuch. [IT-Organizer Pro auf GitHub Pages](https://st1ckel.github.io/it-organizer-pro/)
+[Downloads](https://kico-dev.de/#it-organizer-pro) · [Installation](#installieren-und-starten) · [Handbuch](native/README.md) · [Selbst bauen](#aus-dem-quellcode-bauen) · [MIT-Lizenz](LICENSE)
+
+[![IT-Organizer Pro im dunklen Modus mit Serververzeichnis, Zugängen und Wartungsnotiz. Alle Daten sind Beispiele.](pages/assets/serveransicht.webp)](pages/assets/serveransicht.webp)
+
+## Entwicklungsvorschau
+
+Der Quellstand auf `main` enthält Funktionen, die in den [stabilen Downloads](native/distribution/README.md) noch fehlen können. Sichere einen vorhandenen Arbeitsbereich vor dem ersten Start der Vorschau.
+
+| Aufgabe | Einstieg |
+| --- | --- |
+| Mehrere Server gleichzeitig bedienen | [Sitzungen suchen und trennen](native/rdp/README.md#mehrere-sitzungen-verwalten), [SSH, VNC und SFTP](native/README.md#serverarbeitsfläche-terminal-und-vnc) |
+| Windows-Server verbinden | [.rdp-Datei übernehmen](native/rdp/IMPORT.md), [RDP-Tabs mit FreeRDP und RD-Gateway](native/rdp/README.md) |
+| Passwörter, Schlüssel und TOTP verwalten | [Tresore, Sicherheit und Import](native/PASSWORTMANAGER.md) |
+| Server und Zugänge gemeinsam pflegen | [Teamdienst selbst betreiben](native/team/README.md), [Gruppen und Rechte](native/TEAM-MCP.md) |
+| KI-Modelle gezielt auf Bestandsdaten zugreifen lassen | [MCP einrichten und Freigaben begrenzen](native/README.md#bestandsverwaltung-per-mcp) |
 
 ## Installieren und starten
 
-Wähle im Downloadkatalog das Paket für dein System. Die vorgebauten Pakete enthalten die .NET-Laufzeit. [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) · [Paketversionen, Prüfsummen und Signaturen](native/distribution/README.md)
+Wähle im [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) das Paket für dein System. Die .NET-Laufzeit ist enthalten. [Paketversionen, Prüfsummen und Signaturen](native/distribution/README.md) · [Projektwebsite](https://st1ckel.github.io/it-organizer-pro/)
 
 | System | Installation |
 | --- | --- |
@@ -22,8 +36,13 @@ Für den Umzug von einem anderen Gerät oder von IT-Organizer Classic öffnest d
 
 ## Mit dem Organizer arbeiten
 
+[Funktionsvergleich mit Remote Desktop Manager und offene Punkte](docs/RDM-VERGLEICH.md)
+
 - **Server verwalten.** Sammlungen und Favoriten ordnen das Verzeichnis. Einträge verbinden SSH-Schlüssel, Zugangsdaten, Notizen, Anhänge, Git-Repositories und Wartungsaufgaben mit dem jeweiligen Server. [Bedienungsanleitung](native/README.md)
-- **Eine Verbindung öffnen.** Starte ein SSH-Terminal oder eine VNC-Sitzung aus dem Servereintrag. VNC unterstützt auch Verbindungen über ein SSH-Gateway. [Terminal und VNC](native/README.md#serverarbeitsfläche-terminal-und-vnc)
+- **Passwörter verwalten.** Erzeuge Passwörter und ordne Zugänge, Token und API-Schlüssel dem passenden Server oder Dienst zu.
+- **Remotedesktop öffnen.** Im aktuellen Quellstand gibt es auf der Startseite eine **RDP-Schnellverbindung**. Für gespeicherte Ziele unter **Server hinzufügen** das Protokoll **RDP** wählen. Mit dem FreeRDP-Modul öffnet **RDP verbinden** einen Tab. Unter **Verbindungen** lassen sich ein gespeicherter Zugang und ein eigenes RD-Gateway zuordnen. Die Schnellverbindung öffnet ebenfalls einen Tab. Der externe Client bleibt über die globale Suche verfügbar. [RDP einrichten](native/README.md#remotedesktop-per-rdp) · [Optionaler zentraler Browserzugang](deploy/guacamole/README.md)
+- **SSH und VNC verwenden.** Starte ein SSH-Terminal oder eine VNC-Sitzung aus dem Servereintrag. VNC unterstützt auch Verbindungen über ein SSH-Gateway. [Terminal und VNC](native/README.md#serverarbeitsfläche-terminal-und-vnc)
+- **KI-Modelle anbinden.** Suche in **Befehle** nach **MCP**. Vergib zeitlich begrenzte Freigaben und prüfe vorgeschlagene Änderungen. [MCP einrichten](native/README.md#bestandsverwaltung-per-mcp)
 - **Im Team arbeiten.** Gemeinsame Bestände unterstützen Rollen, Einladungen und den Vergleich gleichzeitig bearbeiteter Einträge. Der Teamdienst wird separat betrieben. [Teamdienst einrichten](native/team/README.md)
 
 ## Aus dem Quellcode bauen
@@ -45,14 +64,18 @@ cargo test --locked --manifest-path native/frontend/Cargo.toml
 cargo test --locked --manifest-path native/migration/Cargo.toml
 ```
 
-Bei Pushes auf `main` und Pull Requests gegen `main` prüft GitHub Actions zuerst das JavaScript der Classic-Ausgabe. Anschließend baut und testet der native Workflow die Desktop-App für Linux, Windows und beide Mac-Architekturen. [Nativer Build-Workflow](.github/workflows/native-desktop.yml) · [CI-Ergebnisse](https://github.com/ST1CKEL/it-organizer-pro/actions/workflows/main-checks.yml) · [Prüfstand](native/VALIDATION.md)
+Die [Lizenz- und Herkunftsprüfung](OPEN-SOURCE.md) läuft beim Build automatisch. Du kannst sie vorab ohne Paketcache mit `python3 native/scripts/collect-licenses.py --check-locks` ausführen. Für eingebettetes RDP benötigst du zusätzlich die [FreeRDP-Entwicklungsbibliotheken](native/rdp/README.md).
+
+Bei Pushes auf `main` und Pull Requests gegen `main` prüft GitHub Actions zuerst Classic, Python, die Lizenzen und die Grafiken. Anschließend baut und testet der native Workflow die Desktop-App für Linux, Windows und beide Mac-Architekturen. Nur ein manuell gestarteter Lauf stellt die Pakete als Actions-Artefakte bereit. [Nativer Build-Workflow](.github/workflows/native-desktop.yml) · [CI-Ergebnisse](https://github.com/ST1CKEL/it-organizer-pro/actions/workflows/main-checks.yml) · [Prüfstand](native/VALIDATION.md)
 
 ## Frühere Ausgaben
 
-IT-Organizer Classic 0.6.0 verwendet Tauri und ein eigenes Datenverzeichnis. Nach dem Build öffnet `npm run start:classic` diese Ausgabe. Der frühere Webdienst 0.3.0 ist archiviert. [Classic-Handbuch und Build](docs/CLASSIC.md) · [Webarchiv](web/README.md)
+IT-Organizer Classic 0.6.0 verwendet Tauri und ein eigenes Datenverzeichnis. Nach dem Build öffnet `npm run start:classic` diese Ausgabe. Der frühere Webdienst 0.3.0 ist archiviert. [Classic-Handbuch und Build](docs/CLASSIC.md) · [Webarchiv](classic/web/README.md)
 
 ## Mitwirken und Lizenz
 
 Fehlermeldungen, Änderungsvorschläge und Pull Requests sind willkommen. Für vertrauliche Sicherheitsmeldungen gibt es einen eigenen Meldeweg. [Mitwirken](CONTRIBUTING.md) · [Sicherheitsmeldungen](SECURITY.md)
 
-Der Projektcode steht unter der MIT-Lizenz. Für mitgelieferte Schriften und Fremdcode gelten die jeweiligen Lizenztexte. [Projektlizenz](LICENSE) · [Schriftlizenzen](assets/fonts/) · [Lizenz des mitgelieferten GLib-Bindings](src-tauri/vendor/glib/LICENSE)
+Der Projektcode steht unter der MIT-Lizenz. Für mitgelieferte Schriften und Fremdcode gelten die jeweiligen Lizenztexte. [Projektlizenz](LICENSE) · [Schriftlizenzen](assets/fonts/) · [Lizenz des mitgelieferten GLib-Bindings](classic/src-tauri/vendor/glib/LICENSE)
+
+[Produktzeichen und SVG-Quellen](assets/app-icon/README.md) · [Lizenzen und Prüfung vor der Weitergabe](OPEN-SOURCE.md) · [Namens- und Bildrecherche](docs/MARKENRECHERCHE-2026-12-15.md)

@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536" viewBox="0 0 1024 1536" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <!-- SPDX-License-Identifier: MIT -->
+  <title>IT-Organizer Pro – Server im Netzwerk</title>
+  <desc>Drei übereinander liegende sechseckige Servermodule mit Statusanzeigen und Leiterbahnen.</desc>
+  <defs>
+    <radialGradient id="ambient" r=".61">
+      <stop stop-color="#0b5742"/><stop offset=".58" stop-color="#052c22"/><stop offset="1" stop-color="#031b16"/>
+    </radialGradient>
+    <linearGradient id="front" x1="0" x2="1" y1="0" y2="0">
+      <stop stop-color="#05725a"/><stop offset=".06" stop-color="#095645"/><stop offset=".42" stop-color="#0d4436"/>
+      <stop offset=".49" stop-color="#0d6951"/><stop offset=".52" stop-color="#094937"/>
+      <stop offset=".56" stop-color="#052c25"/><stop offset=".95" stop-color="#00241d"/><stop offset="1" stop-color="#064233"/>
+    </linearGradient>
+    <linearGradient id="surface" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#2aa17c"/><stop offset=".4" stop-color="#0b5e47"/><stop offset="1" stop-color="#012c23"/>
+    </linearGradient>
+    <linearGradient id="rim">
+      <stop stop-color="#44dc9b"/><stop offset=".55" stop-color="#7bffc8"/><stop offset="1" stop-color="#1cb287"/>
+    </linearGradient>
+    <pattern id="grid" width="112" height="64" patternUnits="userSpaceOnUse">
+      <path d="M0 0L112 64M0 64L112 0" fill="none" stroke="#8affc5" stroke-opacity=".055" stroke-width="1.25"/>
+    </pattern>
+    <g id="traces" fill="none" stroke="#68f7ae" stroke-width="2">
+      <path opacity=".4" d="M-50 528L142 638H272M38 492L144 553V599L205 634H350M-25 662H84L211 735H290M-30 724L103 800H319M60 940L185 869H321M-25 1043L180 926H341M-70 1193L230 1022V969L289 935M28 1300V1192L347 1010V960"/>
+      <path opacity=".22" d="M142 408V506L291 591H443M211 470L316 530H446M337 299V409L446 471V619M297 390V453L401 512V648M171 1336L332 1244V1143L436 1084V996M215 1252L294 1207V1103L399 1043"/>
+      <g fill="#b9ffd9" stroke="#38bc87" stroke-width="4">
+        <circle cx="38" cy="492" r="6"/><circle cx="84" cy="662" r="5"/><circle cx="103" cy="800" r="5"/>
+        <circle cx="60" cy="940" r="7"/><circle cx="230" cy="1022" r="5"/><circle cx="142" cy="408" r="4"/>
+        <circle cx="211" cy="470" r="5"/><circle cx="337" cy="299" r="6"/><circle cx="171" cy="1336" r="5"/>
+        <circle cx="294" cy="1207" r="6"/><circle cx="297" cy="390" r="3"/>
+      </g>
+    </g>
+    <path id="plate" d="M-224 -72L-33 -146Q0 -158 33 -146L224 -72Q250 -62 250 -48V48Q250 62 224 72L33 146Q0 158 -33 146L-224 72Q-250 62 -250 48V-48Q-250 -62 -224 -72Z"/>
+    <g id="bay">
+      <path fill="#011d19" d="M-230 28V122L0 210L230 122V28Z"/>
+      <path fill="url(#front)" stroke="#17906d" stroke-width="2" d="M-250 -48H250V137Q250 152 224 162L33 236Q0 248 -33 236L-224 162Q-250 152 -250 137Z"/>
+      <path d="M-248 111Q-247 122 -224 131L-33 205Q0 217 33 205L224 131Q249 121 249 111" fill="none" stroke="#54ffb0" stroke-opacity=".22" stroke-width="2"/>
+      <use xlink:href="#plate" fill="url(#surface)" stroke="url(#rim)" stroke-width="4"/>
+      <g transform="translate(-206 120) skewY(21)">
+        <rect y="-15" width="151" height="30" rx="8" fill="#00291e" stroke="#22745c" stroke-width="2"/>
+        <rect x="11" y="-5" width="73" height="10" rx="5" fill="#5cfbb5"/>
+        <circle cx="113" r="6" fill="#cdff61"/><circle cx="134" r="6" fill="#44ca8e"/>
+      </g>
+      <g transform="translate(52 177) skewY(-21)">
+        <path stroke="#00a472" stroke-width="5" stroke-linecap="round" d="M0 0V16M13 0V16M26 0V16M39 0V16M52 0V16M65 0V16M78 0V16M91 0V16M104 0V16M117 0V16M130 0V16M143 0V16"/>
+      </g>
+    </g>
+  </defs>
+  <path fill="url(#ambient)" d="M0 0H1024V1536H0Z"/>
+  <path fill="url(#grid)" d="M0 0H1024V1536H0Z"/>
+  <use xlink:href="#traces"/><use xlink:href="#traces" transform="translate(1024 0) scale(-1 1)"/>
+  <g transform="translate(512 888)">
+    <use xlink:href="#plate" transform="translate(0 53) scale(1.34)" stroke="#24ab78" stroke-width="2" fill="#001912"/>
+    <use xlink:href="#plate" transform="translate(0 53) scale(1.23)" stroke="#54ffb3" stroke-width="2" fill="#003525"/>
+    <use xlink:href="#bay"/><use xlink:href="#bay" y="-127"/><use xlink:href="#bay" y="-254"/>
+    <use xlink:href="#plate" transform="translate(0 -254) scale(.91)" fill="none" stroke="#4db991" stroke-width="2"/>
+    <g transform="translate(0 -254) scale(1 .60)">
+      <path fill="#98ffce" fill-rule="evenodd" d="M0 -133L114 -66V66L0 133L-114 66V-66ZM0 -90L-78 -45V45L0 90L78 45V-45Z"/>
+      <path fill="#d5ffea" d="M-21 0H21V32L-2 45V73L21 60V121L0 133L-21 121Z"/>
+      <circle cy="-36" r="21" fill="#eaff66"/>
+    </g>
+  </g>
+</svg>

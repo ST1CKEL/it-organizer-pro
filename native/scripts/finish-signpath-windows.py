@@ -1,27 +1,29 @@
 """Verify the returned Windows binaries and record Authenticode status in the final ZIP."""
+
 import argparse
 import json
 import os
-from pathlib import Path
 import re
 import struct
 import subprocess
 import tempfile
 import zipfile
-
+from pathlib import Path
 
 STATUS = 'windows-x64/build-status.json'
 EXECUTABLES = {
-    'windows-x64/IT-Organizer-Pro/' + name + '.exe' for name in (
-        'IT-Organizer-Pro', 'Organizer.Backend', 'itop-legacy-import', 'itop-key-export', 'itop-team-crypto'
-    )
+    'windows-x64/IT-Organizer-Pro/' + name + '.exe'
+    for name in ('IT-Organizer-Pro', 'Organizer.Backend', 'itop-legacy-import', 'itop-key-export', 'itop-team-crypto')
 }
 
 
 def build_status(archive):
     status = json.loads(archive.read(STATUS))
-    if (status.get('platform') != 'windows-x64' or status.get('publisherSignature') != 'unsigned'
-            or not re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}', status.get('version', ''))):
+    if (
+        status.get('platform') != 'windows-x64'
+        or status.get('publisherSignature') != 'unsigned'
+        or not re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}', status.get('version', ''))
+    ):
         raise ValueError('Expected an unsigned Windows package with a three-part release version')
     return status
 
@@ -39,28 +41,33 @@ def verify_same_program(name, original, signed):
     """These unsigned PE32+ candidates may change only in the fields used for signing."""
     if len(original) < 64 or original[:2] != b'MZ':
         raise ValueError(f'Invalid Windows program: {name}')
-    pe_header = struct.unpack_from('<I', original, 0x3c)[0]
+    pe_header = struct.unpack_from('<I', original, 0x3C)[0]
     optional_header = pe_header + 24
     checksum = optional_header + 64
     # The fifth PE32+ data directory holds a file offset and size for WIN_CERTIFICATE.
     cert_entry = optional_header + 112 + 4 * 8
     header_end = cert_entry + 8
-    if (header_end > len(original) or header_end > len(signed)
-            or original[pe_header:pe_header + 4] != b'PE\0\0'
-            or struct.unpack_from('<H', original, optional_header)[0] != 0x20b
-            or struct.unpack_from('<H', original, pe_header + 20)[0] < header_end - optional_header
-            or struct.unpack_from('<I', original, optional_header + 108)[0] < 5
-            or original[cert_entry:header_end] != bytes(8)):
+    if (
+        header_end > len(original)
+        or header_end > len(signed)
+        or original[pe_header : pe_header + 4] != b'PE\0\0'
+        or struct.unpack_from('<H', original, optional_header)[0] != 0x20B
+        or struct.unpack_from('<H', original, pe_header + 20)[0] < header_end - optional_header
+        or struct.unpack_from('<I', original, optional_header + 108)[0] < 5
+        or original[cert_entry:header_end] != bytes(8)
+    ):
         raise ValueError(f'Expected an unsigned PE32+ candidate: {name}')
     offset, size = struct.unpack_from('<II', signed, cert_entry)
     padding = -len(original) % 8
     if size == 0 or offset != len(original) + padding or offset + size != len(signed):
         raise ValueError(f'Missing or misplaced embedded certificate: {name}')
     before, after = memoryview(original), memoryview(signed)
-    if (before[:checksum] != after[:checksum]
-            or before[checksum + 4:cert_entry] != after[checksum + 4:cert_entry]
-            or before[header_end:] != after[header_end:len(original)]
-            or after[len(original):offset] != bytes(padding)):
+    if (
+        before[:checksum] != after[:checksum]
+        or before[checksum + 4 : cert_entry] != after[checksum + 4 : cert_entry]
+        or before[header_end:] != after[header_end : len(original)]
+        or after[len(original) : offset] != bytes(padding)
+    ):
         raise ValueError(f'The signed program differs from the original build: {name}')
 
 

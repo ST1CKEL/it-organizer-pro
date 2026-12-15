@@ -7,7 +7,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <AssemblyName>Organizer.Backend</AssemblyName>
-    <Version>1.1.0</Version>
+    <!-- Release version: native/version.txt for all platforms, native/linux-version.txt for Linux patch releases. -->
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../version.txt').Trim())</Version>
     <Version Condition="'$(RuntimeIdentifier)' == 'linux-x64' Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Linux')))">$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../linux-version.txt').Trim())</Version>
   </PropertyGroup>
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64' Or $([MSBuild]::IsOSPlatform('Windows'))">
@@ -27,12 +28,15 @@
     <SessionObserverArch Condition="'$(RuntimeIdentifier)' == 'osx-x64'">-arch x86_64</SessionObserverArch>
   </PropertyGroup>
   <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <Content Include="$(SessionObserverDir)/itop-device-key" Link="itop-device-key" CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <Content Include="$(SessionObserverDir)/itop-session-watch" Link="itop-session-watch" CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
   <Target Name="BuildMacSessionObserver" BeforeTargets="PrepareForBuild" Condition="$([MSBuild]::IsOSPlatform('OSX'))"
-          Inputs="macos/session-watch.m;$(MSBuildProjectFullPath)" Outputs="$(SessionObserverDir)/itop-session-watch">
+          Inputs="macos/session-watch.m;macos/device-key.m;$(MSBuildProjectFullPath)" Outputs="$(SessionObserverDir)/itop-session-watch;$(SessionObserverDir)/itop-device-key">
     <MakeDir Directories="$(SessionObserverDir)" />
+    <Exec Command="xcrun clang $(SessionObserverArch) -mmacosx-version-min=$(MacMinimumSystemVersion) -fobjc-arc -fblocks -framework Foundation -framework LocalAuthentication -framework Security macos/device-key.m -o &quot;$(SessionObserverDir)/itop-device-key&quot;" />
     <Exec Command="xcrun clang $(SessionObserverArch) -mmacosx-version-min=$(MacMinimumSystemVersion) -fobjc-arc -fblocks -framework Foundation -framework AppKit -framework CoreGraphics macos/session-watch.m -o &quot;$(SessionObserverDir)/itop-session-watch&quot;" />
   </Target>
 </Project>

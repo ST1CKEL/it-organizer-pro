@@ -64,11 +64,39 @@ pub(super) fn read_frame(reader: &mut impl BufRead, maximum: usize) -> io::Resul
     result
 }
 
+// The desktop bridge asks for binary pixels explicitly. Metadata stays on
+// the normal RPC line and the next line starts exactly after the body.
+pub(super) fn read_pixels(reader: &mut impl io::Read, v: &Value, bytes: &mut Vec<u8>) -> io::Result<()> {
+    let Some(length) = v.get("payloadLength") else { return Ok(()) };
+    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid RDP payload");
+    let len = length.as_u64().ok_or_else(invalid)?;
+    let w = v["patchWidth"].as_u64().ok_or_else(invalid)?;
+    let h = v["patchHeight"].as_u64().ok_or_else(invalid)?;
+    if w > 8192 || h > 8192 || w * h > 4_000_000 || len != w * h * 4 {
+        return Err(invalid());
+    }
+    bytes.resize(len as usize, 0);
+    reader.read_exact(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
     use std::io::{BufReader, Cursor, Read};
+
+    #[test]
+    fn binary_pixels_may_contain_newlines_and_invalid_utf8() {
+        let v = json!({"payloadLength":4,"patchWidth":1,"patchHeight":1});
+        let mut bytes = vec![];
+        let mut reader = Cursor::new(b"\n\xff\0\x01{}\n");
+        read_pixels(&mut reader, &v, &mut bytes).unwrap();
+        assert_eq!(bytes, [10,255,0,1]);
+        assert_eq!(read_frame(&mut reader, 3).unwrap().unwrap(), "{}\n");
+        assert!(read_pixels(&mut reader, &v, &mut bytes).is_err());
+        let bad = json!({"payloadLength":4,"patchWidth":u64::MAX,"patchHeight":1});
+        assert!(read_pixels(&mut reader, &bad, &mut bytes).is_err());
+    }
 
     #[test]
     fn coalesced_lines_split_utf8_and_unterminated_final_frame() {

@@ -69,6 +69,7 @@ fn text<'a>(item: &'a Value, field: &str) -> &'a str {
 enum Action {
     Search,
     Add,
+    QuickRdp,
     Server(usize, Section),
     Agenda,
     Open(Section),
@@ -116,6 +117,7 @@ impl App {
                 if design::primary_icon(ui, icon, button).clicked() {
                     action = Some(target);
                 }
+                quick_rdp_button(ui, &mut action);
                 if empty && editable && templates && ui.link("Vorlage verwenden").clicked() {
                     action = Some(Action::Open(Section::Templates));
                 }
@@ -124,12 +126,14 @@ impl App {
         if empty && editable {
             shortcuts(ui, true, &mut action);
         } else if !empty {
-            shortcuts(ui, false, &mut action);
+            self.recent_panel(ui);
+        shortcuts(ui, false, &mut action);
         }
         self.home_action(action, archived);
     }
 
     pub(super) fn home(&mut self, ui: &mut egui::Ui) {
+        self.expiry_reminders(ui);
         let servers = self.snapshot["servers"]
             .as_array()
             .map(Vec::as_slice)
@@ -161,6 +165,7 @@ impl App {
             ui.add_space(12.0);
             frame.show(ui, |ui| agenda(ui, index, servers, today, &mut action));
         }
+        self.recent_panel(ui);
         shortcuts(ui, false, &mut action);
         self.home_action(action, false);
     }
@@ -174,6 +179,7 @@ impl App {
                 self.search.focus_requested = true;
             }
             Some(Action::Add) => self.add_server(),
+            Some(Action::QuickRdp) => self.quick_rdp(),
             Some(Action::Server(i, section)) => {
                 let id = text(&self.snapshot["servers"][i], "id").to_owned();
                 self.open_directory_server(id, false, section);
@@ -225,19 +231,31 @@ fn home_header(ui: &mut egui::Ui, index: &HomeIndex, editable: bool, action: &mu
             }
         });
     }
-    if editable {
-        ui.add_space(8.0);
-        if design::primary_icon(ui, Icon::Plus, "Server hinzufügen").clicked() {
+    ui.add_space(8.0);
+    ui.horizontal_wrapped(|ui| {
+        if editable && design::primary_icon(ui, Icon::Plus, "Server hinzufügen").clicked() {
             *action = Some(Action::Add);
         }
+        quick_rdp_button(ui, action);
+    });
+}
+
+fn quick_rdp_button(ui: &mut egui::Ui, action: &mut Option<Action>) {
+    if ui.add(egui::Button::new((Icon::Monitor.atom(16.0), "RDP-Schnellverbindung")))
+        .on_hover_text("Einmalig verbinden, ohne den Server zu speichern")
+        .clicked()
+    {
+        *action = Some(Action::QuickRdp);
     }
 }
 
 fn shortcuts(ui: &mut egui::Ui, first_run: bool, action: &mut Option<Action>) {
+    let ssh_caption;
     let items = if first_run {
+        ssh_caption = format!("Hosts aus {} übernehmen", navigation::SSH_CONFIG_PATH);
         [
             (Icon::Import, "Serverpaket importieren", "Eine .itserver-Datei öffnen", Action::Package),
-            (Icon::Terminal, "SSH-Konfiguration", "Hosts aus ~/.ssh/config übernehmen", Action::SshConfig),
+            (Icon::Terminal, "SSH-Konfiguration", ssh_caption.as_str(), Action::SshConfig),
             (Icon::Users, "Arbeitsbereich öffnen", "Mit einem Team verbinden", Action::Open(Section::Workspaces)),
         ]
     } else {

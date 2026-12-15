@@ -4,5 +4,6 @@ Name=IT-Organizer Pro
 Comment=Server, Zugänge und Dokumentation auf deinem Gerät
 Exec=sh -c "exec node \\"\\$(dirname -- \\"\\$1\\")/scripts/launch.mjs\\"" it-organizer %k
 Icon=network-server
+StartupWMClass=de.stickelbroeck.itorganizer.native
 Terminal=false
 Categories=Utility;

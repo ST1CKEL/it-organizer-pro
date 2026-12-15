@@ -1,9 +1,9 @@
 """Regression checks for binding the signed programs to the original build artifact."""
+
 import runpy
 import struct
 import unittest
 from pathlib import Path
-
 
 script = Path(__file__).resolve().parents[1] / 'scripts' / 'finish-signpath-windows.py'
 verify_same_program = runpy.run_path(str(script))['verify_same_program']
@@ -14,10 +14,10 @@ def example_pair(payload):
     optional_header = pe_header + 24
     original = bytearray(optional_header + 240)
     original[:2] = b'MZ'
-    struct.pack_into('<I', original, 0x3c, pe_header)
-    original[pe_header:pe_header + 4] = b'PE\0\0'
+    struct.pack_into('<I', original, 0x3C, pe_header)
+    original[pe_header : pe_header + 4] = b'PE\0\0'
     struct.pack_into('<H', original, pe_header + 20, 240)
-    struct.pack_into('<H', original, optional_header, 0x20b)
+    struct.pack_into('<H', original, optional_header, 0x20B)
     struct.pack_into('<I', original, optional_header + 108, 16)
     original.extend(payload)
     signed = original + bytes(-len(original) % 8)

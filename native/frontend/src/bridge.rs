@@ -18,6 +18,7 @@ pub struct Reply {
     pub epoch: u64,
     pub form_id: Option<u64>,
     pub value: Result<Value, String>,
+    pub pixels: zeroize::Zeroizing<Vec<u8>>,
 }
 pub struct Bridge {
     tx: Sender<(String, Value, u64, Option<u64>)>,
@@ -40,6 +41,7 @@ impl Bridge {
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
+            cmd.env("ITOP_FRONTEND_PID", std::process::id().to_string());
             cmd.creation_flags(0x08000000);
         }
         cmd.stdin(Stdio::piped())
@@ -78,15 +80,24 @@ impl Bridge {
                         form_id,
                     ),
                 );
-                let result = wire::write_frame(
-                    &mut input,
-                    &json!({"id":id,"method":method,"args":args}),
-                    wire::MAX_FRAME_BYTES,
-                );
+                let mut request = json!({"id":id,"method":method});
+                request["args"] = args;
+                let result = wire::write_frame(&mut input, &request, wire::MAX_FRAME_BYTES);
+                if let Some(Value::String(password)) = request["args"].get_mut("password") {
+                    password.zeroize();
+                }
+                if let Some(credential) = request["args"].get_mut("credential") {
+                    for key in ["secret", "totp"] {
+                        if let Some(Value::String(value)) = credential.get_mut(key) {
+                            value.zeroize();
+                        }
+                    }
+                }
                 if let Err(error) = result {
                     pending.lock().unwrap().remove(&id);
                     let too_large = error.kind() == io::ErrorKind::InvalidInput;
                     let _ = errors.send(Reply {
+                        pixels: Default::default(),
                         method,
                         session: String::new(),
                         epoch,
@@ -114,6 +125,7 @@ impl Bridge {
                             "Backend wurde beendet. Bitte App neu starten; gespeicherte Daten bleiben erhalten."
                         };
                         let _ = replies.send(Reply {
+                            pixels: Default::default(),
                             method: "fatal".into(),
                             session: String::new(),
                             epoch: 0,
@@ -124,9 +136,10 @@ impl Bridge {
                         break;
                     }
                 };
-                if let Ok(v) = serde_json::from_str::<Value>(&line) {
+                if let Ok(mut v) = serde_json::from_str::<Value>(&line) {
                     if v["notification"] == "locked" || v["notification"] == "workspace-changed" {
                         let _ = replies.send(Reply {
+                            pixels: Default::default(),
                             method: v["notification"].as_str().unwrap().into(),
                             session: String::new(),
                             epoch: 0,
@@ -139,8 +152,20 @@ impl Bridge {
                     }
                     let id = v["id"].as_u64().unwrap_or(0);
                     if let Some((method, epoch, session, form_id)) = map.lock().unwrap().remove(&id) {
+                        let mut pixels = zeroize::Zeroizing::new(Vec::new());
+                        if method == "rdp-io" && v["ok"] == true
+                            && wire::read_pixels(&mut reader, &v["result"], &mut pixels).is_err()
+                        {
+                            line.zeroize();
+                            let _ = replies.send(Reply {
+                                method: "fatal".into(), session, epoch, form_id, pixels,
+                                value: Err("Ungültige RDP-Bilddaten. Bitte App neu starten.".into()),
+                            });
+                            ctx.request_repaint();
+                            break;
+                        }
                         let value = if v["ok"] == true {
-                            Ok(v["result"].clone())
+                            Ok(v["result"].take())
                         } else {
                             Err(v["error"]
                                 .as_str()
@@ -148,6 +173,7 @@ impl Bridge {
                                 .into())
                         };
                         let _ = replies.send(Reply {
+                            pixels,
                             method,
                             session,
                             epoch,
@@ -158,7 +184,7 @@ impl Bridge {
                     }
                 } else {
                     line.zeroize();
-                    let _=replies.send(Reply{method:"fatal".into(),session:String::new(),epoch:0,form_id:None,value:Err("Backend-Antwort ist ungültig. Bitte App neu starten; gespeicherte Daten bleiben erhalten.".into())});
+                    let _=replies.send(Reply{pixels:Default::default(),method:"fatal".into(),session:String::new(),epoch:0,form_id:None,value:Err("Backend-Antwort ist ungültig. Bitte App neu starten; gespeicherte Daten bleiben erhalten.".into())});
                     ctx.request_repaint();
                     break;
                 }

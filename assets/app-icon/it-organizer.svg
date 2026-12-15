@@ -1,41 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
-  <title>IT-Organizer Pro — Serverregister</title>
-  <desc>Drei versetzte grüne Register mit zwei Servereinschüben im vorderen Element.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+  <!-- SPDX-License-Identifier: MIT -->
+  <title>IT-Organizer Pro – Schlüsselsignal</title>
+  <desc>Ein sechseckiges O umschließt ein i. Sein Punkt ist eine Statusleuchte, sein Schaft hat einen schrägen Schlüsseleinschnitt.</desc>
   <defs>
-    <linearGradient id="back" x1="448" y1="112" x2="864" y2="736" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#DDFFF0"/><stop offset=".46" stop-color="#52DB95"/><stop offset="1" stop-color="#058452"/>
+    <linearGradient id="top" x1="20" y1="27" x2="109" y2="50" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#02bc89"/><stop offset=".52" stop-color="#5aefaa"/><stop offset="1" stop-color="#a1ffd2"/>
     </linearGradient>
-    <linearGradient id="middle" x1="296" y1="216" x2="744" y2="832" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#8AEAB5"/><stop offset=".48" stop-color="#058452"/><stop offset="1" stop-color="#06462D"/>
+    <linearGradient id="left" x1="11" y1="33" x2="50" y2="119" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#02be91"/><stop offset=".46" stop-color="#02956d"/><stop offset="1" stop-color="#00604d"/>
     </linearGradient>
-    <linearGradient id="front" x1="160" y1="312" x2="624" y2="936" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#52DB95"/><stop offset=".42" stop-color="#058452"/><stop offset="1" stop-color="#06462D"/>
+    <linearGradient id="right" x1="96" y1="26" x2="89" y2="114" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#04a776"/><stop offset=".6" stop-color="#00664e"/><stop offset="1" stop-color="#00473d"/>
     </linearGradient>
-    <linearGradient id="edge" x1="144" y1="304" x2="624" y2="928" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#DDFFF0" stop-opacity=".85"/><stop offset="1" stop-color="#DDFFF0" stop-opacity=".12"/>
+    <linearGradient id="inside" x1="39" y1="89" x2="75" y2="23" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#08372e"/><stop offset="1" stop-color="#031f1e"/>
     </linearGradient>
-    <filter id="depth" x="-15%" y="-10%" width="135%" height="135%" color-interpolation-filters="sRGB">
-      <feDropShadow dx="12" dy="16" stdDeviation="12" flood-color="#06462D" flood-opacity=".24"/>
-    </filter>
+    <linearGradient id="key" x1="74" y1="61" x2="64" y2="121" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#eafff5"/><stop offset=".54" stop-color="#9bfcc7"/><stop offset="1" stop-color="#37dd9c"/>
+    </linearGradient>
+    <linearGradient id="signal" x1="59" y1="37" x2="67" y2="55" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff993"/><stop offset="1" stop-color="#c5ef3f"/>
+    </linearGradient>
   </defs>
-  <rect x="400" y="96" width="496" height="640" rx="96" fill="url(#back)" stroke="#DDFFF0" stroke-opacity=".65" stroke-width="8"/>
-  <g filter="url(#depth)">
-    <rect x="264" y="200" width="496" height="640" rx="96" fill="url(#middle)" stroke="url(#edge)" stroke-width="8"/>
-  </g>
-  <g filter="url(#depth)">
-    <rect x="128" y="304" width="496" height="640" rx="96" fill="url(#front)" stroke="url(#edge)" stroke-width="8"/>
-  </g>
-  <path d="M208 400H536" stroke="#DDFFF0" stroke-opacity=".35" stroke-width="8" stroke-linecap="round"/>
-  <g fill="#06462D" fill-opacity=".52" stroke="#DDFFF0" stroke-opacity=".23" stroke-width="5">
-    <rect x="200" y="472" width="352" height="128" rx="28"/>
-    <rect x="200" y="664" width="352" height="128" rx="28"/>
-  </g>
-  <g fill="#DDFFF0">
-    <rect x="240" y="516" width="152" height="16" rx="8"/>
-    <rect x="240" y="548" width="104" height="12" rx="6" opacity=".55"/>
-    <rect x="240" y="708" width="152" height="16" rx="8"/>
-    <rect x="240" y="740" width="104" height="12" rx="6" opacity=".55"/>
-    <circle cx="500" cy="536" r="14"/>
-    <circle cx="500" cy="728" r="14"/>
-  </g>
+  <path fill="url(#inside)" d="M56 8Q64 3.4 72 8L107 28Q116 33 116 43V84Q116 93 108 98L72 119Q64 123.6 56 119L20 98Q12 93 12 84V43Q12 33 21 28Z"/>
+  <path fill="url(#left)" d="M14.4 33.3L34 45V80Q34 83 37 84.75L64 100.5V121.3Q60 121.3 56 119L20 98Q12 93 12 84V43Q12 37 14.4 33.3Z"/>
+  <path fill="url(#right)" d="M113.6 33.3L94 45V80Q94 83 91 84.75L64 100.5V121.3Q68 121.3 72 119L108 98Q116 93 116 84V43Q116 37 113.6 33.3Z"/>
+  <path fill="url(#top)" d="M14.1 33.8Q16.2 30.7 21 28L56 8Q64 3.4 72 8L107 28Q111.8 30.7 113.9 33.8L94 45.5L67 29.75Q64 28 61 29.75L34 45.5Z"/>
+  <path fill="url(#key)" d="M53.5 68Q53.5 64 57.5 64H70.5Q74.5 64 74.5 68V79.4L63 86.1V99.9L74.5 93.2V117.54L72 119Q64 123.6 56 119L53.5 117.54Z"/>
+  <circle fill="url(#signal)" cx="64" cy="46.5" r="10.5"/>
 </svg>

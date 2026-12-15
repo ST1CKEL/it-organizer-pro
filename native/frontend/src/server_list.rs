@@ -8,6 +8,8 @@ pub(super) struct Entry {
     pub environment: String,
     pub name: String,
     pub role: String,
+    pub category: usize,
+    pub has_docs: bool,
     pub document: String,
     pub favorite: bool,
     pub archived: bool,
@@ -67,6 +69,8 @@ impl ServerList {
                 host: s(server, "host"),
                 name,
                 role: s(server, "role"),
+                category: category(server),
+                has_docs: server["notes"].as_array().is_some_and(|notes| notes.iter().any(|note| note["archived"] != true)) || !s(server,"purpose").is_empty(),
                 project,
                 environment,
                 favorite,
@@ -302,4 +306,15 @@ mod tests {
         list.build_tree(&collapsed);
         assert_eq!(list.selected_rows["b"], list.selected_rows["c"]);
     }
+}
+
+fn category(server: &Value) -> usize {
+    let os = s(server, "os").to_lowercase();
+    let role = s(server, "role").to_lowercase();
+    if ["switch","firewall","router","gateway","netzwerk","access point"].iter().any(|k| role.contains(k)) { 3 }
+    else if os.contains("windows") || os.starts_with("win ") { 1 }
+    else if ["linux","ubuntu","debian","suse","rhel","centos","rocky","fedora","alma","arch linux"].iter().any(|v| os.contains(v)) { 2 }
+    else if os.is_empty() || os == "unbekannt" {
+        match server["protocol"].as_str() { Some("RDP") => 1, Some("SSH") => 2, _ => 3 }
+    } else { 4 }
 }

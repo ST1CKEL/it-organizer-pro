@@ -54,6 +54,7 @@ pub(super) struct CollectionView {
     pub group: String,
     query: String,
     open_only: bool,
+    category: usize,
     sort: Column,
     descending: bool,
 }
@@ -63,6 +64,7 @@ impl CollectionView {
         if self.group != group {
             self.group = group.to_owned();
             self.query.clear();
+            self.category = 0;
         }
     }
 
@@ -159,17 +161,25 @@ impl CollectionView {
 
 #[derive(Clone, Copy)]
 struct Sessions<'a> {
+    open: &'a [(String, Section)],
     ssh: Option<&'a str>,
     vnc: Option<&'a str>,
 }
 
 impl Sessions<'_> {
     fn label(self, id: &str) -> &'static str {
-        match (self.ssh == Some(id), self.vnc == Some(id)) {
-            (true, true) => "SSH + VNC",
-            (true, false) => "SSH",
-            (false, true) => "VNC",
-            (false, false) => "",
+        let has = |kind| self.open.iter().any(|(server,section)| server == id && *section == kind);
+        let ssh = self.ssh == Some(id) || has(Section::Ssh);
+        let vnc = self.vnc == Some(id) || has(Section::Vnc);
+        match (ssh, vnc, has(Section::Rdp)) {
+            (true, true, true) => "SSH + RDP + VNC",
+            (true, false, true) => "SSH + RDP",
+            (false, true, true) => "RDP + VNC",
+            (false, false, true) => "RDP",
+            (true, true, false) => "SSH + VNC",
+            (true, false, false) => "SSH",
+            (false, true, false) => "VNC",
+            (false, false, false) => "",
         }
     }
 }
@@ -177,6 +187,7 @@ impl Sessions<'_> {
 #[derive(Default)]
 pub(super) struct TableCache {
     view: Option<CollectionView>,
+    open: Vec<(String,Section)>,
     ssh: Option<String>,
     vnc: Option<String>,
     rows: Vec<usize>,
@@ -199,12 +210,14 @@ impl TableCache {
         sessions: Sessions<'_>,
     ) -> bool {
         if self.view.as_ref() == Some(view)
+            && self.open == sessions.open
             && self.ssh.as_deref() == sessions.ssh
             && self.vnc.as_deref() == sessions.vnc
         {
             return false;
         }
         self.view = Some(view.clone());
+        self.open = sessions.open.to_vec();
         self.ssh = sessions.ssh.map(str::to_owned);
         self.vnc = sessions.vnc.map(str::to_owned);
         self.cursor = None;
@@ -220,6 +233,7 @@ impl TableCache {
         self.rows.extend(list.matches.iter().copied().filter(|&i| {
             let e = &list.entries[i];
             e.project == view.group
+                && (view.category == 0 || view.category == e.category || view.category == 5 && e.has_docs)
                 && (!view.open_only || !sessions.label(&e.id).is_empty())
                 && query.matches_normalized(&e.document)
         }));
@@ -245,7 +259,10 @@ impl App {
         self.refresh_directory(&mut list);
         let mut table = std::mem::take(&mut list.collection_table);
         let view = &mut self.search.collection_view;
+        let open = self.sessions.tabs().into_iter().filter(|t| t.4).map(|t| (t.2,t.0))
+            .chain(self.rdp.tabs.iter().map(|t| (t.server.clone(),Section::Rdp))).collect::<Vec<_>>();
         let sessions = Sessions {
+            open: &open,
             ssh: self.ssh_connected.then_some(self.ssh_server.as_str()),
             vnc: self.vnc_connected.then_some(self.vnc_server.as_str()),
         };
@@ -271,6 +288,11 @@ impl App {
             );
         });
         ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            for (index,title) in ["Alle","Windows","Linux","Netzwerk","Weitere","Doku"].iter().enumerate() {
+                if design::tab(ui,view.category == index, title).clicked() { view.category = index; }
+            }
+        });
         let mut search_has_focus = false;
         ui.horizontal_wrapped(|ui| {
             let width = if narrow {
@@ -307,6 +329,8 @@ impl App {
             ui.ctx().request_repaint();
         }
         let mut open_server = None;
+        let mut connect = false;
+        let docs = view.category == 5;
         if table.rows.is_empty() {
             ui.weak("Keine passenden Server in dieser Sammlung.");
         } else {
@@ -381,6 +405,7 @@ impl App {
                     }
                     if response.clicked() {
                         open_server = Some(entry.id.clone());
+                        connect = response.double_clicked() && !entry.archived;
                     }
                 }
             });
@@ -388,9 +413,10 @@ impl App {
         list.collection_table = table;
         self.search.server_list = Some(list);
         if let Some(id) = open_server {
-            self.selected = id;
+            self.selected.clone_from(&id);
             self.search.last_selected.clear();
-            self.section = Section::Overview;
+            self.section = if docs { Section::Notes } else { Section::Overview };
+            if !docs && connect { self.connect_entry(&id, ""); }
         }
     }
 }
@@ -472,7 +498,7 @@ fn table_row(
             &entry.environment,
             cell(split, rect.right(), rect.top(), middle),
             egui::TextStyle::Body,
-            p.secondary,
+            super::directory_actions::environment_color(&entry.environment, &p),
         );
         draw_session(cell(split, rect.right(), middle, rect.bottom()));
     } else {
@@ -504,7 +530,7 @@ fn table_row(
                 let (style, color) = match column {
                     Column::Name => (egui::TextStyle::Button, p.text),
                     Column::Host => (egui::TextStyle::Monospace, p.text),
-                    _ => (egui::TextStyle::Body, p.secondary),
+                    _ => (egui::TextStyle::Body, super::directory_actions::environment_color(&entry.environment, &p)),
                 };
                 show(text, bounds, style, color);
             }
@@ -532,6 +558,14 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn combined_sessions_keep_all_protocols_visible() {
+        let open = [("a".into(), Section::Rdp), ("b".into(), Section::Ssh), ("b".into(), Section::Rdp)];
+        let sessions = Sessions { open: &open, ssh: Some("a"), vnc: Some("a") };
+        assert_eq!(sessions.label("a"), "SSH + RDP + VNC");
+        assert_eq!(sessions.label("b"), "SSH + RDP");
+    }
+
+    #[test]
     fn collection_table_filters_scope_search_sessions_and_ungrouped_rows() {
         let mut list = server_list::ServerList::new(&[
             json!({"id":"a","name":"Server 10","project":"Labor","environment":"Test","host":"db10","role":"München","favorite":true}),
@@ -543,6 +577,7 @@ mod tests {
         view.open("Labor");
         let mut cache = std::mem::take(&mut list.collection_table);
         let sessions = Sessions {
+            open: &[],
             ssh: Some("a"),
             vnc: Some("a"),
         };
@@ -574,6 +609,7 @@ mod tests {
             &list,
             false,
             Sessions {
+                open: &[],
                 ssh: None,
                 vnc: Some("b"),
             },

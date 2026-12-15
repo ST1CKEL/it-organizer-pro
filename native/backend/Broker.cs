@@ -17,7 +17,10 @@ public sealed record GrantRecord(
     string Token,
     int Generation,
     string Profile
-);
+)
+{
+    internal ReadAccess? Read { get; init; }
+}
 
 public sealed record Approval(
     string Id,
@@ -30,14 +33,14 @@ public sealed record Approval(
     string Kind = "command"
 );
 
-public sealed class Broker(Workspace workspace) : IDisposable
+public sealed partial class Broker(Workspace workspace) : IDisposable
 {
     readonly ConcurrentDictionary<string, GrantRecord> grants = new();
     readonly CatalogImport catalog = new(workspace);
     readonly ConcurrentDictionary<string, Approval> pending = new();
     readonly ConcurrentDictionary<
         string,
-        (string Server, string Host, int Port, string Fingerprint, long Expires, int Generation)
+        (string Server, string Host, int Port, string Fingerprint, string Algorithm, long Expires, int Generation)
     > scans = new();
     sealed record RunningJob(string ServerId, string? GrantId, CancellationTokenSource Cancellation);
     readonly ConcurrentDictionary<Guid, RunningJob> jobs = new();
@@ -59,6 +62,8 @@ public sealed class Broker(Workspace workspace) : IDisposable
                 g.Label,
                 g.Scopes,
                 g.Expires,
+                target = g.Read?.Target,
+                confirmEach = g.Read?.ConfirmEach,
             }),
             pending = pending.Values.Select(p => new
             {
@@ -68,6 +73,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
                 p.Command,
                 p.Expires,
                 p.Kind,
+                target = grants.TryGetValue(p.GrantId, out var grant) ? grant.Read?.Target : null,
             }),
         };
     }
@@ -85,7 +91,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
         && g.Generation == workspace.Generation
         && g.Expires > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
-    public void Revoke(string id)
+    public void Revoke(string id, bool audit = false)
     {
         if (grants.TryRemove(id, out var g))
         {
@@ -104,6 +110,8 @@ public sealed class Broker(Workspace workspace) : IDisposable
             }
         }
         CancelJobs(job => job.GrantId == id);
+        if (audit && g is not null && workspace.Unlocked && g.Generation == workspace.Generation)
+            workspace.Audit(g.ServerId, AuditLabel(g), "grant", "revoked", generation: g.Generation);
     }
 
     void CancelJobs(Func<RunningJob, bool> matches)
@@ -117,7 +125,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
 
     public void RevokeServer(string id)
     {
-        foreach (var g in grants.Values.Where(g => g.ServerId == id))
+        foreach (var g in grants.Values.Where(g => g.ServerId == id || g.Read?.ServerIds.Contains(id) == true))
             Revoke(g.Id);
         CancelJobs(job => job.ServerId == id);
     }
@@ -170,14 +178,16 @@ public sealed class Broker(Workspace workspace) : IDisposable
         return CreateGrant(a, "", ["catalog"]);
     }
 
-    object CreateGrant(JsonElement a, string id, string[] scopes)
+    object CreateGrant(JsonElement a, string id, string[] scopes, int? readGeneration = null)
     {
         string? created = null;
-        var result = workspace.Read<object>(_ =>
+        var result = workspace.Read<object>(data =>
         {
         if (grants.Count >= 20) throw new InvalidOperationException("Höchstens 20 gleichzeitige Freigaben.");
         Validation.Text(Api.S(a, "label"), 200, "Clientname", true);
         int generation = workspace.Generation;
+        if (readGeneration.HasValue && generation != readGeneration.Value)
+            throw new InvalidOperationException("Arbeitsbereich wurde gewechselt.");
         int minutes = a.TryGetProperty("minutes", out var m) ? m.GetInt32() : 15;
         if (minutes is < 1 or > 60)
             throw new InvalidDataException("Freigabe: 1 bis 60 Minuten.");
@@ -196,7 +206,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
             token,
             generation,
             profile
-        );
+        ) { Read = readGeneration.HasValue ? BindReadAccess(a, data, scopes) : null };
         CryptoStore.WriteAtomic(
             profile,
             Encoding.UTF8.GetBytes(
@@ -227,7 +237,13 @@ public sealed class Broker(Workspace workspace) : IDisposable
         };
         });
         // Do not wait for a shared mutation while holding Workspace.Read's local gate.
-        try { workspace.Audit(id, Api.S(a, "label", "KI-Client"), "grant", "created"); return result; }
+        try
+        {
+            if (created is null || !grants.TryGetValue(created, out var grant) || !Active(grant))
+                throw new InvalidOperationException("Freigabe wurde widerrufen.");
+            workspace.Audit(id, AuditLabel(grant), "grant", "created", generation: grant.Generation);
+            return result;
+        }
         catch { if (created is not null) Revoke(created); throw; }
     }
 
@@ -238,8 +254,14 @@ public sealed class Broker(Workspace workspace) : IDisposable
             || p.Expires <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()
         )
             throw new InvalidOperationException("Anfrage ist abgelaufen.");
-        workspace.Audit(p.ServerId, p.Label, "approval", allow ? "approved" : "denied", p.Command);
-        p.Decision.TrySetResult(allow);
+        try
+        {
+            if (!grants.TryGetValue(p.GrantId, out var grant) || !Active(grant))
+                throw new InvalidOperationException("Freigabe wurde widerrufen.");
+            workspace.Audit(p.ServerId, AuditLabel(grant), "approval", allow ? "approved" : "denied", p.Command, grant.Generation);
+            p.Decision.TrySetResult(allow);
+        }
+        catch { p.Decision.TrySetResult(false); throw; }
     }
 
     public async Task<object> Scan(string id)
@@ -249,11 +271,13 @@ public sealed class Broker(Workspace workspace) : IDisposable
         Validation.Target(s);
         int generation = workspace.Generation;
         string? fingerprint = null;
+        string algorithm = "";
         using var client = new SshClient(s.Host, s.Port, "it-organizer-host-check", "");
         client.ConnectionInfo.Timeout = TimeSpan.FromSeconds(10);
         client.HostKeyReceived += (_, e) =>
         {
             fingerprint = "SHA256:" + e.FingerPrintSHA256;
+            algorithm = e.HostKeyName;
             e.CanTrust = false;
         };
         try
@@ -271,6 +295,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
             s.Host,
             s.Port,
             fingerprint,
+            algorithm,
             Environment.TickCount64 + 300000,
             generation
         );
@@ -302,7 +327,8 @@ public sealed class Broker(Workspace workspace) : IDisposable
                 throw new InvalidOperationException("Serverziel wurde geändert.");
             d.HostPins.RemoveAll(p => p.Host == s.Host && p.Port == s.Port);
             d.HostPins.Add(
-                new(s.Host, s.Port, fingerprint, DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                new(s.Host, s.Port, fingerprint, DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                    HostKeys.ValidAlgorithm(scan.Algorithm) && scan.Algorithm.Length > 0 ? scan.Algorithm : null)
             );
             RevokeServer(s.Id);
             return true;
@@ -364,8 +390,7 @@ public sealed class Broker(Workspace workspace) : IDisposable
             using var privateKey = new PrivateKeyFile(stream, material.Passphrase);
             using var client = new SshClient(s.Host, s.Port, s.User, privateKey);
             client.ConnectionInfo.Timeout = TimeSpan.FromSeconds(10);
-            client.HostKeyReceived += (_, e) =>
-                e.CanTrust = pin.Fingerprint == "SHA256:" + e.FingerPrintSHA256;
+            HostKeys.Apply(client, pin);
             if (grant is not null && !Active(grant))
                 throw new InvalidOperationException("Freigabe abgelaufen.");
             await client.ConnectAsync(cancel.Token);
@@ -605,7 +630,9 @@ public sealed class Broker(Workspace workspace) : IDisposable
         if (method == "tools/list")
         {
             var list = new List<object>();
-            if (g.Scopes.Contains("catalog"))
+            if (g.Read is not null)
+                list.AddRange(ReadTools(g));
+            else if (g.Scopes.Contains("catalog"))
                 list.AddRange(CatalogTools());
             else list.AddRange(new object[]
             {
@@ -691,7 +718,11 @@ public sealed class Broker(Workspace workspace) : IDisposable
             : JsonDocument.Parse("{}").RootElement;
         object result;
         string command = "";
-        if (g.Scopes.Contains("catalog"))
+        if (g.Read is { } read)
+        {
+            result = await CallRead(g, read, name, args);
+        }
+        else if (g.Scopes.Contains("catalog"))
         {
             if (!Active(g)) throw new InvalidOperationException("Freigabe wurde widerrufen.");
             result = name switch

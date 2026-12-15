@@ -63,6 +63,8 @@ public sealed partial class Workspace
     public void CheckExportPath(string path)
     {
         var full = Path.GetFullPath(path);
+        if (full.Equals(RdpSessions.WorkerPath, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Das integrierte RDP-Modul darf nicht überschrieben werden.");
         if (full.Equals(DirectoryPath, StringComparison.OrdinalIgnoreCase)
             || full.StartsWith(DirectoryPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Exportziel außerhalb des internen Datenverzeichnisses wählen.");

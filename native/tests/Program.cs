@@ -1,3 +1,6 @@
+if (args is ["--test-device"]) { await Organizer.DeviceUnlockTests.Run(); return; }
+if (args is ["--rdp-test-worker"]) { Organizer.RdpTests.Worker(); return; }
+if (args is ["--test-rdp"]) { await Organizer.RdpTests.Run(); return; }
 if (args.Length == 2 && args[0] == "--data-dir" && Environment.GetEnvironmentVariable("ITOP_TEST_PROTOCOL_FAILURE") == "1")
 {
     await Organizer.ProtocolTests.FaultBackend(args[1]);
@@ -16,7 +19,12 @@ if (args.Length == 2 && args[0] == "--search-benchmark-fixture")
 await Organizer.SelfTests.Run();
 
 await Organizer.WorkspaceFeatureTests.Run();
+await Organizer.VaultTests.Run();
 await Organizer.ServerImportTests.Run();
 await Organizer.SystemLockTests.Run();
+await Organizer.DeviceUnlockTests.Run();
+await Organizer.RdpTests.Run();
+Organizer.HostKeyTests.Run();
+Organizer.KeyDerivationTests.Run();
 
 await Organizer.ProtocolTests.Run();

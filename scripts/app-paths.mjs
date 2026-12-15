@@ -11,7 +11,7 @@ export async function resolveExecutable(legacy) {
     win32: ['windows-x64/IT-Organizer-Pro/IT-Organizer-Pro.exe'],
     darwin: [`macos-${process.arch}/IT-Organizer Pro.app/Contents/MacOS/IT-Organizer-Pro`],
   };
-  const classicPaths = [`src-tauri/target/release/it-organizer-pro${windows ? '.exe' : ''}`];
+  const classicPaths = [`classic/src-tauri/target/release/it-organizer-pro${windows ? '.exe' : ''}`];
   if (process.platform === 'linux') classicPaths.unshift('output/linux/IT-Organizer-Pro');
   const candidates = legacy
     ? classicPaths

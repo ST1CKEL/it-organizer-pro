@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace Organizer;
 
@@ -39,10 +40,13 @@ public sealed class WorkspaceData
 
 public sealed class Server
 {
+    int? port;
+    internal static int DefaultPort(string? protocol) => protocol switch { "RDP" => 3389, "HTTPS" => 443, _ => 22 };
+    internal bool HasExplicitPort => port.HasValue;
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "";
     public string Host { get; set; } = "";
-    public int Port { get; set; } = 22;
+    public int Port { get => port ?? DefaultPort(Protocol); set => port = value; }
     public string User { get; set; } = "";
     public string Protocol { get; set; } = "SSH";
     public string Project { get; set; } = "Meine Server";
@@ -54,6 +58,10 @@ public sealed class Server
     public string Network { get; set; } = "";
     public List<string> Services { get; set; } = [];
     public VncProfile? Vnc { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RdpProfile? Rdp { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GuacamoleUrl { get; set => field = value == "" ? null : value; }
     public string KeyId { get; set; } = "";
     public bool Favorite { get; set; }
     public bool Archived { get; set; }
@@ -140,9 +148,32 @@ public sealed class Credential
     public string Username { get; set; } = "";
     public string Url { get; set; } = "";
     public string Secret { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? ServerIds { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExpiresOn { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ReminderDays { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Totp { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<PreviousPassword>? PasswordHistory { get; set; }
+
+    internal bool AssignedTo(string serverId) => serverId.Length > 0
+        && (ServerId == serverId || ServerIds?.Contains(serverId, StringComparer.Ordinal) == true);
 }
 
-public sealed record HostPin(string Host, int Port, string Fingerprint, long ConfirmedAt);
+public sealed record PreviousPassword(string Secret, long ReplacedAt);
+
+public sealed record HostPin(
+    string Host,
+    int Port,
+    string Fingerprint,
+    long ConfirmedAt,
+    // Host key algorithm negotiated at confirmation; absent for older pins, which keep working as before.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        string? Algorithm = null
+);
 
 public sealed record AuditEntry(
     long Time,
@@ -222,6 +253,25 @@ public static class Validation
             throw new InvalidDataException(
                 "Dienst-URL ohne Passwort, Token oder Abfrageparameter angeben."
             );
+    }
+
+    // Validate the literal authority before Uri normalizes aliases such as 127.1.
+    // Guacamole uses a single base64url identifier in its client route.
+    static readonly Regex GuacamoleLink = new(
+        @"\A(?i:https?)://(?<host>[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?"
+        + @"(?<path>(?:/[A-Za-z0-9._~-]+)*/?)(?:#/(?:client/[A-Za-z0-9_-]+={0,2})?)?\z",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    static bool ValidGuacamoleUrl(string value)
+    {
+        if (value.Length > 4096) return false;
+        var link = GuacamoleLink.Match(value);
+        if (!link.Success || link.Groups["path"].Value.Split('/').Any(part => part is "." or "..")
+            || !Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Port is < 1 or > 65535)
+            return false;
+        var host = link.Groups["host"].Value;
+        return uri.Scheme == "https"
+            || uri.Scheme == "http" && (host is "127.0.0.1" or "[::1]" || host.Equals("localhost", StringComparison.OrdinalIgnoreCase));
     }
 
     static bool ValidGitRemote(string value)
@@ -310,6 +360,10 @@ public static class Validation
             Text(s.Project, 100, "Sammlung", true);
             if (s.Protocol is not "SSH" and not "RDP" and not "HTTPS")
                 throw new InvalidDataException("Unbekanntes Protokoll.");
+            if (s.GuacamoleUrl is { } url && !ValidGuacamoleUrl(url))
+                throw new InvalidDataException(
+                    "Guacamole-Adresse ohne Zugangsdaten oder Parameter angeben. HTTPS verwenden, HTTP nur lokal. "
+                    + "Für eine Verbindung den Link mit #/client/ und der Verbindungskennung kopieren.");
             if (s.KeyId.Length > 0 && !keys.Contains(s.KeyId))
                 throw new InvalidDataException("Server-Schlüssel fehlt.");
             if (s.Vnc is { } vnc)
@@ -358,7 +412,7 @@ public static class Validation
             {
                 Text(r.Title, 200, "Termin", true);
                 Text(r.Owner, 200, "Verantwortlicher");
-                if (r.Kind is not "maintenance" and not "access" and not "rotation")
+                if (r.Kind is not "maintenance" and not "access" and not "rotation" and not "certificate")
                     throw new InvalidDataException("Ungültige Terminart.");
                 if (
                     !DateOnly.TryParseExact(r.Due, "yyyy-MM-dd", out _)
@@ -367,6 +421,7 @@ public static class Validation
                     throw new InvalidDataException("Ungültiger Termin.");
             }
         }
+        var serverIds = d.Servers.Select(server => server.Id).ToHashSet();
         foreach (var c in d.Credentials)
         {
             Text(c.Username, 500, "Zugangskonto");
@@ -376,9 +431,11 @@ public static class Validation
             Text(c.Name, 200, "Zugangsname", true);
             Text(c.Secret, 32768, "Geheimnis", true);
             Url(c.Url);
+            VaultSecurity.Check(c, serverIds);
             if (c.Kind is not "password" and not "token" and not "api-key")
                 throw new InvalidDataException("Unbekannte Zugangsart.");
         }
+        RdpProfiles.Check(d);
         Unique(d.HostPins.Select(p => p.Host + ":" + p.Port));
         foreach (var pin in d.HostPins)
         {
@@ -389,6 +446,7 @@ public static class Validation
                     "^SHA256:[A-Za-z0-9+/]{43}$"
                 )
                 || pin.ConfirmedAt <= 0
+                || !HostKeys.ValidAlgorithm(pin.Algorithm)
             )
                 throw new InvalidDataException("Ungültiger bestätigter Hostschlüssel.");
         }
@@ -404,7 +462,13 @@ public static class Validation
             Text(audit.CommandHash, 100, "Befehls-Hash");
         }
         foreach (var template in d.Templates)
+        {
             Text(template.Name, 200, "Vorlagenname", true);
+            if (template.GuacamoleUrl is not null)
+                throw new InvalidDataException("Vorlagen dürfen keine Guacamole-Verbindung enthalten.");
+            if (template.Rdp is not null)
+                throw new InvalidDataException("Vorlagen dürfen keinen RDP-Zugang enthalten.");
+        }
         if (d.Attachments.Values.Sum(f => (long)f.Content.Length) > 20_000_000)
             throw new InvalidDataException("Anhänge dürfen zusammen höchstens 20 MB belegen.");
         if (

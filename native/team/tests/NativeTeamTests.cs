@@ -47,9 +47,13 @@ static partial class NativeTeamTests
         try
         {
             await VerifySupportInventory(address, File.ReadAllText(Path.Combine(servicePath, "bootstrap.token")), root, helper, master, Check);
-            var serverId = (await alice.Call("save-server", new { server = new Server { Name = "Shared fixture", Host = "192.0.2.45", User = "deploy" } })).GetString()!;
+            await VerifyHistory(address, servicePath, root, helper, master, Check);
+            const string portal = "https://desktop.example.org/guacamole/#/client/MQBjAG15c3Fs";
+            var serverId = (await alice.Call("save-server", new { server = new Server { Name = "Shared fixture", Host = "192.0.2.45", User = "deploy", GuacamoleUrl = portal } })).GetString()!;
             await alice.Call("generate-key", new { name = "Shared fixture key", serverId });
-            await alice.Call("save-credential", new { credential = new Credential { Name = "Shared login", ServerId = serverId, Secret = "shared-password-marker" } });
+            const string syntheticSeed = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+            await alice.Call("save-credential", new { credential = new Credential { Name = "Shared login", ServerId = serverId,
+                Secret = "shared-password-marker", Totp = syntheticSeed, ExpiresOn = "2028-04-15" } });
             alice.Workspace.Change(d =>
             {
                 d.Settings.BackupPassphrase = "personal-backup-passphrase-marker";
@@ -89,6 +93,13 @@ static partial class NativeTeamTests
                 && SHA256.HashData(File.ReadAllBytes(bob.Workspace.FilePath)).SequenceEqual(beforePreview),"invitation preview exposes service address without token or persistence");
             await bob.Call("team-join", new { profileId = bId, invitation });
             await bob.Call("team-select", new { id = bId });
+            Check(bob.Workspace.Clone().Servers.Single().GuacamoleUrl == portal,
+                "a fully shared server retains its Guacamole link on the second client");
+            var sharedLogin = bob.Workspace.Clone().Credentials.Single();
+            Check(sharedLogin.Totp == syntheticSeed && sharedLogin.ExpiresOn == "2028-04-15"
+                && !bob.Snapshot().GetRawText().Contains(syntheticSeed)
+                && (await bob.Call("totp-code", new { id = sharedLogin.Id })).GetProperty("value").GetString()!.Length == 6,
+                "readers can request a code, while the seed stays out of snapshots");
             Check(bob.Workspace.Clone().Credentials.Single().Secret == "shared-password-marker"
                 && bob.Workspace.Clone().PrivateKeys.Count == 1 && bob.Workspace.Clone().HostPins.Count == 0
                 && bob.Workspace.Clone().Audit.Count == 0 && bob.Workspace.Clone().Settings.BackupPassphrase.Length == 0, "second native client joins with associations intact and its own personal state");
@@ -121,6 +132,7 @@ static partial class NativeTeamTests
             await clara.Call("team-resolve", new { pendingId = comparison.GetProperty("pendingId").GetGuid(), remoteRevision = comparison.GetProperty("currentRevision").GetInt64(), choices = new Dictionary<string, string>(), confirmed = true });
             Check(clara.Workspace.Clone().Servers.Single().Purpose == "Alice committed" && clara.Workspace.Clone().Servers.Single().Owner == "Clara draft",
                 "three-way resolution preserves both independent field changes");
+            Check(clara.Workspace.Clone().Servers.Single().GuacamoleUrl == portal, "merging edits retains the Guacamole link");
             Check(Storage(clara.Workspace, master).Teams.Single().Pending is null, "confirmed merge clears durable outbox only after service confirmation");
             try { await clara.Call("team-comparison-page", new { comparisonId, entryOffset = 0, conflictOffset = 0 }); throw new Exception("Completed comparison accepted"); }
             catch (InvalidOperationException) { Check(true, "resolving a draft invalidates every old comparison page"); }
@@ -155,6 +167,8 @@ static partial class NativeTeamTests
             await Reject(async () => { await clara.Edit("save-credential", new { credential = claraPassword }); }, "REVISION_CONFLICT", "concurrent secret edits retain a conflict without exposing either value");
             var secretComparison = await clara.Call("team-compare", new { });
             var conflicts = secretComparison.GetProperty("conflicts").EnumerateArray().ToArray();
+            Check(!secretComparison.GetRawText().Contains(syntheticSeed) && !secretComparison.GetRawText().Contains("shared-password-marker"),
+                "team comparison hides the authenticator and previous passwords");
             Check(conflicts.Length == 1 && conflicts[0].GetProperty("hidden").GetBoolean()
                 && !secretComparison.GetRawText().Contains("alice-new-password-marker") && !secretComparison.GetRawText().Contains("clara-new-password-marker"), "secret conflict comparison is redacted on all three sides");
             var choices = conflicts.ToDictionary(e => e.GetProperty("key").GetString()!, _ => "mine");
@@ -193,6 +207,8 @@ static partial class NativeTeamTests
             await clara.Call("team-resolve", new { comparisonId = secretComparison.GetProperty("comparisonId").GetGuid(), confirmed = true });
             await alice.Call("team-refresh", new { });
             Check(alice.Workspace.Clone().Credentials.Single().Secret == "clara-new-password-marker", "explicit secret-conflict choice is committed while preserving metadata");
+            Check(alice.Workspace.Clone().Credentials.Single().PasswordHistory?.Single().Secret == "shared-password-marker",
+                "the selected password history survives encrypted team synchronization");
             await Reject(async () => { await clara.Call("save-server", new { server = clara.Workspace.Clone().Servers.Single(), contextId = oldContext.GetProperty("id").GetString(), baseRevision = oldContext.GetProperty("revision").GetInt64() }); },
                 "REVISION_CONFLICT", "a stale open form is rejected after background refresh");
 

@@ -1,0 +1,171 @@
+{
+  "groups": [
+    {
+      "scope": "shared",
+      "source": "Martin Stickelbroeck, Projektlizenz",
+      "license": "MIT",
+      "sha256": {
+        "LICENSE": "a7fa3da168f72dda54df79ba3d71eb2afc79d6407bc8110341d493ea36067b59"
+      }
+    },
+    {
+      "scope": "shared",
+      "source": "Herausgeber, MIT-Freigabe vom 15.12.2026 für Logo und bisheriges Servermotiv",
+      "license": "MIT",
+      "sha256": {
+        "assets/stickelbroeck-mark.png": "32ed078065624d8f75874116b2b98e368f9271c3a576e84ee109b9fd1e6efa04",
+        "assets/stickelbroeck.svg": "bb511571ed5248d619cabb80ae59580fac34ee21242e1db2a9ede0c4d4e9da82",
+        "assets/workspace-lock.png": "3cd6203635bc58bf9d83ad0bda49040f027d54be8924e0aebe9122a3f7a005d3"
+      }
+    },
+    {
+      "scope": "shared",
+      "source": "Projektentwürfe als SVG und Exporte, siehe assets/app-icon/README.md",
+      "license": "MIT",
+      "sha256": {
+        "assets/app-icon/README.md": "dede1a0f4eb93c73033989b11798ef268f665804d31bcc8f33e3ac94ab502fca",
+        "assets/app-icon/icon-1024.png": "617c3975efd817371541ee5746690da0ac515ee39dc7d2c4dcbccff0595581d7",
+        "assets/app-icon/icon-128.png": "29b3f7d5487efd60afae3bd581ad4dfe8a28255c7422108a42974b026408da49",
+        "assets/app-icon/icon-16.png": "9d76472a8eb4067a65d8b36d1badc6a7fde40b101c2f4ac95dc21d7c495c1a07",
+        "assets/app-icon/icon-24.png": "39748582913484c3d4e69ff4358e3d5f12c0ed22aed75c2f7c4f60ce713c461a",
+        "assets/app-icon/icon-256.png": "d09dcd8a682e7dc226d8fbd8084d6390dea665fb13f1b4e6424001e52a3ca76b",
+        "assets/app-icon/icon-32.png": "1fe77a50035a542ff457ea38a1b8f3d54dc8c389d2985099d8bc2a8d13b9be39",
+        "assets/app-icon/icon-48.png": "fe70ab162379aa51295ba6431fa7bbfee57f4f65be0b18cf7894024b5ec3dff8",
+        "assets/app-icon/icon-512.png": "ec35383ce9aae9ddcf11d883a291ea1a63da06f6780a9866ecea98c9c6f96668",
+        "assets/app-icon/icon-64.png": "4ef8cd0961686715b649890d3a3fd5b2a804823169579ba54687d94ab065ea7d",
+        "assets/app-icon/it-organizer-small.svg": "ca7574f216722d3dc6c2f2611ea538d061cc8d1d67f7cb548d0ec9fa9a21c7ac",
+        "assets/app-icon/it-organizer.icns": "5526211eee487d039c5c32ac1cc79af41b23c30a62b0647bca9f533e6c9d5cbd",
+        "assets/app-icon/it-organizer.ico": "d152714302316ed474e314735eeca54ee4a31bf4564af3e664b8bd44f08244e4",
+        "assets/app-icon/it-organizer.svg": "7fb2d704a6d3c13589cb582b657a3351bbb4a2acdc220ffb67fafca82e582cce",
+        "assets/app-icon/preview.png": "87a47f48103e9d2c0b78c5571c44a67a817be8c9cf9a0ce2eef24d150d970020",
+        "assets/app-icon/workspace.png": "1df10cbbe524a089a49469e3e7f42aacdf1930fb5c7415ef705ed24b26e794d5",
+        "assets/app-icon/workspace.svg": "8000b4db7f89603ad81b7dfadb9c90a8e907bf95b2c0ccbad441d36e0f108d44",
+        "assets/network.svg": "537235a85982179573c3ec4eb856d74dbc03e88f67053dbb8c321d0e9e912259"
+      }
+    },
+    {
+      "scope": "shared",
+      "source": "Schriften samt OFL-Lizenztexten, Herkunft siehe OPEN-SOURCE.md und UNICODE-FALLBACKS.json",
+      "license": "OFL-1.1",
+      "sha256": {
+        "assets/fonts/ITOrganizerUnicodeFallback.ttf": "6a70bf517a3db0422d5b43c70bf57ecc0e1e5cbaaa6f133a8cfc076ef26083f4",
+        "assets/fonts/Inter-LICENSE.txt": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a",
+        "assets/fonts/Inter.woff2": "c940764593d0fe5d596be327ca7558855e018039fb78509aa21921fd3644c3e4",
+        "assets/fonts/JetBrainsMono-OFL.txt": "a76abf002c49097d146e86740a3105a5d00450b1592e820a1109a8c5680cd697",
+        "assets/fonts/JetBrainsMono.woff2": "1e06740a02a443fb7f3eeda8fcaa685a0f6c620e3f01e6666e847295469ce3ad",
+        "assets/fonts/LICENSE": "247e53fb5d6b68dc17378023ec238f32c98f2bf4c1c3690b7a2f7d3906f2ff73",
+        "assets/fonts/NotoEmoji-OFL.txt": "40238fdffed4d41ea30722dd6581ad078d62a71e49f70a0c29e09983fe63159d",
+        "assets/fonts/NotoEmoji-Regular.ttf": "24aaa2a20c9c06ffe9bf04284bfd1f14376a329d10122f902abe2770817eb504",
+        "assets/fonts/RedHatText-Bold.otf": "d5ecc7c162c3105e121fb040d863537a891a22392edb5a524e577ac8f9ae7e8d",
+        "assets/fonts/RedHatText-Medium.otf": "46fb51a3902cb184952065ed6bce9df0a492f1b9969946e0fd7a6de7098b1952",
+        "assets/fonts/RedHatText-Regular.otf": "0f14bfc2713ed9d890920282bec4df5aad3bc63a06c238a831e651e3021ef00c",
+        "assets/fonts/SourceCodePro-LICENSE.md": "0b2c3168605cb4f3ba54cf3cf2003f67ff894c66484c75702007f23eda92c353",
+        "assets/fonts/SourceCodePro-Regular.otf": "9f9664e2edf6f045c11e774f9bd0be6993971f2544a39061a5ce478b96b051f8",
+        "assets/fonts/UnicodeFallback-OFL.txt": "2fdaf163269bdb8aacaf41c1441044747abce06fba74281da00a25cb71e26507"
+      }
+    },
+    {
+      "scope": "shared",
+      "source": "Projektprotokoll der Schriftquellen",
+      "license": "MIT",
+      "sha256": {
+        "assets/fonts/UNICODE-FALLBACKS.json": "da1b8533170938a7efdf481196b372898b67db649fcddaa2386f86841b7ad1f8"
+      }
+    },
+    {
+      "scope": "shared",
+      "source": "CC BY-SA 4.0 Lizenztext für Metadaten, keine Schriftdatei",
+      "license": "CC-BY-SA-4.0",
+      "sha256": {
+        "assets/fonts/LICENSE-METAINFO": "9348ddfd44da5a127c59141981954746a860ec8e03e0412cf3af7134af0f97e2"
+      }
+    },
+    {
+      "scope": "classic",
+      "source": "Eigene 24er-SVG-Bedienicons für die Classic-Oberfläche",
+      "license": "MIT",
+      "sha256": {
+        "classic/icons.js": "c33ed728d9ecd420216c336909b93f25fc0fcc769441e11b27c0b4ea8bf550a8"
+      }
+    },
+    {
+      "scope": "classic",
+      "source": "Projektzeichen aus native/scripts/export-app-icon.cjs und zugehörige Android-Konfiguration",
+      "license": "MIT",
+      "sha256": {
+        "classic/src-tauri/icons/128x128.png": "29b3f7d5487efd60afae3bd581ad4dfe8a28255c7422108a42974b026408da49",
+        "classic/src-tauri/icons/128x128@2x.png": "d09dcd8a682e7dc226d8fbd8084d6390dea665fb13f1b4e6424001e52a3ca76b",
+        "classic/src-tauri/icons/32x32.png": "1fe77a50035a542ff457ea38a1b8f3d54dc8c389d2985099d8bc2a8d13b9be39",
+        "classic/src-tauri/icons/64x64.png": "4ef8cd0961686715b649890d3a3fd5b2a804823169579ba54687d94ab065ea7d",
+        "classic/src-tauri/icons/Square107x107Logo.png": "81f15dbaec40893ee9271e9a2ed29df5334cafe1e2a70487531271bd405e0745",
+        "classic/src-tauri/icons/Square142x142Logo.png": "3f20a96659cddd489b6e156418097d82cb028d58b233ba2e1e2c2c56c0bf73c1",
+        "classic/src-tauri/icons/Square150x150Logo.png": "b8cc88147f6fac8eee9199c45b6d2e6e765072d6183660104cef0fdf6d248330",
+        "classic/src-tauri/icons/Square284x284Logo.png": "aebac7f437a400f01d02ab6cc23f9a5ac6f9a4adc63d3d4e0e8815258e353d08",
+        "classic/src-tauri/icons/Square30x30Logo.png": "b01ec8d80490980ebf29505b6eca9bc15aa0514a740d452dae4e0ddf8be1f54b",
+        "classic/src-tauri/icons/Square310x310Logo.png": "de5b81c545acb63e10214035501f76212412de6b95c2476932c79c6c3a3d735f",
+        "classic/src-tauri/icons/Square44x44Logo.png": "1cc3c74e5da01086dd20399c6caa1f671109593452f826ece66053a528a526f3",
+        "classic/src-tauri/icons/Square71x71Logo.png": "218f3985e0a9d883c3f218d1eb51975b95925578913813a013fcf28502710a6a",
+        "classic/src-tauri/icons/Square89x89Logo.png": "ecdc17192c4a281d80ff2719fa236afa4cecb4a0794ecb7c001a65fc486fc233",
+        "classic/src-tauri/icons/StoreLogo.png": "1ff0b1e10eecf27fe5ce151b3258ae620353cf7ebe9486cefbe352f5023a5071",
+        "classic/src-tauri/icons/android/mipmap-anydpi-v26/ic_launcher.xml": "760d4b8a06bf7163dd010c33ad2cac9e4a75fa0177afaba042f83e311eef0c3e",
+        "classic/src-tauri/icons/android/mipmap-hdpi/ic_launcher.png": "e57ff3750575a001485ffcb9345bfe2139d596c6041c2cdf6864e09dfb370171",
+        "classic/src-tauri/icons/android/mipmap-hdpi/ic_launcher_foreground.png": "aa695760e91f7b4443ad5ed7c3866351cb7eee4c719f4102d5cc290df0ae9146",
+        "classic/src-tauri/icons/android/mipmap-hdpi/ic_launcher_round.png": "e57ff3750575a001485ffcb9345bfe2139d596c6041c2cdf6864e09dfb370171",
+        "classic/src-tauri/icons/android/mipmap-mdpi/ic_launcher.png": "fe70ab162379aa51295ba6431fa7bbfee57f4f65be0b18cf7894024b5ec3dff8",
+        "classic/src-tauri/icons/android/mipmap-mdpi/ic_launcher_foreground.png": "62237b26d7a025d159548bb75867fb6b51f47dbf489c5e8a99f152f515115869",
+        "classic/src-tauri/icons/android/mipmap-mdpi/ic_launcher_round.png": "fe70ab162379aa51295ba6431fa7bbfee57f4f65be0b18cf7894024b5ec3dff8",
+        "classic/src-tauri/icons/android/mipmap-xhdpi/ic_launcher.png": "4fa9a1a5b01ca0f1b2aa5c412aa01baf0b356045bb14552c0d1b0035be26fc9f",
+        "classic/src-tauri/icons/android/mipmap-xhdpi/ic_launcher_foreground.png": "5c718852cbd408158dea6c29e9150651bcb7a5e72d1b4224cbbd1185bbff7b21",
+        "classic/src-tauri/icons/android/mipmap-xhdpi/ic_launcher_round.png": "4fa9a1a5b01ca0f1b2aa5c412aa01baf0b356045bb14552c0d1b0035be26fc9f",
+        "classic/src-tauri/icons/android/mipmap-xxhdpi/ic_launcher.png": "be72a327ee86b7fe331143fcc3b5c6443abb1555559e46a49d341b92e3397fd0",
+        "classic/src-tauri/icons/android/mipmap-xxhdpi/ic_launcher_foreground.png": "f9076c74449a5af81eb3eb3c4f3c3c5cc7784bc7f6ed01bf0c6047557745f597",
+        "classic/src-tauri/icons/android/mipmap-xxhdpi/ic_launcher_round.png": "be72a327ee86b7fe331143fcc3b5c6443abb1555559e46a49d341b92e3397fd0",
+        "classic/src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher.png": "18c81cae112ec4a1f6b487e804ae6ffcea0c5b22d9a6ef4c79ab5cc9a194ffb6",
+        "classic/src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher_foreground.png": "3d69d894d6443994796e53903f54dcb58140c702b01f64dbcdaf626334f0a037",
+        "classic/src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher_round.png": "18c81cae112ec4a1f6b487e804ae6ffcea0c5b22d9a6ef4c79ab5cc9a194ffb6",
+        "classic/src-tauri/icons/android/values/ic_launcher_background.xml": "19bdc5a132f8e1bcea6413db19436e0594e936e15a897b36803364d0034411d6",
+        "classic/src-tauri/icons/icon.icns": "5526211eee487d039c5c32ac1cc79af41b23c30a62b0647bca9f533e6c9d5cbd",
+        "classic/src-tauri/icons/icon.ico": "d152714302316ed474e314735eeca54ee4a31bf4564af3e664b8bd44f08244e4",
+        "classic/src-tauri/icons/icon.png": "ec35383ce9aae9ddcf11d883a291ea1a63da06f6780a9866ecea98c9c6f96668",
+        "classic/src-tauri/icons/icon.svg": "7fb2d704a6d3c13589cb582b657a3351bbb4a2acdc220ffb67fafca82e582cce",
+        "classic/src-tauri/icons/ios/AppIcon-20x20@1x.png": "b302c8b3ef5efb6e19fc093ecbbb8c26d80ac37ea4c378bfbb6a2e22f61d303c",
+        "classic/src-tauri/icons/ios/AppIcon-20x20@2x-1.png": "3fd3450dcfb4d3194759ebe22b8a9a92393418112ce604a35e44e18e6ba3b1ed",
+        "classic/src-tauri/icons/ios/AppIcon-20x20@2x.png": "3fd3450dcfb4d3194759ebe22b8a9a92393418112ce604a35e44e18e6ba3b1ed",
+        "classic/src-tauri/icons/ios/AppIcon-20x20@3x.png": "ae0aa29de62d5490f93dea8d9376605f54cc76d1f3dee3be2d7ef929525a5a06",
+        "classic/src-tauri/icons/ios/AppIcon-29x29@1x.png": "e7053229c2f2d9c49a03b56b7c52921d58c485d871bfd88f6bb9849a4165c834",
+        "classic/src-tauri/icons/ios/AppIcon-29x29@2x-1.png": "d38ccbe8795defa75d44f276f50b4d072cf2eac2cbb9668673e24aa672ad4b43",
+        "classic/src-tauri/icons/ios/AppIcon-29x29@2x.png": "d38ccbe8795defa75d44f276f50b4d072cf2eac2cbb9668673e24aa672ad4b43",
+        "classic/src-tauri/icons/ios/AppIcon-29x29@3x.png": "5b686a201e701a901f94208f5eadbe6a2e8e5bcf3bb54fc38f10a0c4c840d0fd",
+        "classic/src-tauri/icons/ios/AppIcon-40x40@1x.png": "3fd3450dcfb4d3194759ebe22b8a9a92393418112ce604a35e44e18e6ba3b1ed",
+        "classic/src-tauri/icons/ios/AppIcon-40x40@2x-1.png": "6617e724376e2d9cd5b8ae2a2d8daef3522b915b38f3fb8ba3dc76cc780b6682",
+        "classic/src-tauri/icons/ios/AppIcon-40x40@2x.png": "6617e724376e2d9cd5b8ae2a2d8daef3522b915b38f3fb8ba3dc76cc780b6682",
+        "classic/src-tauri/icons/ios/AppIcon-40x40@3x.png": "2febdd7ce91e1430234c84c464016f069db4a2335b63aa5c6fbb66c8dd4ec6dd",
+        "classic/src-tauri/icons/ios/AppIcon-512@2x.png": "3fd05e35205ee3deee7a9a219f777ad89adab64f02aea64bd9d90289e0429618",
+        "classic/src-tauri/icons/ios/AppIcon-60x60@2x.png": "2febdd7ce91e1430234c84c464016f069db4a2335b63aa5c6fbb66c8dd4ec6dd",
+        "classic/src-tauri/icons/ios/AppIcon-60x60@3x.png": "35b3230a96e9e61a8af5766d58c75343e34ef2ca4ff64254560d0d2527f42a90",
+        "classic/src-tauri/icons/ios/AppIcon-76x76@1x.png": "383504a386c3829faf9359c3672c40fb147d8d6179716587c94ab95af4b336ae",
+        "classic/src-tauri/icons/ios/AppIcon-76x76@2x.png": "4ade397ff131ae45197d6f83ce80df704e97bb2af6457ad9674dcb6aa1f7d77c",
+        "classic/src-tauri/icons/ios/AppIcon-83.5x83.5@2x.png": "9983c50e767cdbbaff0b3c6b11785828378d27d3beeb4840e3de47e93d1c9834"
+      }
+    },
+    {
+      "scope": "pages",
+      "source": "Projektlizenz, Produktzeichen und Projektansicht mit Beispieldaten",
+      "license": "MIT",
+      "sha256": {
+        "pages/LICENSE.txt": "a7fa3da168f72dda54df79ba3d71eb2afc79d6407bc8110341d493ea36067b59",
+        "pages/assets/app-icon.png": "29b3f7d5487efd60afae3bd581ad4dfe8a28255c7422108a42974b026408da49",
+        "pages/assets/serveransicht.webp": "220f2cc10a85965b5648e80e4740c6b04ac32f3c526c12c8535a6a1a62969c3e"
+      }
+    },
+    {
+      "scope": "pages",
+      "source": "Inter mit OFL-Lizenztext",
+      "license": "OFL-1.1",
+      "sha256": {
+        "pages/assets/Inter-LICENSE.txt": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a",
+        "pages/assets/Inter.woff2": "c940764593d0fe5d596be327ca7558855e018039fb78509aa21921fd3644c3e4"
+      }
+    }
+  ]
+}

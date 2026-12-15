@@ -16,6 +16,7 @@ public sealed partial class Workspace
             if (selectedTeam is null) throw new InvalidOperationException("Gemeinsamen Arbeitsbereich auswählen.");
             profile = Json.Clone(Profile(selectedTeam.Profile));
             if (profile.Pending is not { Kind: "write" }) throw new InvalidOperationException("Kein Datenentwurf zum Vergleichen vorhanden.");
+            if (profile.Pending.RestoredFrom != 0) throw new InvalidOperationException("Wiederherstellung erneut prüfen oder verwerfen und im aktuellen Verlauf neu bestätigen.");
         }
         var original = JsonSerializer.Deserialize<TeamState>(ReadTeamFile(profile.Id, OutboxSuffix(profile.Pending, "base")), TeamJson.Options)
             ?? throw new InvalidDataException("Ausgangsstand des Entwurfs fehlt.");

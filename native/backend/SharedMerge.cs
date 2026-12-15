@@ -26,7 +26,9 @@ public static class SharedMerge
         if (node is null) return null;
         if (collection == "privateKeys") return JsonValue.Create("Privates Schlüsselmaterial vorhanden (verborgen)");
         var result = node.DeepClone();
-        if (collection == "credentials") result.AsObject().Remove("secret");
+        if (collection == "credentials")
+            foreach (var key in new[] { "secret", "totp", "passwordHistory" })
+                result.AsObject().Remove(key);
         if (collection == "attachments")
         {
             var content = result["content"]?.GetValue<string>(); result.AsObject().Remove("content");
@@ -47,6 +49,18 @@ public static class SharedMerge
             var merged = new JsonObject();
             foreach (var key in t.Select(p => p.Key).Concat(m.Select(p => p.Key)).Concat(b.Select(p => p.Key)).Distinct())
             {
+                // A password and its rotation history form one confidential choice.
+                // Never combine a selected secret with the other party's history.
+                if (collection == "credentials" && field.Length == 0 && key is "secret" or "passwordHistory")
+                {
+                    if (key == "passwordHistory") continue;
+                    static JsonArray Version(JsonObject c) => new(c["secret"]?.DeepClone(), c["passwordHistory"]?.DeepClone());
+                    var selected = MergeNode(Version(b), Version(m), Version(t), path + "/secret", collection, title,
+                        "secret", conflicts, choices)!.AsArray();
+                    merged["secret"] = selected[0]?.DeepClone();
+                    if (selected[1] is { } history) merged["passwordHistory"] = history.DeepClone();
+                    continue;
+                }
                 var value = MergeNode(b[key], m[key], t[key], path + "/" + Escape(key), collection, title,
                     field.Length == 0 ? key : field + "." + key, conflicts, choices);
                 // Null is also the normal representation of an optional property.
@@ -72,7 +86,7 @@ public static class SharedMerge
             }
             return merged;
         }
-        var hidden = collection == "privateKeys" || collection == "credentials" && (field.Length == 0 || field == "secret")
+        var hidden = collection == "privateKeys" || collection == "credentials" && (field.Length == 0 || field is "secret" or "totp" or "passwordHistory")
             || collection == "attachments" && (field.Length == 0 || field == "content");
         JsonNode? View(JsonNode? value) => hidden ? value is null ? null : JsonValue.Create("Gespeicherter Inhalt (verborgen)")
             : field.Length == 0 ? Public(collection, value) : value?.DeepClone();

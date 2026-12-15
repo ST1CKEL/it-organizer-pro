@@ -86,6 +86,8 @@ try
     Check((await ownerClient.Create(create, bootstrap)).Revision == 1, "creation retry is idempotent");
     await Error(async () => { await secondClient.Get(team, TeamStore.HashToken(ownerToken)); }, 401, "ACCESS_DENIED", "a stored token hash cannot authenticate");
     await Raw(HttpMethod.Get, $"v1/teams/{team}", null, null, null, 401, "ACCESS_DENIED");
+    Check(await RejectedBeforeBody($"/v1/teams/{team}", TeamStore.NewToken()), "unknown token is rejected before a large request body is read");
+    Check(await RejectedBeforeBody("/v1/teams", TeamStore.NewToken()), "wrong bootstrap token is rejected before a large request body is read");
     var fetched = await secondClient.Get(team, ownerToken);
     Check((await crypto.Decrypt(owner.Identity, fetched.Ciphertext)).SequenceEqual(secret), "second HTTP client reads owner-encrypted data");
     var stateJson = JsonSerializer.Serialize(fetched, TeamJson.Options);
@@ -206,6 +208,15 @@ try
     var undamaged = File.ReadAllBytes(disk);
     File.WriteAllText(disk, "{bad-json");
     await Raw(HttpMethod.Get, $"v1/teams/{team}", ownerToken, null, null, 500, "SERVICE_ERROR");
+    using (var failed = await raw.SendAsync(new HttpRequestMessage(HttpMethod.Get, $"v1/teams/{team}") { Headers = { Authorization = new("Bearer", ownerToken) } }))
+    {
+        var errorId = failed.Headers.TryGetValues(TeamServer.ErrorIdHeader, out var ids) ? ids.Single() : "";
+        var body = await failed.Content.ReadAsStringAsync();
+        Check(errorId.Length == 8 && errorId.All(Uri.IsHexDigit) && body.Contains(errorId) && !body.Contains("bad-json"),
+            "service failure returns a correlatable error identifier without echoing internals");
+    }
+    try { await ownerClient.Get(team, ownerToken); throw new Exception("Corrupt state accepted"); }
+    catch (TeamFailure exception) { Check(exception.Code == "SERVICE_ERROR" && exception.Message.Contains("Fehler-ID: "), "client shows the service error identifier"); }
     File.WriteAllBytes(disk, undamaged);
     if (!OperatingSystem.IsWindows())
     {
@@ -270,6 +281,20 @@ try
         var error = JsonSerializer.Deserialize<TeamError>(await response.Content.ReadAsByteArrayAsync(), TeamJson.Options);
         Check((int)response.StatusCode == expected && error?.Code == code && response.Headers.CacheControl?.NoStore == true,
             $"HTTP {expected} {code} ({etag ?? "no tag"})");
+    }
+    // Announces a 50 MB body but sends none of it: the response must arrive anyway.
+    async Task<bool> RejectedBeforeBody(string path, string token)
+    {
+        var address = new Uri(httpAddress);
+        using var socket = new System.Net.Sockets.TcpClient();
+        await socket.ConnectAsync(address.Host, address.Port);
+        var stream = socket.GetStream();
+        await stream.WriteAsync(Encoding.ASCII.GetBytes($"PUT {path} HTTP/1.1\r\nHost: {address.Authority}\r\nAuthorization: Bearer {token}\r\n"
+            + "If-Match: \"1\"\r\nContent-Type: application/json\r\nContent-Length: 50000000\r\n\r\n"));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var buffer = new byte[256];
+        var read = await stream.ReadAsync(buffer, timeout.Token);
+        return Encoding.ASCII.GetString(buffer, 0, read).StartsWith("HTTP/1.1 401", StringComparison.Ordinal);
     }
     async Task RawJson(string json, int expected)
     {

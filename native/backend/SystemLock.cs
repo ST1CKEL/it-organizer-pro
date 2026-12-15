@@ -24,7 +24,9 @@ public sealed partial class SystemLock(Workspace workspace) : IDisposable
             desktopLocked,
         };
 
-    public void Unlock(string password, bool create)
+    public void Unlock(string password, bool create) => WhenActive(() => workspace.Unlock(password, create));
+
+    internal void WhenActive(Action action)
     {
         if (platformStarting && !firstPlatformStatus.Task.Wait(TimeSpan.FromSeconds(2)))
             throw new InvalidOperationException("Der Sperrstatus der Sitzung wird ermittelt. Bitte erneut entsperren.");
@@ -32,7 +34,7 @@ public sealed partial class SystemLock(Workspace workspace) : IDisposable
         {
             if (desktopLocked || suspended)
                 throw new InvalidOperationException("Desktop ist gesperrt. Zuerst die Sitzung entsperren.");
-            workspace.Unlock(password, create);
+            action();
         }
     }
 

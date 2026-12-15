@@ -1,4 +1,5 @@
 """Prepare a native KICO stable release locally, using detached publisher signatures."""
+
 import argparse
 import base64
 import hashlib
@@ -38,12 +39,15 @@ def verify_signature(path, digest, comment, public_key):
     if not contents.startswith(b"untrusted comment: "):
         contents = decode(contents)
     lines = contents.splitlines()
-    if (len(lines) != 4 or not lines[0].startswith(b"untrusted comment: ")
-            or lines[2] != b"trusted comment: " + comment):
+    if len(lines) != 4 or not lines[0].startswith(b"untrusted comment: ") or lines[2] != b"trusted comment: " + comment:
         raise ValueError("Signierte Paketidentität passt nicht zu Produkt, Version oder Plattform")
     signature = decode(lines[1])
-    if (len(public_key) != 42 or public_key[:2] != b"Ed" or len(signature) != 74
-            or signature[:10] != b"ED" + public_key[2:10]):
+    if (
+        len(public_key) != 42
+        or public_key[:2] != b"Ed"
+        or len(signature) != 74
+        or signature[:10] != b"ED" + public_key[2:10]
+    ):
         raise ValueError("Signaturalgorithmus oder Herausgeberschlüssel passt nicht")
     key = Ed25519PublicKey.from_public_bytes(public_key[10:])
     key.verify(signature[10:], digest)
@@ -73,8 +77,9 @@ def check_build(path, extension, version, platform):
                 if not isinstance(info, dict):
                     raise ValueError("Ungültige Info.plist")
                 minimum_os_version = info.get("LSMinimumSystemVersion")
-                if (not isinstance(minimum_os_version, str)
-                        or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", minimum_os_version)):
+                if not isinstance(minimum_os_version, str) or not re.fullmatch(
+                    r"[0-9]+(?:\.[0-9]+){1,2}", minimum_os_version
+                ):
                     raise ValueError("Die macOS-Mindestversion fehlt oder ist ungültig")
     if record.get("version") != version or record.get("platform") != platform:
         raise ValueError("Version oder Plattform im gebauten Archiv stimmt nicht überein")
@@ -82,10 +87,11 @@ def check_build(path, extension, version, platform):
 
 
 def prepare(output, version, notes, inputs):
-    if (not re.fullmatch(r"(?:0|[1-9][0-9]{0,9})(?:\.(?:0|[1-9][0-9]{0,9})){2}", version)
-            or any(int(part) > 2**31 - 1 for part in version.split("."))):
+    if not re.fullmatch(r"(?:0|[1-9][0-9]{0,9})(?:\.(?:0|[1-9][0-9]{0,9})){2}", version) or any(
+        int(part) > 2**31 - 1 for part in version.split(".")
+    ):
         raise ValueError("Erwartet wird eine stabile Version aus drei Zahlen")
-    key_config = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text())
+    key_config = json.loads((ROOT / "classic/src-tauri/tauri.conf.json").read_text())
     public_key = decode(decode(key_config["plugins"]["updater"]["pubkey"]).splitlines()[1])
     base = output / APP
     base.mkdir(parents=True, exist_ok=True)
@@ -124,17 +130,24 @@ def prepare(output, version, notes, inputs):
             comment = f"{APP} {version} {os_name} {arch}".encode("ascii")
             signature = verify_signature(Path(sig), digest.digest(), comment, public_key)
             minimum = check_build(stage / filename, extension, version, PLATFORMS[target])
-            artifact = dict(os=os_name, arch=arch, kind="both", filename=filename,
-                            url=f"{ORIGIN}/{APP}/{version}/{filename}", size=size,
-                            sha256=sha.hexdigest(), signature=signature)
+            artifact = dict(
+                os=os_name,
+                arch=arch,
+                kind="both",
+                filename=filename,
+                url=f"{ORIGIN}/{APP}/{version}/{filename}",
+                size=size,
+                sha256=sha.hexdigest(),
+                signature=signature,
+            )
             if minimum:
                 artifact["minimum_os_version"] = minimum
             artifacts.append(artifact)
         released = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-        latest = dict(version=version, channel="stable", published_at=released,
-                      notes=notes, mandatory=False, artifacts=artifacts)
-        (stage / "release.json").write_text(json.dumps(latest, ensure_ascii=False, indent=2) + "\n",
-                                           encoding="utf-8")
+        latest = dict(
+            version=version, channel="stable", published_at=released, notes=notes, mandatory=False, artifacts=artifacts
+        )
+        (stage / "release.json").write_text(json.dumps(latest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         stage.rename(destination)
     return destination
 
@@ -144,12 +157,20 @@ if __name__ == "__main__":
     parser.add_argument("--version", required=True)
     parser.add_argument("--notes", required=True)
     parser.add_argument("--output", type=Path, default=ROOT / "native/output/kico")
-    parser.add_argument("--artifact", nargs=4, action="append", required=True,
-                        metavar=("OS", "ARCH", "ARCHIV", "SIGNATUR"))
+    parser.add_argument(
+        "--artifact", nargs=4, action="append", required=True, metavar=("OS", "ARCH", "ARCHIV", "SIGNATUR")
+    )
     args = parser.parse_args()
     try:
         print(prepare(args.output, args.version, args.notes, args.artifact))
     except InvalidSignature:
         parser.exit(1, "Die Herausgebersignatur ist ungültig.\n")
-    except (ValueError, OSError, KeyError, tarfile.TarError, zipfile.BadZipFile, plistlib.InvalidFileException) as error:
+    except (
+        ValueError,
+        OSError,
+        KeyError,
+        tarfile.TarError,
+        zipfile.BadZipFile,
+        plistlib.InvalidFileException,
+    ) as error:
         parser.exit(1, f"{error}\n")

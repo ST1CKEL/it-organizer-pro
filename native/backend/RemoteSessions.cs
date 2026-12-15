@@ -9,7 +9,7 @@ using Renci.SshNet;
 namespace Organizer;
 
 // User connections have no relationship to MCP grants or its command permissions.
-public sealed class RemoteSessions(Workspace workspace) : IDisposable
+internal sealed partial class RemoteConnection(Workspace workspace) : IDisposable
 {
     readonly object gate = new();
     SshClient? ssh,
@@ -28,6 +28,11 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
     long sshAttempt,
         vncAttempt;
     readonly Dictionary<string, CancellationTokenSource> pending = [];
+
+    internal string SessionId
+    {
+        get { lock (gate) return sshSession.Length > 0 ? sshSession : vncSession; }
+    }
 
     static bool SameTarget(WorkspaceData d, Server server) =>
         d.Servers.Any(s =>
@@ -61,8 +66,7 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
         var privateKey = new PrivateKeyFile(bytes, material.Passphrase);
         var client = new SshClient(server.Host, server.Port, server.User, privateKey);
         client.ConnectionInfo.Timeout = TimeSpan.FromSeconds(10);
-        client.HostKeyReceived += (_, e) =>
-            e.CanTrust = pin.Fingerprint == "SHA256:" + e.FingerPrintSHA256;
+        HostKeys.Apply(client, pin);
         return (client, privateKey);
     }
 
@@ -272,7 +276,7 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
                 state
                     .Data.Credentials.SingleOrDefault(c =>
                         c.Id == profile.CredentialId
-                        && c.ServerId == server.Id
+                        && c.AssignedTo(server.Id)
                         && c.Kind == "password"
                     )
                     ?.Secret
@@ -478,6 +482,7 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
             if (kind == "ssh")
             {
                 ++sshAttempt;
+                transfer?.Cancel();
                 shell?.Dispose();
                 shell = null;
                 ssh?.Dispose();

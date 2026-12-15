@@ -4,12 +4,13 @@ This explicitly scoped path preserves the existing full-platform acceptance gate
 It requires fresh production/GUI evidence and exact archive/binary hashes for both
 platforms; historical functional acceptance is reported separately.
 """
+
 import hashlib
 import json
-from pathlib import Path, PurePosixPath
 import tarfile
 import tempfile
 import zipfile
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORD = json.loads(Path(__file__).with_name('website-release.json').read_text())
@@ -65,31 +66,46 @@ def prepare(platform, settings):
                 assert not path.is_symlink()
                 assert path.suffix.lower() not in ['.key', '.pem', '.age', '.itvault', '.itbackup']
                 assert path.name.lower() not in ['bootstrap.token', 'config.json']
-                assert not any(marker in path.name.lower() for marker in ['ui-tests', 'mesa', 'opengl32.dll', 'libgallium'])
+                assert not any(
+                    marker in path.name.lower() for marker in ['ui-tests', 'mesa', 'opengl32.dll', 'libgallium']
+                )
         names = ['IT-Organizer-Pro', 'Organizer.Backend', 'itop-legacy-import', 'itop-key-export', 'itop-team-crypto']
         names = [name + '.exe' if windows else name for name in names]
         assert set(checks['binaries']) == set(names)
         for name in names:
             assert digest(app / name) == checks['binaries'][name], 'Checked executable changed: ' + name
-        assert not any(marker in (app / names[0]).read_bytes() for marker in
-                       [b'ui-test-passphrase-only', b'ITOP_UI_TEAM_CONFIG', b'ITOP_UI_CLIPBOARD_TEST'])
+        assert not any(
+            marker in (app / names[0]).read_bytes()
+            for marker in [b'ui-test-passphrase-only', b'ITOP_UI_TEAM_CONFIG', b'ITOP_UI_CLIPBOARD_TEST']
+        )
         info_file = package / 'BUILD-INFO.json'
         info = json.loads(info_file.read_text())
         assert info['codeCommit'] == RECORD['productCodeCommit']
-        info.update(publiclyPublished=True, distributionChannel='public-preview',
-                    releaseId=RECORD['releaseId'], validationScope='native-branding', full2026GoalComplete=False)
+        info.update(
+            publiclyPublished=True,
+            distributionChannel='public-preview',
+            releaseId=RECORD['releaseId'],
+            validationScope='native-branding',
+            full2026GoalComplete=False,
+        )
         info_file.write_text(json.dumps(info, indent=2) + '\n')
         notice = 'PUBLIC-PREVIEW-WINDOWS.md' if windows else 'PUBLIC-PREVIEW.md'
         (package / 'PUBLIC-PREVIEW.md').write_text(Path(__file__).with_name(notice).read_text())
         (package / 'LIESMICH.md').write_text((ROOT / 'native/README.md').read_text())
-        report = Path(__file__).with_name(settings['validation']).read_text().replace('{codeCommit}', RECORD['productCodeCommit'])
+        report = (
+            Path(__file__)
+            .with_name(settings['validation'])
+            .read_text()
+            .replace('{codeCommit}', RECORD['productCodeCommit'])
+        )
         (package / 'VALIDATION.md').write_text(report)
         output.mkdir(parents=True)
         target = output / settings['file']
         if windows:
             with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as archive:
                 for path in sorted(package.rglob('*')):
-                    if path.is_file(): archive.write(path, path.relative_to(expanded))
+                    if path.is_file():
+                        archive.write(path, path.relative_to(expanded))
         else:
             with tarfile.open(target, 'w:gz') as archive:
                 archive.add(package, arcname=prefix)
@@ -97,18 +113,31 @@ def prepare(platform, settings):
         for name in names:
             member = prefix + ('/IT-Organizer-Pro/' if windows else '/') + name
             if windows:
-                with zipfile.ZipFile(target) as archive: data = archive.read(member)
+                with zipfile.ZipFile(target) as archive:
+                    data = archive.read(member)
             else:
-                with tarfile.open(target) as archive: data = archive.extractfile(member).read()
+                with tarfile.open(target) as archive:
+                    data = archive.extractfile(member).read()
             assert hashlib.sha256(data).hexdigest() == checks['binaries'][name]
         (output / 'VALIDATION.txt').write_text(report)
-        (output / 'SHA256SUMS').write_text(''.join(digest(output / name) + '  ' + name + '\n'
-            for name in [target.name, 'VALIDATION.txt']))
-        manifest = dict(format='it-organizer-public-preview-v1', releaseId=RECORD['releaseId'],
-            codeCommit=RECORD['productCodeCommit'], validationScope='native-branding', platform=platform + '-x64',
-            sourceArchiveSha256=digest(source), file=target.name, sha256=digest(target), size=target.stat().st_size,
-            binaries=checks['binaries'], checks=checks, full2026GoalComplete=False,
-            previousFunctionalAcceptance=RECORD['previousFunctionalAcceptance'])
+        (output / 'SHA256SUMS').write_text(
+            ''.join(digest(output / name) + '  ' + name + '\n' for name in [target.name, 'VALIDATION.txt'])
+        )
+        manifest = dict(
+            format='it-organizer-public-preview-v1',
+            releaseId=RECORD['releaseId'],
+            codeCommit=RECORD['productCodeCommit'],
+            validationScope='native-branding',
+            platform=platform + '-x64',
+            sourceArchiveSha256=digest(source),
+            file=target.name,
+            sha256=digest(target),
+            size=target.stat().st_size,
+            binaries=checks['binaries'],
+            checks=checks,
+            full2026GoalComplete=False,
+            previousFunctionalAcceptance=RECORD['previousFunctionalAcceptance'],
+        )
         manifest_path.write_text(json.dumps(manifest, indent=2) + '\n')
         print('Prepared verified branding preview:', output)
 

@@ -111,7 +111,7 @@ public sealed partial class Workspace
             connection = profile?.Revoked == true ? "revoked" : active?.Connection ?? "local",
             role = role?.ToString().ToLowerInvariant() ?? "admin", pending = profile?.Pending?.Kind ?? "",
             conflict = profile?.Pending?.Conflict == true,
-            pendingDetails = profile?.Pending is { } pending ? new { pending.Kind, pending.TargetId, pending.Name, role = pending.Role.ToString().ToLowerInvariant(), pending.Recipient, pending.BaseRevision, pending.ExpiresAt } : null,
+            pendingDetails = profile?.Pending is { } pending ? new { pending.Kind, pending.TargetId, pending.Name, role = pending.Role.ToString().ToLowerInvariant(), pending.Recipient, pending.BaseRevision, pending.ExpiresAt, pending.RestoredFrom } : null,
             readOnly = profile?.Revoked == true || profile?.Pending is not null || role == TeamRole.Reader || active is { Connection: not "online" },
             profiles = store!.Teams.Select(p => new
             {
@@ -136,7 +136,9 @@ public sealed partial class Workspace
             profile.BackupSettings = Json.Clone(draft.Settings);
             profile.HostPins = Json.Clone(draft.HostPins); profile.Audit = Json.Clone(draft.Audit);
         }
+        var old = data!;
         SaveStore(next); data = draft; catalogRevision++;
+        Rdp.Reconcile(old, draft);
         if (planChanged) backupFailures.Remove(BackupId(selectedTeam?.Profile));
     }
     T ChangeCore<T>(Func<WorkspaceData, T> action)
@@ -265,6 +267,7 @@ public sealed partial class Workspace
         {
             content.HostPins = Json.Clone(profile.HostPins); content.Audit = Json.Clone(profile.Audit);
             content.Settings = TeamSettings(profile);
+            Rdp.Reconcile(data!, content);
             selectedTeam.State = state; selectedTeam.Connection = "online"; selectedTeam.OfflineOnly = false; data = content;
         }
         catalogRevision++;
@@ -281,7 +284,7 @@ public sealed partial class Workspace
             SaveStore(next);
             if (selectedTeam?.Profile == id) selectedTeam.Connection = revoke ? "revoked" : exception is TeamFailure { Status: 412 } ? "conflict" : "offline";
             catalogRevision++;
-            if (revoke) { generation++; editBases.Clear(); comparisonSession = null; }
+            if (revoke) { generation++; Rdp.StopAll(); editBases.Clear(); comparisonSession = null; }
         }
         if (revoke) ContextChanged?.Invoke();
     }
@@ -407,14 +410,14 @@ public sealed partial class Workspace
     {
         // Explicit context switches cancel in-flight writes before waiting for serialization.
         workStop.Cancel();
-        lock (gate) { Require(); workStop = new CancellationTokenSource(); generation++; editBases.Clear(); comparisonSession = null; }
+        lock (gate) { Require(); workStop = new CancellationTokenSource(); generation++; Rdp.StopAll(); editBases.Clear(); comparisonSession = null; }
         ContextChanged?.Invoke();
         var work = BeginWork(); await mutations.WaitAsync(work.Cancel);
         try
         {
             if (id is null)
             {
-                lock (gate) { Current(work); selectedTeam = null; data = store!.Local; catalogRevision++; return Snapshot(); }
+                lock (gate) { Current(work); Rdp.StopAll(); selectedTeam = null; data = store!.Local; catalogRevision++; return Snapshot(); }
             }
             TeamProfile profile;
             lock (gate) { Current(work); profile = Json.Clone(Profile(id.Value)); }
@@ -429,7 +432,7 @@ public sealed partial class Workspace
             var content = await Decode(profile, state, work);
             lock (gate)
             {
-                Current(work); selectedTeam = new(profile.Id, state, offline ? "offline" : "online") { OfflineOnly = offline };
+                Current(work); Rdp.StopAll(); selectedTeam = new(profile.Id, state, offline ? "offline" : "online") { OfflineOnly = offline };
                 if (!offline) CommitState(profile.Id, state, content, clearPending: false);
                 else
                 {
@@ -479,6 +482,15 @@ public sealed partial class Workspace
         lock (gate) { Require(); if (selectedTeam is null) return; }
         await RefreshTeam();
         lock (gate) { Require(); if (selectedTeam is not null && Profile(selectedTeam.Profile).Revoked) throw new InvalidOperationException("Teamzugang wurde entzogen."); }
+    }
+    internal void DemandOnlineRead()
+    {
+        lock (gate)
+        {
+            DemandReadableTeam();
+            if (selectedTeam is { OfflineOnly: true })
+                throw new InvalidOperationException("Vor einer KI-Freigabe den Dienststand aktualisieren.");
+        }
     }
     public void DemandReadableTeam()
     {

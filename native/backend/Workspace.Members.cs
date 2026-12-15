@@ -101,13 +101,22 @@ public sealed partial class Workspace
                 new(pending.OperationId, pending.TargetId, pending.Name, pending.Role, pending.Recipient, TokenHash(pending.InvitationToken), pending.ExpiresAt, cipher), work.Cancel),
             "revoke" => await client.Revoke(profile.TeamId, pending.TargetId, profile.Token, pending.BaseRevision, new(pending.OperationId, cipher), work.Cancel),
             "cancel" => await client.CancelInvitation(profile.TeamId, pending.TargetId, profile.Token, pending.BaseRevision, new(pending.OperationId, cipher), work.Cancel),
-            "write" => await client.Write(profile.TeamId, profile.Token, pending.BaseRevision, new(pending.OperationId, cipher), work.Cancel),
+            "write" => await client.Write(profile.TeamId, profile.Token, pending.BaseRevision, new(pending.OperationId, cipher, pending.RestoredFrom), work.Cancel),
             _ => throw new InvalidOperationException("Diesen Einrichtungsvorgang mit den ursprünglichen Angaben erneut prüfen."),
         };
         // A lost earlier response may have been followed by further commits; always fetch current state.
         var latest = await client.Get(profile.TeamId, profile.Token, work.Cancel);
         var content = await Decode(profile, latest, work);
-        lock (gate) { Current(work); CommitState(profile.Id, latest, content, clearPending: true); return Snapshot(); }
+        object snapshot;
+        lock (gate)
+        {
+            Current(work);
+            CommitState(profile.Id, latest, content, clearPending: true);
+            if (pending.RestoredFrom != 0) { generation++; Rdp.StopAll(); editBases.Clear(); }
+            snapshot = Snapshot();
+        }
+        if (pending.RestoredFrom != 0) ContextChanged?.Invoke();
+        return snapshot;
     }
     public async Task<object> RetryTeam(bool rebaseMembership = false, bool confirmed = false)
     {

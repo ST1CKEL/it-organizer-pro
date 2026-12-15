@@ -1,0 +1,28 @@
+FROM node:22-bookworm-slim AS node
+FROM rust:1-bookworm AS build
+WORKDIR /build
+RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
+COPY package.json package-lock.json LICENSE ./
+COPY scripts/check-classic-licenses.py scripts/check-artwork.py scripts/artwork-evidence.json ./scripts/
+COPY assets ./assets
+COPY classic/src-tauri/icons ./classic/src-tauri/icons
+COPY classic/icons.js classic/licenses.json classic/check-licenses.rs ./classic/
+COPY classic/src-tauri/Cargo.toml classic/src-tauri/Cargo.lock ./classic/src-tauri/
+COPY classic/src-tauri/vendor/glib ./classic/src-tauri/vendor/glib
+COPY classic/web/Cargo.toml classic/web/Cargo.lock classic/web/build.rs ./classic/web/
+RUN python3 scripts/check-classic-licenses.py
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY classic/scripts/prepare-web.mjs classic/scripts/check-licenses.mjs classic/scripts/copy-assets.mjs ./classic/scripts/
+COPY classic/*.js classic/THIRD-PARTY.md classic/styles.css classic/index.html ./classic/
+RUN node classic/scripts/prepare-web.mjs
+COPY classic/web/src ./classic/web/src
+COPY classic/src-tauri/src ./classic/src-tauri/src
+RUN cargo build --release --locked --manifest-path classic/web/Cargo.toml
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssh-client curl && rm -rf /var/lib/apt/lists/* && useradd --uid 10001 --create-home organizer
+COPY --from=build /build/classic/web/target/release/it-organizer-web /usr/local/bin/it-organizer-web
+COPY --from=build /build/classic/web/public /app/public
+USER 10001:10001
+ENV IT_ORGANIZER_DATA=/data IT_ORGANIZER_RUNTIME=/run/organizer IT_ORGANIZER_BIND=0.0.0.0:8080
+EXPOSE 8080
+CMD ["/usr/local/bin/it-organizer-web"]

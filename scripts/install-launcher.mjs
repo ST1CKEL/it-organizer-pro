@@ -15,5 +15,5 @@ if (!executable) {
   process.exit(1);
 }
 const args = [join(root, 'native/scripts/install-launcher.sh'), '--executable', executable];
-if (classic) args.push('--classic-icon', join(root, 'src-tauri/icons/128x128.png'));
+if (classic) args.push('--classic-icon', join(root, 'classic/src-tauri/icons/128x128.png'));
 execFileSync('bash', args, { stdio: 'inherit' });

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+python3 "$ROOT/native/scripts/collect-licenses.py" --check-locks
 DOTNET_BIN="${DOTNET_BIN:-dotnet}"
 if ! command -v "$DOTNET_BIN" >/dev/null 2>&1; then
   DOTNET_BIN="$HOME/.local/share/it-organizer-dev/dotnet/dotnet"
@@ -23,8 +24,33 @@ install_binary() {
   install -m 755 "$1" "$OUT/.$2.next"
   mv -f -- "$OUT/.$2.next" "$OUT/$2"
 }
-"$DOTNET_BIN" publish "$ROOT/native/backend/Organizer.Backend.csproj" -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o "$STAGING/publish"
+PROJECT="$ROOT/native/backend/Organizer.Backend.csproj"
+# Check the portable locks first. Single-file publishing adds runtime-specific dependencies.
+"$DOTNET_BIN" restore "$PROJECT" --locked-mode
+"$DOTNET_BIN" publish "$PROJECT" -c Release -r linux-x64 --self-contained true \
+  -p:NuGetLockFilePath=obj/publish.lock.json -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true \
+  -p:DebugType=None -p:DebugSymbols=false -o "$STAGING/publish"
 install_binary "$STAGING/publish/Organizer.Backend" Organizer.Backend
+# The stable updater requires an exact list of archive members.
+if [[ "$SCOPE" == development-build ]] && { [[ "${ITOP_RDP:-auto}" == 1 ]] || {
+    [[ "${ITOP_RDP:-auto}" == auto ]] && command -v pkg-config >/dev/null &&
+    pkg-config --exists 'freerdp3 >= 3.33.0' 'winpr3 >= 3.33.0'
+}; }; then
+  bash "$ROOT/native/rdp/build.sh" "$OUT"
+  python3 "$ROOT/native/rdp/check_distribution.py" "$OUT/itop-rdp" > "$OUT/RDP-BUILD.json" || {
+    cat "$OUT/RDP-BUILD.json" >&2
+    exit 1
+  }
+fi
+if [[ "$SCOPE" == development-build ]]; then
+  install -m 644 "$ROOT/LICENSE" "$OUT/LICENSE"
+  install -m 644 "$ROOT/native/linux/de.stickelbroeck.it-organizer.unlock.policy" "$OUT/"
+  install -m 644 "$ROOT/native/"{PASSWORTMANAGER,TEAM-MCP}.md "$OUT/"
+  mkdir -p "$OUT/rdp"
+  install -m 644 "$ROOT/native/rdp/"{PROVENANCE,IMPORT}.md "$OUT/rdp/"
+  sed 's|../README.md#remotedesktop-per-rdp|../LIESMICH.md#remotedesktop-per-rdp|g' "$ROOT/native/rdp/README.md" > "$OUT/rdp/README.md"
+  install -Dm 644 "$ROOT/native/team/README.md" "$OUT/team/README.md"
+fi
 cargo build --locked --release --manifest-path "$ROOT/native/frontend/Cargo.toml"
 cargo build --locked --release --manifest-path "$ROOT/native/migration/Cargo.toml"
 install_binary "$ROOT/native/frontend/target/release/it-organizer-native" IT-Organizer-Pro
@@ -64,9 +90,14 @@ frontend=(out/'IT-Organizer-Pro').read_bytes()
 assert not any(marker in frontend for marker in [b'ITOP_UI_CLIPBOARD_TEST',b'ui-test-passphrase-only',b'ITOP_UI_TEAM_CONFIG',b'ITOP_UI_COMPARISON_CONFIG',b'ITOP_UI_LARGE_RPC_REPORT',b'ITOP_UI_SYSTEM_THEME_CONFIG']), 'UI harness must not be packaged'
 commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
 modified=bool(subprocess.check_output(['git','status','--porcelain','--untracked-files=normal','--','native'],cwd=root,text=True).strip())
-(out/'BUILD-INFO.json').write_text(json.dumps(dict(version=sys.argv[3],codeCommit=commit,sourceModified=modified,platform='linux-x64',completionScope=sys.argv[4],completePlatformAcceptance=False,publiclyPublished=False),indent=2)+'\n')
+(out/'BUILD-INFO.json').write_text(json.dumps(dict(version=sys.argv[3],codeCommit=commit,sourceModified=modified,platform='linux-x64',completionScope=sys.argv[4],embeddedRdp=(out/"itop-rdp").is_file(),completePlatformAcceptance=False,publiclyPublished=False),indent=2)+'\n')
 PYINFO
 ARCHIVE="$OUTPUT_ROOT/${ITOP_ARCHIVE_NAME:-IT-Organizer-Pro-$VERSION-linux-x64.tar.gz}"
+# Ship matching source next to the binary. Keep the stable updater's file list unchanged.
+SOURCE_NAME="$(basename "${ARCHIVE%.tar.gz}")-frontend-sources.tar.gz"
+python3 "$ROOT/native/scripts/export-linux-sources.py" "$STAGING/$SOURCE_NAME"
+mv -f -- "$STAGING/$SOURCE_NAME" "$OUTPUT_ROOT/$SOURCE_NAME"
+(cd "$OUTPUT_ROOT" && sha256sum "$SOURCE_NAME" > "$SOURCE_NAME.sha256")
 tar -C "$(dirname "$OUT")" -czf "$ARCHIVE" IT-Organizer-Pro
 (cd "$OUTPUT_ROOT" && sha256sum "$(basename "$ARCHIVE")" > "$(basename "$ARCHIVE").sha256")
 # Preserve local files beside an existing installation, but never archive them.

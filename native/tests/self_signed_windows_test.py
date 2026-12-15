@@ -4,16 +4,15 @@ import argparse
 import hashlib
 import io
 import json
-from pathlib import Path
 import runpy
 import ssl
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 import zipfile
-
+from pathlib import Path
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 signer = runpy.run_path(str(HERE.parent / 'scripts/sign-windows-release.py'))
@@ -27,10 +26,16 @@ class SelfSignedReleaseTests(unittest.TestCase):
         root = Path(tmp.name)
         self.payloads = {}
         self.args = argparse.Namespace(
-            unsigned=root / 'unsigned.zip', output=root / 'finished.zip',
-            certificate=root / 'public.pem', fingerprint=hashlib.sha256(b'fixture').hexdigest(),
-            tsa_ca_file=root / 'tsa-roots.pem', timestamp_url='https://tsa.example.test/',
-            pkcs12=root / 'private.p12', pass_file=root / 'password', osslsigncode='osslsigncode')
+            unsigned=root / 'unsigned.zip',
+            output=root / 'finished.zip',
+            certificate=root / 'public.pem',
+            fingerprint=hashlib.sha256(b'fixture').hexdigest(),
+            tsa_ca_file=root / 'tsa-roots.pem',
+            timestamp_url='https://tsa.example.test/',
+            pkcs12=root / 'private.p12',
+            pass_file=root / 'password',
+            osslsigncode='osslsigncode',
+        )
         self.args.certificate.write_text(ssl.DER_cert_to_PEM_cert(b'fixture'))
         self.args.tsa_ca_file.touch()
         with zipfile.ZipFile(self.args.unsigned, 'w') as archive:
@@ -38,8 +43,10 @@ class SelfSignedReleaseTests(unittest.TestCase):
                 original, signed = example_pair(name.encode())
                 archive.writestr(name, original)
                 self.payloads[Path(name).name] = (bytes(original), bytes(signed))
-            archive.writestr(signer['checks']['STATUS'], json.dumps(
-                dict(version='1.1.0', platform='windows-x64', publisherSignature='unsigned')))
+            archive.writestr(
+                signer['checks']['STATUS'],
+                json.dumps(dict(version='1.1.0', platform='windows-x64', publisherSignature='unsigned')),
+            )
             archive.writestr('windows-x64/LICENSE', 'License fixture')
             archive.comment = b'archive fixture'
 
@@ -95,7 +102,10 @@ class SelfSignedReleaseTests(unittest.TestCase):
         self.report = 'Timestamp Server Signature verification: ok'
         password = b'fixture password\n'
         source = argparse.Namespace(buffer=io.BytesIO(password))
-        with patch.object(sys, 'stdin', source), patch.object(subprocess, 'run', side_effect=self.signing_command) as commands:
+        with (
+            patch.object(sys, 'stdin', source),
+            patch.object(subprocess, 'run', side_effect=self.signing_command) as commands,
+        ):
             signer['sign_release'](self.args)
         for call in commands.call_args_list:
             if call.args[0][1] == 'sign':
@@ -108,7 +118,11 @@ class SelfSignedReleaseTests(unittest.TestCase):
         self.args.pass_file = Path('-')
         for password in (b'', b'\r\n', b'x' * 4096, b'x\x00y'):
             source = argparse.Namespace(buffer=io.BytesIO(password))
-            with self.subTest(length=len(password)), patch.object(sys, 'stdin', source), patch.object(subprocess, 'run') as command:
+            with (
+                self.subTest(length=len(password)),
+                patch.object(sys, 'stdin', source),
+                patch.object(subprocess, 'run') as command,
+            ):
                 with self.assertRaisesRegex(ValueError, 'password'):
                     signer['sign_release'](self.args)
                 command.assert_not_called()

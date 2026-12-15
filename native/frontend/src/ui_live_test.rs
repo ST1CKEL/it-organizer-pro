@@ -43,7 +43,7 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
     if state.0 == 0 && app.unlocked && !list(&app.snapshot, "servers").is_empty() {
         app.selected = s(&config, "ssh");
         app.section = Section::Ssh;
-        app.call("ssh-open", json!({"id":config["ssh"]}));
+        app.call("ssh-open", json!({"id":config["ssh"],"parallel":true}));
         state.0 = 1;
     }
     let (contents, alternate) = app.terminal.test_state();
@@ -91,7 +91,7 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
         8 if !alternate => {
             app.selected = s(&config, "ssh");
             app.section = Section::Vnc;
-            app.call("vnc-open", json!({"id":config["ssh"]}));
+            app.call("vnc-open", json!({"id":config["ssh"],"parallel":true}));
             state.0 = 9;
         }
         9 | 12 | 15
@@ -145,9 +145,8 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                 s(&config, "direct")
             };
             app.selected = id.clone();
-            app.call("vnc-open", json!({"id":id}));
-            app.vnc_texture = None;
-            app.vnc_pending = None;
+            app.call("vnc-open", json!({"id":id, "parallel":true}));
+
             if state.0 == 11 {
                 app.sidebar_open = false;
                 ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(820.0, 620.0)));
@@ -155,6 +154,15 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
             state.0 += 1;
         }
         17 if state.2.unwrap().elapsed() > Duration::from_millis(500) => {
+            let tabs = app.sessions.tabs();
+            assert_eq!(tabs.iter().filter(|t| t.0 == Section::Vnc && t.4).count(),2);
+            let direct = app.vnc_session.clone();
+            for (_,_,id,session,_) in &tabs {
+                app.activate_remote(Section::Vnc, session);
+                assert_eq!(&app.vnc_server, id);
+                assert!(app.vnc_texture.is_some());
+            }
+            app.activate_remote(Section::Vnc, &direct);
             assert!(app.busy.insert("remote-close".into()));
             assert!(!app.disconnect_remote(Section::Vnc));
             assert!(
@@ -174,8 +182,8 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                 !app.terminal.test_state().0.is_empty(),
                 "normal exit retains terminal contents"
             );
-            app.call("ssh-open", json!({"id":config["ssh"]}));
-            app.call("vnc-open", json!({"id":config["target"]}));
+            app.call("ssh-open", json!({"id":config["ssh"],"parallel":true}));
+            app.call("vnc-open", json!({"id":config["target"],"parallel":true}));
             state.0 = 19;
         }
         19 if app.ssh_connected && app.vnc_connected && !app.busy.contains("vnc-open") => {
@@ -183,7 +191,7 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
             state.0 = 20;
         }
         20 if !app.unlocked => {
-            assert!(!app.ssh_connected && !app.vnc_connected);
+            assert!(!app.ssh_connected && !app.vnc_connected && !app.sessions.any());
             assert!(app.terminal.test_state().0.is_empty());
             std::fs::write(PathBuf::from(s(&config,"output")).join("live-result.json"), json!({"realSsh":true,"bash":true,"vimInsertSaveResize":true,"htop":true,"vncSameServer":true,"vncGateway":true,"vncDirect":true,"selectionPreservesSessions":true,"independentDisconnect":true,"normalExit":true,"lockClearsUi":true,"sessionNavigationWithoutReconnect":true,"disconnectBusyGuard":true}).to_string()).unwrap();
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);

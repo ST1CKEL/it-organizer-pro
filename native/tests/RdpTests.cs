@@ -1,0 +1,245 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+
+namespace Organizer;
+
+internal static class RdpTests
+{
+    static readonly string Pin = new('A', 64);
+    const string Master = "RDP-test-master-passphrase";
+
+    // Run in a separate process to exercise the exact anonymous pipe protocol and
+    // blocked-reader cancellation on each OS without network access or real logins.
+    internal static void Worker()
+    {
+        using var input = new BinaryReader(Console.OpenStandardInput());
+        using var output = new BinaryWriter(Console.OpenStandardOutput());
+        void Header(int kind, int a = 0, int b = 0)
+        {
+            output.Write(kind); output.Write(a); output.Write(b);
+            output.Flush();
+        }
+        var firstLength = input.ReadInt32();
+        bool extended = firstLength == 0x32504452;
+        if (extended)
+        {
+            if (input.ReadUInt16() != 1280 || input.ReadUInt16() != 720 ||
+                input.ReadUInt16() != 1 || input.ReadUInt16() != 1) return;
+            firstLength = input.ReadInt32();
+        }
+        var fields = Enumerable.Range(0, 9)
+            .Select(i => Encoding.UTF8.GetString(input.ReadBytes(i == 0 ? firstLength : input.ReadInt32()))).ToArray();
+        if (fields[0] == "desktop.example")
+        {
+            if (!fields.SequenceEqual(["desktop.example", "3389", @"DOMAIN\müller", "Test🔒", fields[4],
+                "gateway.example", "4443", "gateway-user", "another-test-secret"]))
+            {
+                Header(5, 2);
+                return;
+            }
+            if (fields[4] == "")
+            {
+                Header(4); output.Write(Encoding.ASCII.GetBytes(Pin));
+                return;
+            }
+            if (fields[4] != Pin) { Header(5, 6); return; }
+        }
+        else if (fields[0] == "quick.example" && fields[4] == "")
+        {
+            Header(4); output.Write(Encoding.ASCII.GetBytes(Pin));
+            return;
+        }
+        else if (fields[0] == "quick.example" && fields[4] == Pin) { }
+        else if (!fields.Skip(1).SequenceEqual(["3389", "manual", "once", "", "", "0", "", ""]))
+        {
+            Header(5, 2);
+            return;
+        }
+        if (fields[0] == "hang.example")
+        {
+            File.WriteAllText("connecting", "ok");
+            Thread.Sleep(TimeSpan.FromSeconds(20));
+            return;
+        }
+        Header(1, 2, 1);
+        bool frame = true;
+        while (true)
+        {
+            ushort kind;
+            try { kind = input.ReadUInt16(); }
+            catch (EndOfStreamException) { return; }
+            var flags = input.ReadUInt16();
+            var a = input.ReadUInt16();
+            var b = input.ReadUInt16();
+            if (kind == 4) return;
+            if (kind is 1 or 2 or 3)
+            {
+                if ((kind, flags, a, b) is not ((1, 2048, 1, 0) or (2, 32768, 42, 0) or (3, 0, 252, 0))) return;
+                continue;
+            }
+            if (kind == 5 && extended && flags == 1 && a == 1024 && b == 768) continue;
+            if (kind != 0 || a + b != 0 || flags != 0 && !(extended && flags == 1)) return;
+            if (extended && !frame && flags == 0)
+            {
+                if (fields[0] == "three.example") { Header(5, 8); return; }
+                Header(6, fields[0] == "two.example" ? 2 : 1, (1 << 16) | 1);
+                output.Write(new byte[] { 10, 0, 255, 255 }); output.Flush();
+                continue;
+            }
+            if (flags == 1) frame = true;
+            if (fields[0] == "big.example") { Header(2, 4000, 2000); return; }
+            if (fields[0] == "disconnect.example") return;
+            if (!frame) { Header(3); continue; }
+            Header(2, 2, 1);
+            output.Write(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }); output.Flush();
+            frame = false;
+        }
+    }
+
+    internal static async Task Run()
+    {
+        var root = Directory.CreateTempSubdirectory("itop-rdp-").FullName;
+        var made = 0;
+        ProcessStartInfo WorkerStart()
+        {
+            Interlocked.Increment(ref made);
+            var app = "Organizer.Tests" + (OperatingSystem.IsWindows() ? ".exe" : "");
+            var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, app)) { WorkingDirectory = root };
+            start.ArgumentList.Add("--rdp-test-worker");
+            ProtocolTests.UseTestRuntime(start);
+            return start;
+        }
+        static void Check(bool value, string name)
+        {
+            if (!value) throw new Exception("RDP: " + name);
+            Console.WriteLine("PASS RDP " + name);
+        }
+        static async Task Reject(Task<JsonElement> call, string name)
+        {
+            try { await call.WaitAsync(TimeSpan.FromSeconds(5)); }
+            catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or OperationCanceledException)
+            { Check(true, name); return; }
+            throw new Exception("RDP accepted invalid request: " + name);
+        }
+        try
+        {
+            using var workspace = new Workspace(Path.Combine(root, "vault"), WorkerStart);
+            using var broker = new Broker(workspace);
+            var api = new Api(workspace) { Broker = broker };
+            async Task<JsonElement> Call(string method, object args) => JsonSerializer.SerializeToElement(
+                await api.Call(method, JsonSerializer.SerializeToElement(args, Json.Options)), Json.Options);
+            Task<JsonElement> Open(string id) => Call("rdp-open", new { id, username = "manual", password = "once" });
+            Task<JsonElement> Io(string sessionId) => Call("rdp-io", new { sessionId });
+            static string Token(JsonElement reply) => reply.GetProperty("sessionId").GetString()!;
+            var target = new Server { Id = "desktop", Name = "Target", Host = "desktop.example", Protocol = "RDP", User = "fallback" };
+            var gateway = new Server { Id = "gateway", Name = "Gateway", Host = "gateway.example", Protocol = "HTTPS", Port = 4443, Role = "RD-Gateway" };
+            workspace.Unlock(Master, true);
+            workspace.Change(d =>
+            {
+                d.Servers.AddRange([target, gateway]);
+                foreach (var name in new[] { "hang", "big", "disconnect", "one", "two", "three", "four", "five", "six", "seven" })
+                    d.Servers.Add(new() { Id = name, Name = name, Host = name + ".example", Protocol = "RDP" });
+                d.Credentials.Add(new() { Id = "login", ServerId = target.Id, Name = "RDP login", Username = @"DOMAIN\müller", Secret = "Test🔒" });
+                d.Credentials.Add(new() { Id = "gw-login", ServerId = gateway.Id, Name = "Gateway login", Username = "gateway-user", Secret = "another-test-secret" });
+                return true;
+            });
+            var profile = new { id = "desktop", credentialId = "login", gatewayId = "gateway", gatewayCredentialId = "gw-login",
+                host = target.Host, port = target.Port, gatewayHost = gateway.Host, gatewayPort = gateway.Port };
+            Task<JsonElement> Confirm(string fingerprint) => Call("save-rdp-profile", new
+            {
+                profile.id, profile.credentialId, profile.gatewayId, profile.gatewayCredentialId, fingerprint, confirmed = true,
+            });
+            var snapshot = await Call("snapshot", new { });
+            Check(snapshot.GetProperty("rdpAvailable").GetBoolean(), "worker available");
+            await Reject(Call("save-rdp-profile", new { id = "desktop", credentialId = "gw-login" }), "target password belongs to target");
+            await Reject(Call("save-rdp-profile", new { id = "desktop", gatewayId = "gateway", gatewayCredentialId = "login" }), "separate gateway password");
+            await Reject(Call("save-rdp-profile", new { id = "desktop", fingerprint = "abc" }), "invalid certificate");
+            await Reject(Call("save-rdp-profile", new { profile.id, profile.credentialId, host = "stale.example" }), "stale target in profile");
+            await Reject(Call("save-rdp-profile", new { profile.id, profile.gatewayId, profile.gatewayCredentialId, gatewayPort = 443 }), "stale gateway in profile");
+            await Reject(Call("rdp-open", new { id = "one", username = "manual", password = "once", port = 9999 }), "stale target in connection");
+            await Reject(Open("gateway"), "HTTPS gateway cannot be opened as an RDP target");
+            await Reject(Call("rdp-open", new { id = "one", username = "user", password = new string('ä', 32769) }), "UTF-8 byte limit");
+            Check(made == 0, "invalid requests spawn no process");
+            var layout = new { width = 1280, height = 720, monitors = 1, dynamic = true };
+            var quick = new { id = "quick-rdp-1", host = "quick.example", port = 3389,
+                username = "manual", password = "once", quick = true, layout };
+            await Reject(Call("rdp-open", new { quick.id, quick.host, quick.port, quick.password, quick.username,
+                quick = true, credentialId = "login" }), "quick login cannot read saved credentials");
+            await Reject(Call("rdp-open", new { id = "one", username = "manual", password = "once",
+                layout = new { width = 4096, height = 2048, monitors = 2 } }), "layout bound before login");
+            await Reject(Call("rdp-open", new { id = "one", credentialId = "login" }), "one-off account scope");
+            Check((await Call("rdp-open", quick)).GetProperty("certificate").GetString() == Pin, "quick challenge");
+            await Reject(Call("rdp-open", new { quick.id, host = "other.example", quick.port, quick.password,
+                quick.username, quick = true, confirmed = true, fingerprint = Pin }), "quick challenge binds endpoint");
+            var quickToken = Token(await Call("rdp-open", new { quick.id, quick.host, quick.port,
+                quick.password, quick.username, quick = true, confirmed = true, fingerprint = Pin, layout }));
+            Check(!workspace.Clone().Servers.Any(s => s.Host == quick.host), "quick target not saved");
+            await Call("rdp-close", new { sessionId = quickToken });
+            await Reject(Call("rdp-open", new { quick.id, quick.host, quick.port, quick.password, quick.username,
+                quick = true, confirmed = true, fingerprint = Pin }), "temporary pin expires on disconnect");
+            async Task<string> Extended(string id) => Token(await Call("rdp-open",
+                new { id, username = "manual", password = "once", layout }));
+            var first = await Extended("one");
+            var full = await Io(first);
+            Check(full.GetProperty("patchWidth").GetInt32() == 2, "initial full frame");
+            var body = await api.Call("rdp-io", JsonSerializer.SerializeToElement(new { sessionId = first,
+                binary = true, layout = new { width = 1024, height = 768, monitors = 1 } }));
+            Check(body is RdpSessions.BinaryFrame { X: 1, Y: 0, PatchWidth: 1, PatchHeight: 1,
+                Width: 2, Height: 1, Pixels: [10, 0, 255, 255] } && !Json.Write(body).Contains("pixels"),
+                "resize control and raw unencoded pixel patch");
+            var reset = await Call("rdp-io", new { sessionId = first, full = true });
+            Check(reset.GetProperty("patchWidth").GetInt32() == 2, "full refresh for opt-in recording");
+            await Call("rdp-close", new { sessionId = first });
+            var second = await Extended("two");
+            await Io(second);
+            await Reject(Io(second), "reject patch beyond desktop");
+            var third = await Extended("three");
+            await Io(third);
+            int beforeRetry = made;
+            Check((await Io(third)).GetProperty("transportLost").GetBoolean() && beforeRetry == made,
+                "network failure never retries in backend");
+            await Reject(Io(third), "transport failure invalidates token");
+            await Call("save-rdp-profile", profile);
+            await Reject(Confirm(Pin), "unseen certificate challenge");
+            var challenge = await Call("rdp-open", new { id = "desktop" });
+            Check(challenge.GetProperty("certificate").GetString() == Pin && !challenge.TryGetProperty("sessionId", out _), "certificate challenge");
+            await Reject(Confirm(new string('F', 64)), "different fingerprint");
+            await Confirm(Pin);
+            await Reject(Confirm(Pin), "single use challenge");
+            workspace.Lock();
+            workspace.Unlock(Master, false);
+            var server = workspace.Clone().Servers[0];
+            Check(server.Rdp?.Fingerprint == Pin && !File.ReadAllText(workspace.FilePath).Contains(Pin), "profile survives encrypted reopen");
+            var sessionId = Token(await Call("rdp-open", new { profile.id, profile.host, profile.port }));
+            await Reject(Open("desktop"), "single session per target");
+            await Reject(Call("rdp-io", new { sessionId, events = new int[][] { [4, 0, 0, 0] } }), "cannot inject a close");
+            await Reject(Call("rdp-io", new { sessionId, events = Enumerable.Repeat(new[] { 2, 0, 1, 0 }, 257) }), "input batch bound");
+            var frame = await Call("rdp-io", new { sessionId, events = new int[][] { [1, 2048, 1, 0], [2, 32768, 42, 0], [3, 0, 252, 0] } });
+            Check(frame.GetProperty("pixels").GetString() == "AQIDBAUGBwg=" && (await Io(sessionId)).GetProperty("pixels").GetString() == "",
+                "keyboard, mouse, unicode, RGBA and unchanged frame");
+            gateway.Host = "other.example";
+            await Call("save-server", new { server = gateway });
+            Check(workspace.Clone().Servers[0].Rdp is null, "gateway substitution unbinds the profile");
+            await Reject(Io(sessionId), "gateway edit closes the desktop");
+            await Call("save-server", new { server });
+            Check(workspace.Clone().Servers[0].Rdp is null, "generic server edits cannot reinstall a stale profile");
+            await Reject(Io(Token(await Open("big"))), "oversized worker frame");
+            await Reject(Io(Token(await Open("disconnect"))), "worker disconnect");
+            var open = await Task.WhenAll(new[] { "one", "two", "three", "four", "five", "six" }.Select(Open));
+            await Reject(Open("seven"), "six concurrent sessions");
+            Check((await Call("rdp-close", new { id = "one" })).GetBoolean(), "close by server after connect");
+            await Reject(Io(Token(open[0])), "closed session");
+            await Call("archive-server", new { id = "two" });
+            await Reject(Io(Token(open[1])), "archiving invalidates an active target");
+            var opening = Open("hang");
+            for (int i = 0; i < 250 && !File.Exists(Path.Combine(root, "connecting")); i++) await Task.Delay(20);
+            Check(File.Exists(Path.Combine(root, "connecting")), "worker is blocked connecting");
+            workspace.Lock();
+            await Reject(opening, "locking interrupts a blocked connection");
+            workspace.Unlock(Master, false);
+            await Reject(Io(Token(open[2])), "unlock does not revive other desktops");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+}

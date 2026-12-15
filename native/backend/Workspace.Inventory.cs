@@ -6,7 +6,8 @@ namespace Organizer;
 public sealed partial class Workspace
 {
     public sealed record InventorySelection(string[] Servers, string[] Fields, Dictionary<string, string[]> Notes);
-    static readonly HashSet<string> InventoryFields = ["project", "environment", "os", "role", "purpose", "owner", "network", "services"];
+    static readonly HashSet<string> InventoryFields = ["project", "environment", "os", "role", "purpose", "owner", "network", "services",
+        "user", "guacamoleUrl", "vnc", "reminders"];
 
     SharedPayload ProjectInventory(Guid profileId, InventorySelection selection)
     {
@@ -27,12 +28,23 @@ public sealed partial class Workspace
             {
                 Id = source.Id, Name = source.Name, Host = source.Host, Port = source.Port, Protocol = source.Protocol,
                 Project = fields.Contains("project") ? source.Project : "Inventar",
+                User = fields.Contains("user") ? source.User : "",
+                GuacamoleUrl = fields.Contains("guacamoleUrl") ? source.GuacamoleUrl : null,
                 Environment = fields.Contains("environment") ? source.Environment : "",
                 Os = fields.Contains("os") ? source.Os : "", Role = fields.Contains("role") ? source.Role : "",
                 Purpose = fields.Contains("purpose") ? source.Purpose : "", Owner = fields.Contains("owner") ? source.Owner : "",
                 Network = fields.Contains("network") ? source.Network : "", Services = fields.Contains("services") ? [.. source.Services] : [],
                 Source = "Inventarfreigabe",
             };
+            if (fields.Contains("vnc") && source.Vnc is { } vnc)
+            {
+                if (vnc.GatewayId.Length > 0 && !servers.Contains(vnc.GatewayId))
+                    throw new InvalidDataException("Für das VNC-Profil auch den Gateway-Server auswählen oder VNC abwählen.");
+                server.Vnc = new() { Transport = vnc.Transport, Host = vnc.Host, Port = vnc.Port, GatewayId = vnc.GatewayId };
+            }
+            if (fields.Contains("reminders"))
+                server.Reminders = source.Reminders.Select(r => new Reminder { Id = r.Id, Title = r.Title, Kind = r.Kind,
+                    Owner = r.Owner, Due = r.Due, Done = r.Done, RepeatDays = r.RepeatDays }).ToList();
             if (selection.Notes.TryGetValue(source.Id, out var selected))
             {
                 if (selected is null) throw new InvalidDataException("Ungültige Notizauswahl.");

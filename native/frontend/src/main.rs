@@ -6,6 +6,7 @@ mod commands;
 mod comparison_ui;
 mod design;
 mod dialog_ui;
+mod directory_actions;
 mod documentation_ui;
 mod fonts;
 mod forms;
@@ -17,6 +18,10 @@ mod maintenance;
 mod navigation;
 mod preferences;
 mod preview_ui;
+mod read_access;
+mod rdp;
+mod remote_tabs;
+mod rdp_tabs;
 mod search;
 mod server_list;
 mod settings_ui;
@@ -24,6 +29,7 @@ mod system_appearance;
 mod team_ui;
 mod terminal;
 mod vault_ui;
+mod vault_tools;
 mod vnc_pointer;
 mod wire;
 mod workspace_ui;
@@ -84,6 +90,8 @@ struct App {
     ssh_server: String,
     ssh_pending: Vec<u8>,
     remote_poll: Instant,
+    sessions: remote_tabs::Sessions,
+    rdp: rdp_tabs::Tabs,
     vnc_connected: bool,
     vnc_server: String,
     vnc_draft: VncDraft,
@@ -162,6 +170,8 @@ impl App {
             ssh_server: String::new(),
             ssh_pending: Vec::new(),
             remote_poll: Instant::now(),
+            sessions: Default::default(),
+            rdp: Default::default(),
             vnc_connected: false,
             vnc_server: String::new(),
             vnc_draft: VncDraft::default(),
@@ -260,7 +270,7 @@ impl App {
     }
     fn foreground_operation_running(&self) -> bool {
         self.busy.iter().any(|method| {
-            !matches!(method.as_str(), "status" | "activity" | "ssh-io" | "vnc-io" | "ssh-resize")
+            !matches!(method.as_str(), "status" | "activity" | "ssh-io" | "vnc-io" | "rdp-io" | "ssh-resize")
         })
     }
     fn dispatch(&mut self, method: &str, mut args: Value, form_id: Option<u64>) {
@@ -311,9 +321,11 @@ impl App {
         self.home_index = None;
         self.commands.invalidate_index();
         self.snapshot = value;
+        self.sync_rdp();
         self.teams.context_invalid = false;
         let servers = self.snapshot["servers"].as_array().map(Vec::as_slice).unwrap_or_default();
-        if !servers.iter().any(|server| server["id"] == self.selected) {
+        if !servers.iter().any(|server| server["id"] == self.selected)
+            && self.rdp.quick_server(&self.selected).is_none() {
             self.selected.clear();
             if self.section != Section::Home
                 && let Some(server) = servers.iter().find(|server| server["archived"] != true)
@@ -334,12 +346,14 @@ impl App {
         self.message.clear();
         self.error.clear();
         self.clear_clipboard();
+        self.rdp = Default::default();
+        self.sessions = Default::default();
         self.ssh_connected = false;
         self.vnc_connected = false;
         self.ssh_session.clear();
         self.vnc_session.clear();
         self.session_origin = None;
-        if matches!(self.section, Section::Ssh | Section::Vnc) {
+        if matches!(self.section, Section::Ssh | Section::Vnc | Section::Rdp) {
             self.section = Section::Overview;
         }
         self.terminal = terminal::Terminal::default();
@@ -371,7 +385,7 @@ impl App {
         self.vault_selection = Default::default();
         self.maintenance_filter = Default::default();
         self.selected.clear();
-        if !keep_form {
+        if !keep_form || self.form.as_ref().is_some_and(|f| matches!(f.method.as_str(), "rdp-open" | "rdp-paste" | "rdp-record" | "rdp-snapshot" | "team-restore-revision" | "grant-read" | "save-credential" | "apply-vault-import")) {
             self.form = None;
         }
         self.secret.zeroize();
@@ -404,16 +418,14 @@ impl App {
                 continue;
             }
             self.busy.remove(&reply.method);
-            if !reply.session.is_empty()
-                && ((reply.method.starts_with("ssh-") && reply.session != self.ssh_session)
-                    || (reply.method.starts_with("vnc-") && reply.session != self.vnc_session))
-            {
+            if self.background_reply(&reply.method, &reply.session, &reply.value) { continue; }
+            if reply.method == "rdp-io" && !self.rdp.has_session(&reply.session) {
                 continue;
             }
             if reply.method == "ssh-resize" && !self.ssh_connected {
                 continue;
             }
-            let owns_form = self.form.as_ref().is_some_and(|form| reply.form_id == Some(form.id));
+            let owns_form = reply.method != "rdp-open" && self.form.as_ref().is_some_and(|form| reply.form_id == Some(form.id));
             match reply.value {
                 Err(e) => {
                     if matches!(reply.method.as_str(), "check-update" | "download-update" | "install-update")
@@ -458,6 +470,12 @@ impl App {
                             self.bridge = None;
                         }
                     }
+                    if reply.method == "rdp-io" {
+                        self.remove_rdp(&reply.session);
+                    }
+                    if reply.method == "rdp-open" && !self.rdp_failed(reply.form_id) {
+                        continue;
+                    }
                     if reply.method == "ssh-io" {
                         self.ssh_connected = false;
                     }
@@ -475,7 +493,14 @@ impl App {
                             self.clear_clipboard();
                             self.secret.zeroize();
                         } else {
+                            let restoring = self.busy.contains("team-restore-revision")
+                                || (self.busy.contains("team-retry")
+                                    && self.snapshot["context"]["pendingDetails"]["restoredFrom"].as_u64().unwrap_or(0) > 0);
                             self.clear_context(true);
+                            if restoring {
+                                self.teams.page = team_ui::WorkspacePage::People;
+                                self.message = "Aktuellen Stand im Änderungsverlauf prüfen.".into();
+                            }
                             if let Some(form) = &mut self.form {
                                 form.report_error("Teamzugang wurde geändert. Deine Eingaben bleiben geöffnet; Rolle und Mitgliedschaft unter Arbeitsbereiche prüfen.".into());
                             }
@@ -568,8 +593,10 @@ impl App {
                             self.advance_comparison_submit();
                         }
                     }
+                    "team-history" => self.teams.history = Some(v),
                     "team-select"
                     | "team-refresh"
+                    | "team-restore-revision"
                     | "team-invite"
                     | "team-revoke-member"
                     | "team-cancel-invitation"
@@ -612,11 +639,11 @@ impl App {
                             self.call("snapshot", json!({}));
                         }
                     }
-                    "unlock" | "snapshot" => {
+                    "unlock" | "device-unlock" | "snapshot" => {
                         self.apply_snapshot(v);
                         self.password.zeroize();
                         self.confirm.zeroize();
-                        if reply.method == "unlock" {
+                        if matches!(reply.method.as_str(), "unlock" | "device-unlock") {
                             self.error.clear();
                         }
                     }
@@ -625,27 +652,31 @@ impl App {
                         self.call("status", json!({}));
                     }
                     "ssh-open" => {
+                        self.call("snapshot", json!({}));
                         if owns_form { self.end_form(); }
                         self.error.clear();
+                        self.park_ssh();
                         self.ssh_connected = true;
                         self.ssh_server = s(&v, "serverId");
                         self.ssh_session = s(&v, "sessionId");
                         self.terminal = terminal::Terminal::default();
                         self.ssh_pending.zeroize();
                     }
+                    "sftp" => self.sftp_reply(v),
                     "ssh-resize" => {}
-                    "ssh-io" => {
-                        if self.ssh_session == s(&v, "sessionId") {
-                            self.ssh_connected = v["connected"] == true;
-                            if let Ok(bytes) = base64::engine::general_purpose::STANDARD
-                                .decode(s(&v, "outputBase64"))
-                            {
-                                self.ssh_pending.extend(self.terminal.feed(&bytes));
-                            }
+                    "ssh-io" => self.ssh_bytes(&v),
+                    "rdp-open" => {
+                        if v["sessionId"].is_string() && self.rdp.quick_server(&s(&v, "id")).is_none() {
+                            self.call("snapshot", json!({}));
                         }
+                        self.rdp_opened(reply.form_id, v);
                     }
+                    "rdp-io" => self.rdp_frame(ctx, &reply.session, &v, &reply.pixels),
+                    "rdp-close" => {}
                     "vnc-open" => {
+                        self.call("snapshot", json!({}));
                         self.error.clear();
+                        self.park_vnc();
                         self.vnc_connected = true;
                         self.vnc_server = s(&v, "serverId");
                         self.vnc_session = s(&v, "sessionId");
@@ -653,43 +684,7 @@ impl App {
                         self.vnc_pending = None;
                         self.vnc_input = Default::default();
                     }
-                    "vnc-io" => {
-                        if self.vnc_session != s(&v, "sessionId") {
-                            continue;
-                        }
-                        self.vnc_connected = v["connected"] == true;
-                        if !s(&v, "error").is_empty() {
-                            self.error = s(&v, "error");
-                        }
-                        if let Some(frame) = v["frame"].as_str() {
-                            let width = v["width"].as_u64().unwrap_or(0) as usize;
-                            let height = v["height"].as_u64().unwrap_or(0) as usize;
-                            if width > 0
-                                && height > 0
-                                && width.saturating_mul(height) <= 4_000_000
-                                && frame.len() == width * height * 8
-                            {
-                                let bytes: Option<Vec<u8>> = frame
-                                    .as_bytes()
-                                    .chunks_exact(2)
-                                    .map(|b| Some((hex_digit(b[0])? << 4) | hex_digit(b[1])?))
-                                    .collect();
-                                if let Some(bytes) = bytes {
-                                    let image = egui::ColorImage::from_rgba_unmultiplied(
-                                        [width, height],
-                                        &bytes,
-                                    );
-                                    if let Some(texture) = &mut self.vnc_texture {
-                                        texture.set(image.clone(), egui::TextureOptions::LINEAR);
-                                    }
-                                    self.vnc_size = [width, height];
-                                    if self.vnc_texture.is_none() {
-                                        self.vnc_pending = Some(image);
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    "vnc-io" => self.vnc_frame(&v),
                     "approve" => {
                         self.review_approval = None;
                         self.call("status", json!({}));
@@ -729,14 +724,18 @@ impl App {
                         }
                     }
                     "reveal-credential" => {
-                        let value = v.as_str().unwrap_or("").to_owned();
+                        self.vault_selection.code = false;
+                        let Value::String(value) = v else { continue; };
                         if std::mem::take(&mut self.copy_requested) {
                             self.copy_text(value, true);
                         } else {
+                            self.secret.zeroize();
                             self.secret = value;
                             self.secret_until = Instant::now() + Duration::from_secs(15);
                         }
                     }
+                    "totp-code" => self.show_totp(v),
+                    "preview-vault-import" => self.confirm_vault_import(&v),
                     "retry-backup" => {
                         self.call("status", json!({}));
                         self.call("snapshot", json!({}));
@@ -766,7 +765,7 @@ impl App {
                             serde_json::to_string_pretty(&v).unwrap_or_default(),
                         ))
                     }
-                    "grant" | "grant-catalog" => {
+                    "grant" | "grant-catalog" | "grant-read" => {
                         if owns_form { self.end_form(); }
                         self.output = Some((
                             "KI-Client verbinden".into(),
@@ -819,6 +818,10 @@ impl App {
                             } else {
                                 format!("Serverimport abgeschlossen. {} hinzugefügt, {replaced} ersetzt, {skipped} übersprungen.", imported.saturating_sub(replaced))
                             }
+                        } else if reply.method == "apply-vault-import" {
+                            format!("{} Zugänge importiert. Die Klartextdatei bitte sicher entfernen.", v["added"])
+                        } else if reply.method == "save-rdp-profile" {
+                            "RDP-Profil gespeichert. Mit „RDP verbinden“ starten.".into()
                         } else if reply.method.starts_with("export-") || reply.method == "backup" {
                             "Datei erfolgreich geschrieben und abgeschlossen.".into()
                         } else {
@@ -1017,13 +1020,14 @@ impl App {
 
     fn ai_access(&mut self, ui: &mut egui::Ui, server: &Value) {
         ui.label("Codex und Claude Code greifen über den lokalen MCP-Broker zu. Private Schlüssel werden nicht an den KI-Client übergeben. Jede Änderung erfordert eine Einzelbestätigung.");
+        self.read_access_controls(ui, server);
         if server.is_null() {
             ui.label("Bestandsverwaltung erlaubt Lesen und Importieren aller Servermetadaten und Notizen. Jeder Import benötigt eine Vorschau und deine Bestätigung. Private Schlüssel und Zugangstresor bleiben ausgeschlossen.");
             if ui.button("Bestandsverwaltung per MCP freigeben").clicked() {
                 self.grant_catalog();
             }
         }
-        if !server.is_null() && ui.button("Für KI freigeben").clicked() {
+        if server["protocol"] == "SSH" && ui.button("SSH-Zugriff für KI freigeben").clicked() {
             let mut f = Form::new("KI-Zugriff freigeben", "grant")
                 .field(
                     "label",
@@ -1064,9 +1068,12 @@ impl App {
                     "diagnostics" => Some("Diagnose"),
                     "git" => Some("Git lesen"),
                     "write" => Some("Änderungen mit Bestätigung"),
-                    _ => None,
+                    key => read_access::label(key),
                 }).collect::<Vec<_>>().join(", ");
             ui.label(scopes);
+            if g["confirmEach"] == true {
+                ui.weak("Jede Antwort erfordert deine Freigabe.");
+            }
             ui.horizontal_wrapped(|ui| {
                 if ui.button("MCP-Verbindung testen").clicked() {
                     self.call("mcp-test", json!({"id":g["id"]}));
@@ -1118,8 +1125,14 @@ impl App {
         );
     }
     fn grant_target(&self, value: &Value) -> String {
+        if let Some(target) = value["target"].as_str() {
+            return target.to_string();
+        }
         let id = &value["serverId"];
         if id.as_str().unwrap_or_default().is_empty() {
+            if s(value, "client").contains(" · Kunde ") {
+                return "Lesezugriff".into();
+            }
             return "Bestandsverwaltung".into();
         }
         self.snapshot["servers"].as_array().and_then(|servers|
@@ -1127,6 +1140,10 @@ impl App {
             .map(|server| s(server, "name")).unwrap_or_else(|| s(value, "serverId"))
     }
     fn dialogs(&mut self, ctx: &egui::Context) {
+        if self.sessions.manager_open() {
+            self.manage_sessions(ctx);
+            return;
+        }
         let requests = self.status["broker"]["pending"].as_array();
         let request_count = requests.map_or(0, Vec::len);
         let pending = requests.and_then(|requests| requests.iter()
@@ -1258,8 +1275,24 @@ impl App {
                 }
                 if submit && !self.busy.contains(&form.method) {
                     match form.payload() {
+                        Ok(args) if matches!(form.method.as_str(), "rdp-paste" | "rdp-record" | "rdp-snapshot") => {
+                            self.rdp_consent(&form.method, &args);
+                            return;
+                        }
+                        Ok(args) if form.method == "rdp-open" => {
+                            self.connect_rdp(args);
+                            return;
+                        }
+                        Ok(args) if form.method == "quick-rdp" => {
+                            match self.start_rdp(&args) {
+                                Ok(()) => return,
+                                Err(e) => form.report_error(e.into()),
+                            }
+                        }
                         Ok(mut args) => {
-                            if form.method == "grant" {
+                            if form.method == "grant-read" {
+                                read_access::bind_scopes(&mut args);
+                            } else if form.method == "grant" {
                                 let scope = s(&args, "scope");
                                 args.as_object_mut().unwrap().remove("scope");
                                 args["scopes"] = json!(match scope.as_str() {
@@ -1334,6 +1367,7 @@ impl Drop for App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.receive(ui.ctx());
+        let rdp_fullscreen = self.rdp_fullscreen(ui.ctx());
         if self.busy.contains("install-update") {
             egui::CentralPanel::default().show(ui, |ui| {
                 ui.add_space((ui.available_height() * 0.5 - 55.0).max(0.0));
@@ -1370,7 +1404,7 @@ impl eframe::App for App {
             && ctx.input(|i| {
                 navigation::search_shortcut(
                     &i.events,
-                    matches!(self.section, Section::Ssh | Section::Vnc),
+                    matches!(self.section, Section::Ssh | Section::Vnc | Section::Rdp),
                 )
             })
         {
@@ -1396,7 +1430,7 @@ impl eframe::App for App {
                 self.sidebar_open = ctx.content_rect().width() >= 1000.0;
                 self.sidebar_initialized = true;
             }
-            let sidebar_visible = self.sidebar_open;
+            let sidebar_visible = self.sidebar_open && !rdp_fullscreen;
             if sidebar_visible {
                 egui::Panel::left("sidebar")
                     .resizable(true)
@@ -1458,14 +1492,16 @@ impl eframe::App for App {
                         }
                     });
                 });
-            egui::Panel::top("toolbar")
-                .resizable(false)
-                .frame(
-                    egui::Frame::new()
-                        .fill(design::Palette::new(self.dark).surface)
-                        .inner_margin(egui::Margin::symmetric(14, 12)),
-                )
-                .show(ui, |ui| self.header(ui, sidebar_visible));
+            if !rdp_fullscreen {
+                egui::Panel::top("toolbar")
+                    .resizable(false)
+                    .frame(
+                        egui::Frame::new()
+                            .fill(design::Palette::new(self.dark).surface)
+                            .inner_margin(egui::Margin::symmetric(14, 12)),
+                    )
+                    .show(ui, |ui| self.header(ui, sidebar_visible));
+            }
             // Locking from the toolbar clears the workspace immediately.
             if !self.unlocked {
                 ctx.request_discard("replace the navigation rail with the lock screen");
@@ -1507,7 +1543,7 @@ impl eframe::App for App {
                         });
                     });
             }
-            if self.ssh_connected || !self.ssh_session.is_empty() || self.vnc_connected {
+            if !rdp_fullscreen && (self.sessions.any() || self.ssh_connected || !self.ssh_session.is_empty() || self.vnc_connected || !self.rdp.tabs.is_empty()) {
                 egui::Panel::top("open-sessions")
                     .resizable(false)
                     .frame(
@@ -1518,22 +1554,24 @@ impl eframe::App for App {
                     .show(ui, |ui| self.session_tabs(ui));
             }
             let session_workspace = self.session_workspace();
+            let mut margin = egui::Margin::same(if session_workspace {
+                8
+            } else if ctx.content_rect().width() < 1000.0 {
+                14
+            } else {
+                26
+            });
+            // Let the expanded scrollbar use the existing right margin. Its hit
+            // area must not cover the last action on a card or shrink the layout.
+            let mut scroll_margin = egui::Margin::ZERO;
+            if !session_workspace && self.section != Section::Collection {
+                scroll_margin.right = (ui.spacing().scroll.bar_width.ceil() as i8 + 2).min(margin.right);
+                margin.right -= scroll_margin.right;
+            }
             egui::CentralPanel::default()
-                .frame(egui::Frame::central_panel(ui.style()).inner_margin(
-                    if session_workspace {
-                        8.0
-                    } else if ctx.content_rect().width() < 1000.0 {
-                        14.0
-                    } else {
-                        26.0
-                    },
-                ))
+                .frame(egui::Frame::central_panel(ui.style()).inner_margin(margin))
                 .show(ui, |ui| {
-                    if session_workspace {
-                        self.main_view(ui);
-                        return;
-                    }
-                    if self.section == Section::Collection {
+                    if session_workspace || self.section == Section::Collection {
                         self.main_view(ui);
                         return;
                     }
@@ -1546,6 +1584,7 @@ impl eframe::App for App {
                     );
                     egui::ScrollArea::vertical()
                         .id_salt(scroll_id)
+                        .content_margin(scroll_margin)
                         .show(ui, |ui| self.main_view(ui));
                 });
         } else {
@@ -1553,22 +1592,13 @@ impl eframe::App for App {
                 .frame(egui::Frame::new().fill(design::Palette::new(self.dark).surface))
                 .show(ui, |ui| self.lock_screen(ui));
         }
+        if self.unlocked { self.poll_rdp(&ctx); }
         if self.section != Section::Vnc { self.vnc_draft.clear(); }
         if self.vnc_connected && (self.section != Section::Vnc || self.selected != self.vnc_server) {
             self.vnc_input.release();
         }
         if self.unlocked && self.remote_poll.elapsed() > Duration::from_millis(100) {
-            if self.ssh_connected && !self.busy.contains("ssh-io") {
-                let mut input = std::mem::take(&mut self.ssh_pending);
-                let mut chunk = input.drain(..input.len().min(65536)).collect::<Vec<_>>();
-                self.ssh_pending = input;
-                self.call("ssh-io", json!({"sessionId":self.ssh_session,"inputBase64":base64::engine::general_purpose::STANDARD.encode(&chunk)}));
-                chunk.zeroize();
-            }
-            if self.vnc_connected && !self.busy.contains("vnc-io") {
-                let events = self.vnc_input.batch();
-                self.call("vnc-io", json!({"sessionId":self.vnc_session, "inputEvents":events}));
-            }
+            self.poll_terminals();
             self.remote_poll = Instant::now();
         }
         self.dialogs(&ctx);
@@ -1595,6 +1625,11 @@ fn vnc_key(key: egui::Key) -> Option<u32> {
         egui::Key::ArrowRight => 0xff53,
         egui::Key::ArrowDown => 0xff54,
         egui::Key::Delete => 0xffff,
+        egui::Key::Insert => 0xff63,
+        egui::Key::F1 | egui::Key::F2 | egui::Key::F3 | egui::Key::F4 |
+        egui::Key::F5 | egui::Key::F6 | egui::Key::F7 | egui::Key::F8 |
+        egui::Key::F9 | egui::Key::F10 | egui::Key::F11 | egui::Key::F12 =>
+            0xffbe + (key as u32 - egui::Key::F1 as u32),
         egui::Key::Home => 0xff50,
         egui::Key::End => 0xff57,
         egui::Key::PageUp => 0xff55,

@@ -14,7 +14,11 @@ public sealed record TeamHead(Guid Id, string Name, long Revision,
 public sealed record CommitReceipt(long Revision, bool AlreadyApplied = false);
 public sealed record CreateTeam(Guid Id, string Name, Guid MemberId, string MemberName,
     string Recipient, string TokenHash, byte[] Ciphertext);
-public sealed record WriteTeam(Guid OperationId, byte[] Ciphertext);
+public sealed record WriteTeam(Guid OperationId, byte[] Ciphertext,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long RestoredFrom = 0);
+public sealed record TeamChange(long Revision, long At, string Member, string Action, long RestoredFrom = 0);
+public sealed record TeamHistory(Guid Id, long Revision, TeamChange[] Entries);
+public sealed record TeamArchive(Guid Id, long Revision, byte[] Ciphertext);
 public sealed record InviteMember(Guid OperationId, Guid InvitationId, string Name, TeamRole Role,
     string Recipient, string TokenHash, long ExpiresAt, byte[] Ciphertext);
 public sealed record AcceptInvitation(Guid MemberId, string TokenHash, string Recipient);

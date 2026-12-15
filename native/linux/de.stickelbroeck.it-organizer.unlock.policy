@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <vendor>IT-Organizer Pro</vendor>
+  <action id="de.stickelbroeck.it-organizer.unlock">
+    <description>Unlock a local IT-Organizer Pro vault</description>
+    <description xml:lang="de">Lokalen Tresor von IT-Organizer Pro entsperren</description>
+    <message>Authenticate to unlock IT-Organizer Pro</message>
+    <message xml:lang="de">Bitte für den Tresor von IT-Organizer Pro anmelden</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

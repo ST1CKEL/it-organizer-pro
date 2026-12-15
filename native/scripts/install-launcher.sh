@@ -37,6 +37,7 @@ def write_entry(path, content):
         staged.unlink(missing_ok=True)
 
 classic = args.classic_icon is not None
+app_id = 'de.it-organizer.classic' if classic else 'de.stickelbroeck.itorganizer.native'
 name = 'IT-Organizer Classic' if classic else 'IT-Organizer Pro'
 icon = args.classic_icon.resolve() if classic else binary.with_name('icon.png')
 # GIO validates the first token before it expands %% in program paths.
@@ -44,12 +45,13 @@ command = 'sh -c ' + exec_argument('exec "$1"') + ' it-organizer ' + exec_argume
 entry = (f'[Desktop Entry]\nVersion=1.0\nType=Application\nName={name}\n'
          f'Exec={command}\nIcon={desktop_string(icon)}\n'
          'Comment=Server, Zugänge und Dokumentation\nTerminal=false\nCategories=Utility;\n')
+if not classic:
+    entry += f'StartupWMClass={app_id}\n'
 if args.output:
     write_entry(args.output, entry)
 else:
     folder = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'applications'
-    desktop_id = 'de.it-organizer.classic.desktop' if classic else 'de.stickelbroeck.itorganizer.native.desktop'
-    write_entry(folder / desktop_id, entry)
+    write_entry(folder / (app_id + '.desktop'), entry)
     # Keep existing favorites using the former default desktop ID working.
     old_default = folder / 'de.it-organizer.pro.desktop'
     if not classic and old_default.is_file():

@@ -3,10 +3,14 @@ use eframe::egui::{self, RichText};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroize;
+#[path = "rdp_import.rs"]
+mod rdp_import;
+
 #[derive(Clone)]
 pub enum Kind {
     Text,
     ReadOnly,
+    Fingerprint,
     Password,
     Long,
     Number,
@@ -22,8 +26,16 @@ pub struct Field {
     section: Option<&'static str>,
     hint: Option<&'static str>,
 }
+// Do not retain earlier passphrases in egui's per-widget undo history.
+pub(super) fn clear_secret_history(response: &egui::Response) {
+    if let Some(mut state) = egui::text_edit::TextEditState::load(&response.ctx, response.id) {
+        state.clear_undoer();
+        state.store(&response.ctx, response.id);
+    }
+}
+
 impl Field {
-    fn ui(&mut self, ui: &mut egui::Ui) {
+    fn ui(&mut self, ui: &mut egui::Ui) -> bool {
         if let Some(title) = self.section {
             ui.add_space(3.0);
             ui.separator();
@@ -65,7 +77,8 @@ impl Field {
             };
             let response = response.accessible_name(&self.label);
             super::team_ui::track(ui, &format!("field-{}", self.name), &response);
-        });
+            response.changed()
+        }).inner
     }
 
     fn input(&mut self, ui: &mut egui::Ui) -> egui::Response {
@@ -73,6 +86,9 @@ impl Field {
         let compact = ui.spacing().interact_size.y <= 28.0;
         let padding = if compact { 5 } else { 8 };
         let response = match &self.kind {
+            Kind::Fingerprint => ui.add(
+                egui::Label::new(RichText::new(&self.value).monospace()).selectable(true).wrap(),
+            ),
             Kind::ReadOnly => ui.add(
                 egui::TextEdit::singleline(&mut self.value.as_str())
                     .margin(egui::Margin::symmetric(11, padding))
@@ -119,6 +135,7 @@ impl Field {
                         .desired_width(f32::INFINITY),
                 );
                 if secret {
+                    clear_secret_history(&response);
                     design::Icon::Lock.paint(
                         ui.painter(),
                         egui::Rect::from_center_size(
@@ -178,8 +195,10 @@ fn form_notice(ui: &mut egui::Ui, notice: &str) {
 }
 
 pub struct Form {
+    pub(super) vault_options: Option<super::vault_tools::CredentialOptions>,
     pub id: u64,
     pub generator: Option<Generator>,
+    pub rdp_gateways: std::collections::HashMap<String, (String, u64)>,
     pub generate_request: Option<Value>,
     pub title: String,
     pub method: String,
@@ -232,7 +251,9 @@ impl Form {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         Self {
             id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            vault_options: None,
             generator: None,
+            rdp_gateways: Default::default(),
             generate_request: None,
             title: title.into(),
             method: method.into(),
@@ -314,20 +335,71 @@ impl Form {
         let max_height = (ui.ctx().content_rect().height() - 208.0 - error_space).max(64.0);
         egui::ScrollArea::vertical().id_salt(self.id).max_height(max_height).auto_shrink([false, true]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = if compact { 7.0 } else { 10.0 };
+            if self.method == "save-server" && self.entity == "server"
+                && self.data.get("id").is_none() && self.data["role"] != "RD-Gateway"
+            {
+                rdp_import::button(self, ui);
+            }
             let assignment = self.method == "assign-key" && self.args["remove"] != true;
             if let Some(notice) = &self.notice && !assignment {
                 form_notice(ui, notice);
             }
             let mut toggle_shown = false;
+            let mut protocol_change = None;
+            let mut show_key = true;
+            let mut gateway = String::new();
+            let mut changed_gateway = false;
+            let mut stored_rdp = false;
             for field in &mut self.fields {
+                if stored_rdp && matches!(field.name.as_str(), "username" | "password") {
+                    if field.name == "password" { field.value.zeroize(); }
+                    continue;
+                }
+                if field.name == "keyId" && !show_key {
+                    continue;
+                }
                 if field.advanced && !toggle_shown {
                     let label = if self.method == "save-credential" { "Repository und Dienst-URL" } else { "Zugang und weitere Angaben" };
                     ui.push_id("advanced-fields-toggle", |ui| disclosure(ui, label, &mut self.advanced));
                     toggle_shown = true;
                 }
                 if !field.advanced || self.advanced {
-                    field.ui(ui);
+                    if self.method == "rdp-open" && field.name == "credentialId" {
+                        field.ui(ui);
+                        stored_rdp = !field.value.is_empty();
+                    } else if self.method == "save-rdp-profile" && field.name == "gatewayId" {
+                        let before = field.value.clone();
+                        field.ui(ui);
+                        gateway = field.value.clone();
+                        changed_gateway = before != gateway;
+                    } else if self.method == "save-rdp-profile" && field.name == "gatewayCredentialId" {
+                        if changed_gateway || gateway.is_empty() { field.value.clear(); }
+                        if !gateway.is_empty() {
+                            super::rdp_tabs::gateway_choices(field, snapshot, &gateway);
+                            field.ui(ui);
+                        }
+                    } else if self.method == "save-server" && field.name == "protocol" {
+                        let before = field.value.clone();
+                        field.ui(ui);
+                        show_key = field.value == "SSH";
+                        if field.value != before {
+                            self.confirmed = false;
+                            protocol_change = Some((before, field.value.clone()));
+                        }
+                    } else {
+                        if field.name == "port" && let Some((before, after)) = &protocol_change {
+                            field.value = port_after_switch(&field.value, before, after).into();
+                        }
+                        if field.ui(ui) && self.method == "save-server"
+                            && matches!(field.name.as_str(), "name" | "host" | "port" | "user")
+                        {
+                            self.confirmed = false;
+                        }
+                    }
                 }
+            }
+            if let Some(options) = &mut self.vault_options {
+                options.ui(ui, snapshot, &self.fields);
             }
             if let Some(inventory) = &mut self.inventory && inventory.ui(ui, snapshot) {
                 self.confirmed = false;
@@ -419,7 +491,13 @@ impl Form {
         }
     }
     pub fn submit_label(&self) -> &'static str {
-        if self.method == "team-create" {
+        if matches!(self.method.as_str(), "rdp-record" | "rdp-snapshot") {
+            "Speicherort wählen"
+        } else if self.method == "rdp-paste" {
+            "Einmal einfügen"
+        } else if self.method == "quick-rdp" || self.method == "rdp-open" {
+            "RDP verbinden"
+        } else if self.method == "team-create" {
             "Arbeitsbereich erstellen"
         } else if self.method == "team-join" {
             "Einladung annehmen"
@@ -477,20 +555,53 @@ impl Form {
             };
             data[&f.name] = value;
         }
+        if self.method == "save-server" && self.confirmation.is_some() {
+            if !self.confirmed {
+                return Err("Bitte die übernommenen Verbindungsdaten zuerst prüfen.".into());
+            }
+            if data["protocol"] == "RDP" {
+                super::rdp::target(&data)?;
+            }
+        }
         let mut args = self.args.clone();
+        if let Some(options) = &self.vault_options {
+            options.apply(&mut data, &mut args)?;
+        }
         if let Some(inventory) = &self.inventory {
             let preview = inventory.preview.as_ref().ok_or("Inventarvorschau zuerst prüfen.")?;
             args["inventory"] = inventory.selection();
             args["inventoryDigest"] = preview["digest"].clone();
         }
         if self.entity.is_empty() {
-            for (k, v) in data.as_object().unwrap() {
-                args[k] = v.clone();
+            for (k, v) in data.as_object_mut().unwrap() {
+                args[k] = v.take();
             }
         } else {
             args[&self.entity] = data;
         }
-        if self.confirmation.is_some() {
+        if self.method == "rdp-open" {
+            if args["quick"] == true { super::rdp::target(&args)?; }
+            if s(&args, "credentialId").is_empty() {
+                if s(&args, "username").trim().is_empty() || args["password"].as_str().is_none_or(str::is_empty) {
+                    return Err("Für diese Anmeldung Benutzername und Passwort eingeben.".into());
+                }
+            } else if let Some(fields) = args.as_object_mut() {
+                fields.remove("password");
+                fields.remove("username");
+            }
+        }
+        if self.method == "save-rdp-profile" && self.confirmation.is_none() {
+            let gateway = s(&args, "gatewayId");
+            if gateway.is_empty() {
+                args["gatewayCredentialId"] = json!("");
+            } else {
+                let (host, port) = self.rdp_gateways.get(&gateway).ok_or("Bitte das RD-Gateway erneut auswählen.")?;
+                args["gatewayHost"] = json!(host);
+                args["gatewayPort"] = json!(port);
+            }
+            args["fingerprint"] = json!(s(&args, "fingerprint").replace([' ', ':', '-'], ""));
+        }
+        if self.confirmation.is_some() && self.method != "save-server" {
             args["confirmed"] = json!(self.confirmed);
         }
         Ok(args)
@@ -514,6 +625,19 @@ pub fn options(snapshot: &Value, key: &str) -> Kind {
     );
     Kind::Choice(options)
 }
+fn port_after_switch<'a>(port: &'a str, before: &str, after: &str) -> &'a str {
+    let default = |protocol: &str| match protocol {
+        "RDP" => "3389",
+        "HTTPS" => "443",
+        _ => "22",
+    };
+    if before != after && (port.is_empty() || port == default(before)) {
+        default(after)
+    } else {
+        port
+    }
+}
+
 pub fn server(data: Value, snapshot: &Value) -> Form {
     let editing = data.get("id").is_some();
     let data = if data.is_null() {
@@ -549,7 +673,7 @@ pub fn server(data: Value, snapshot: &Value) -> Form {
     .input("owner", "Verantwortlich", Kind::Text)
     .input("network", "Netzwerk / VPN", Kind::Text)
     .input("services", "Dienste, durch Komma getrennt", Kind::Text);
-    for f in form.fields.iter_mut().skip(2) {
+    for f in form.fields.iter_mut().skip(4) {
         f.advanced = true;
     }
     form.advanced = editing;
@@ -622,6 +746,19 @@ mod tests {
         let changed = alert(&mut form).unwrap();
         assert_ne!(changed.0, repeated.0);
         assert_eq!(changed.1, "Servername ist bereits vergeben.");
+    }
+
+    #[test]
+    fn protocol_and_port_are_visible_on_create_and_keep_custom_ports() {
+        let form = server(Value::Null, &Value::Null);
+        for name in ["protocol", "port"] {
+            assert!(form.fields.iter().any(|f| f.name == name && !f.advanced));
+        }
+        assert_eq!(port_after_switch("22", "SSH", "RDP"), "3389");
+        assert_eq!(port_after_switch("3389", "RDP", "SSH"), "22");
+        assert_eq!(port_after_switch("", "SSH", "RDP"), "3389");
+        assert_eq!(port_after_switch("3333", "SSH", "RDP"), "3333");
+        assert_eq!(port_after_switch("22", "RDP", "RDP"), "22");
     }
 
     #[test]

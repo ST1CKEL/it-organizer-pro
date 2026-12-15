@@ -4,7 +4,6 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import runpy
 import ssl
@@ -12,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-
+from pathlib import Path
 
 checks = runpy.run_path(str(Path(__file__).with_name('finish-signpath-windows.py')))
 
@@ -32,9 +31,11 @@ def timestamp_roots(explicit, stage):
         if not explicit.is_file():
             raise ValueError('The TSA CA bundle is missing')
         return explicit
-    for candidate in (ssl.get_default_verify_paths().cafile,
-                      '/etc/ssl/certs/ca-certificates.crt',
-                      '/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem'):
+    for candidate in (
+        ssl.get_default_verify_paths().cafile,
+        '/etc/ssl/certs/ca-certificates.crt',
+        '/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem',
+    ):
         if candidate and Path(candidate).is_file():
             return Path(candidate)
     roots = ssl.create_default_context().get_ca_certs(binary_form=True)
@@ -47,9 +48,22 @@ def timestamp_roots(explicit, stage):
 
 def verify_signature(tool, signed, certificate, fingerprint, roots):
     report = subprocess.run(
-        [tool, 'verify', '-in', signed, '-CAfile', certificate, '-TSA-CAfile', roots,
-         '-require-leaf-hash', 'sha256:' + fingerprint],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace'
+        [
+            tool,
+            'verify',
+            '-in',
+            signed,
+            '-CAfile',
+            certificate,
+            '-TSA-CAfile',
+            roots,
+            '-require-leaf-hash',
+            'sha256:' + fingerprint,
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors='replace',
     )
     # osslsigncode can verify a currently valid signer after a failed or absent timestamp.
     # Require its separate, successful verification of the signed timestamp as well.
@@ -91,9 +105,24 @@ def sign_release(args):
                     signed = stage / Path(entry.filename).name
                     unsigned.write_bytes(data)
                     subprocess.run(
-                        [args.osslsigncode, 'sign', '-pkcs12', args.pkcs12, '-readpass', args.pass_file,
-                         '-h', 'sha256', '-ts', args.timestamp_url, '-in', unsigned, '-out', signed],
-                        check=True, **subprocess_options
+                        [
+                            args.osslsigncode,
+                            'sign',
+                            '-pkcs12',
+                            args.pkcs12,
+                            '-readpass',
+                            args.pass_file,
+                            '-h',
+                            'sha256',
+                            '-ts',
+                            args.timestamp_url,
+                            '-in',
+                            unsigned,
+                            '-out',
+                            signed,
+                        ],
+                        check=True,
+                        **subprocess_options,
                     )
                     signed_data = signed.read_bytes()
                     checks['verify_same_program'](entry.filename, data, signed_data)
@@ -111,8 +140,12 @@ def main():
     parser.add_argument('unsigned', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--pkcs12', type=Path, required=True, help='Encrypted publisher signing certificate and key')
-    parser.add_argument('--pass-file', type=Path, required=True,
-                        help='Private password file, inherited /proc/self/fd/N or "-" to read once from stdin')
+    parser.add_argument(
+        '--pass-file',
+        type=Path,
+        required=True,
+        help='Private password file, inherited /proc/self/fd/N or "-" to read once from stdin',
+    )
     parser.add_argument('--certificate', type=Path, required=True, help='Public publisher certificate in PEM format')
     parser.add_argument('--fingerprint', required=True, help='Expected SHA-256 fingerprint of the DER certificate')
     parser.add_argument('--timestamp-url', required=True, help='RFC 3161 timestamp service URL')

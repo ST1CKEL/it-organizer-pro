@@ -2,6 +2,34 @@ use std::{env, fs, path::PathBuf};
 
 fn main() {
     println!("cargo:rerun-if-changed=../scripts/windows-resources.rs");
+    println!("cargo:rerun-if-env-changed=PYTHON_BIN");
+    for path in [
+        "../../LICENSE",
+        "../../assets",
+        "../../scripts/check-artwork.py",
+        "../../scripts/artwork-evidence.json",
+        "../scripts/collect-licenses.py",
+        "../scripts/license-evidence.json",
+        "../frontend/Cargo.toml",
+        "../frontend/Cargo.lock",
+        "../migration/Cargo.toml",
+        "../migration/Cargo.lock",
+        "../backend/packages.lock.json",
+        "../team/client/packages.lock.json",
+        "../team/protocol/packages.lock.json",
+        "../team/service/packages.lock.json",
+        "../team/tests/packages.lock.json",
+    ] {
+        println!("cargo:rerun-if-changed={path}");
+    }
+    let python = env::var_os("PYTHON_BIN")
+        .unwrap_or_else(|| if cfg!(windows) { "python" } else { "python3" }.into());
+    let status = std::process::Command::new(python)
+        .args(["../scripts/collect-licenses.py", "--check-locks"])
+        .status()
+        .expect("License check requires Python 3.11+ (PYTHON_BIN)");
+    assert!(status.success(), "License verification failed");
+
     // The build script runs on the host. Check the target when cross-compiling.
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;

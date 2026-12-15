@@ -79,7 +79,7 @@ impl App {
         });
     }
     fn passphrase_form(&mut self, ui: &mut egui::Ui, exists: bool) {
-        let busy = self.busy.contains("unlock");
+        let busy = self.busy.contains("unlock") || self.busy.contains("device-unlock");
         let ready = !busy && !self.has_dialog();
         ui.heading(if exists {
             "Arbeitsbereich entsperren"
@@ -148,6 +148,18 @@ impl App {
                     && ui.clip_rect().contains_rect(unlock.rect),
             )
         });
+        let device = &self.status["workspace"]["deviceUnlock"];
+        if exists && device["enabled"] == true && device["available"] == true {
+            ui.add_space(6.0);
+            let name = s(device, "name");
+            if ui.add_enabled(ready, egui::Button::new(format!("Mit {name} entsperren"))
+                .min_size(egui::vec2(ui.available_width(), 36.0))).clicked() {
+                self.error.clear();
+                self.password.zeroize();
+                self.call("device-unlock", json!({}));
+                return;
+            }
+        }
         if ready && (unlock.clicked() || enter) {
             let issue = if exists && self.password.is_empty() {
                 Some("Gib deine Master-Passphrase ein.")
@@ -237,6 +249,7 @@ fn password_input(
                     .desired_width(f32::INFINITY),
             )
             .labelled_by(caption.id);
+        crate::forms::clear_secret_history(&response);
         let p = design::Palette::new(ui.visuals().dark_mode);
         let icon = egui::Rect::from_center_size(
             egui::pos2(response.rect.left() + 21.0, response.rect.center().y),

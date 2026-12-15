@@ -1,6 +1,13 @@
 use super::*;
 use super::server_list::TreeRow;
 use std::collections::HashSet;
+
+pub(super) const SSH_CONFIG_PATH: &str = if cfg!(windows) {
+    r"%USERPROFILE%\.ssh\config"
+} else {
+    "~/.ssh/config"
+};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(super) enum Section {
     #[default]
@@ -10,6 +17,7 @@ pub(super) enum Section {
     Connections,
     Ssh,
     Vnc,
+    Rdp,
     Credentials,
     Keys,
     Notes,
@@ -24,6 +32,7 @@ pub(super) enum Section {
     Templates,
     Settings,
     Workspaces,
+    Gateways,
 }
 impl Section {
     fn is_server_section(self) -> bool {
@@ -38,6 +47,7 @@ impl Section {
                 | Self::Templates
                 | Self::Settings
                 | Self::Workspaces
+                | Self::Gateways
         )
     }
 
@@ -49,6 +59,7 @@ impl Section {
             Self::Connections => "Verbindungen",
             Self::Ssh => "SSH-Konsole",
             Self::Vnc => "VNC Viewer",
+            Self::Rdp => "Remotedesktop",
             Self::Credentials => "Zugänge",
             Self::Keys => "Schlüssel",
             Self::Notes => "Dokumentation",
@@ -63,6 +74,7 @@ impl Section {
             Self::Templates => "Vorlagen",
             Self::Settings => "Einstellungen",
             Self::Workspaces => "Arbeitsbereiche",
+            Self::Gateways => "Gateways",
         }
     }
 }
@@ -75,6 +87,7 @@ impl From<&str> for Section {
             "Verbindungen" => Self::Connections,
             "SSH-Konsole" => Self::Ssh,
             "VNC Viewer" => Self::Vnc,
+            "Remotedesktop" => Self::Rdp,
             "Zugänge" => Self::Credentials,
             "Schlüssel" => Self::Keys,
             "Dokumentation" => Self::Notes,
@@ -89,6 +102,7 @@ impl From<&str> for Section {
             "Vorlagen" => Self::Templates,
             "Einstellungen" => Self::Settings,
             "Arbeitsbereiche" => Self::Workspaces,
+            "Gateways" => Self::Gateways,
             _ => Self::Overview,
         }
     }
@@ -286,7 +300,7 @@ impl App {
         let palette = design::Palette::new(ui.visuals().dark_mode);
         self.directory_heading(ui, &list);
         let has_query = !self.search.servers.is_empty();
-        let shortcut = if matches!(self.section, Section::Ssh | Section::Vnc) {
+        let shortcut = if matches!(self.section, Section::Ssh | Section::Vnc | Section::Rdp) {
             design::Shortcut::REMOTE
         } else {
             design::Shortcut::SERVERS
@@ -601,6 +615,18 @@ impl App {
                         if arrow {
                             ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
                         }
+                        self.folder_drop(ui, &open, group);
+                        self.folder_drop(ui, &toggle, group);
+                        open.context_menu(|ui| {
+                            if ui.add_enabled(self.can_edit(), egui::Button::new("Server für diesen Kunden anlegen …")).clicked() {
+                                self.form = Some(forms::server(json!({"project":group,"protocol":"SSH","port":22,"environment":"Unbekannt","services":[]}), &self.snapshot));
+                                ui.close();
+                            }
+                            if ui.button("Nur diesen Kunden anzeigen").clicked() {
+                                self.collection = Some(group.clone());
+                                ui.close();
+                            }
+                        });
                         if open.clicked() {
                             self.search.collection_view.open(group);
                             self.section = Section::Collection;
@@ -626,6 +652,19 @@ impl App {
                         },
                     )
                     .inner;
+                let response = if self.can_edit() && !entry.archived {
+                    let response = response.interact(egui::Sense::click_and_drag());
+                    if response.drag_started() {
+                        response.dnd_set_drag_payload(directory_actions::ServerDrag(entry.id.clone(), self.epoch));
+                    }
+                    response
+                } else { response };
+                if !entry.environment.is_empty() && entry.environment != "Unbekannt" {
+                    let c = directory_actions::environment_color(&entry.environment, &palette);
+                    let x = response.rect.right() - 3.0;
+                    ui.painter().vline(x, response.rect.top()+7.0..=response.rect.bottom()-7.0, (3.0,c));
+                }
+                self.server_context(&response, entry);
                 if selected && self.search.focus_selected_row {
                     response.request_focus();
                     self.search.focus_selected_row = false;
@@ -650,6 +689,7 @@ impl App {
                     self.section = Section::Overview;
                     self.search.row_focus = Some((response.id, entry.id.clone()));
                     response.request_focus();
+                    if response.double_clicked() && !entry.archived { self.connect_entry(&entry.id, ""); }
                 }
             }
         });
@@ -800,6 +840,7 @@ impl App {
         let tools = ui.vertical(|ui| {
             let sections = [
                 (Section::AllKeys, "SSH-Schlüssel", Icon::Key),
+                (Section::Gateways, "Gateways", Icon::Server),
                 (Section::AllMaintenance, "Alle Termine", Icon::Calendar),
                 (Section::Templates, "Vorlagen", Icon::File),
                 (Section::AllAi, "KI-Freigaben", Icon::Shield),
@@ -841,7 +882,7 @@ impl App {
         let _ = tools;
     }
     pub(super) fn enter_remote(&mut self, section: Section) {
-        if !matches!(self.section, Section::Ssh | Section::Vnc) {
+        if !matches!(self.section, Section::Ssh | Section::Vnc | Section::Rdp) {
             self.session_origin = Some((self.section, self.selected.clone()));
         }
         self.section = section;
@@ -852,6 +893,7 @@ impl App {
             Section::Ssh => self.selected == self.ssh_server
                 && (self.ssh_connected || !self.ssh_session.is_empty()),
             Section::Vnc => self.selected == self.vnc_server && self.vnc_connected,
+            Section::Rdp => self.rdp.contains(&self.selected),
             _ => false,
         }
     }
@@ -907,43 +949,7 @@ impl App {
                 self.return_from_session();
             }
             ui.separator();
-            let ssh_tab = self.ssh_connected || !self.ssh_session.is_empty();
-            let count = usize::from(ssh_tab) + usize::from(self.vnc_connected);
-            let width = ((ui.available_width() - ui.spacing().item_spacing.x) / count as f32)
-                .clamp(72.0, 240.0);
-            for (section, protocol, connected) in [
-                (Section::Ssh, "SSH", ssh_tab),
-                (Section::Vnc, "VNC", self.vnc_connected),
-            ] {
-                if !connected {
-                    continue;
-                }
-                let id = if section == Section::Ssh {
-                    &self.ssh_server
-                } else {
-                    &self.vnc_server
-                };
-                let name = self.snapshot["servers"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .find(|server| server["id"] == id.as_str())
-                    .and_then(|server| server["name"].as_str());
-                let mut title = name.map_or_else(|| protocol.to_owned(), |n| format!("{protocol} · {n}"));
-                if section == Section::Ssh && !self.ssh_connected {
-                    title.push_str(" (beendet)");
-                }
-                let selected = self.section == section && self.selected == *id;
-                let response = ui
-                    .add_enabled_ui(name.is_some(), |ui| {
-                        design::tab_with_width(ui, selected, &title, Some(width))
-                    })
-                    .inner
-                    .on_hover_text(&title);
-                if response.clicked() {
-                    self.show_session(section);
-                }
-            }
+            self.remote_tab_strip(ui);
         });
     }
     fn toggle_directory(&mut self, ui: &mut egui::Ui) {
@@ -966,7 +972,7 @@ impl App {
     pub(super) fn import_ssh_config(&mut self) {
         self.form = Some(Form::new("SSH-Konfiguration importieren", "import-ssh").field(
             "text",
-            "Inhalt aus ~/.ssh/config",
+            &format!("Inhalt aus {SSH_CONFIG_PATH}"),
             "",
             Kind::Long,
         ));
@@ -1052,19 +1058,19 @@ impl App {
                     let keys = egui::Atom::paint(egui::vec2(shortcut.width(), 20.0), move |ui, args| {
                         shortcut.paint(ui, args.rect.right_center());
                     });
-                    egui::Button::new((Icon::Search.atom(17.0), RichText::new("Befehle suchen").color(p.secondary)))
+                    egui::Button::new((Icon::Search.atom(17.0), RichText::new("Global suchen").color(p.secondary)))
                         .gap(7.0)
                         .min_size(egui::vec2(available.min(292.0), 34.0))
                         .right_text(keys)
                 } else if available >= 100.0 {
-                    let label = if available >= 158.0 { "Befehle suchen" } else { "Befehle" };
+                    let label = if available >= 158.0 { "Global suchen" } else { "Suche" };
                     egui::Button::new((Icon::Search.atom(17.0), RichText::new(label).color(p.secondary))).gap(6.0)
                 } else {
                     egui::Button::new(Icon::Search.atom(17.0))
                 }.fill(p.canvas);
                 if ui.add(search)
-                    .accessible_name("Befehle suchen")
-                    .on_hover_text(format!("Server, Bereiche und Aktionen suchen ({})", design::COMMAND_KEYS))
+                    .accessible_name("Globale Suche")
+                    .on_hover_text(format!("Server, Zugänge, Doku und Aktionen suchen ({})", design::COMMAND_KEYS))
                     .clicked()
                 {
                     self.open_commands(ui.ctx());

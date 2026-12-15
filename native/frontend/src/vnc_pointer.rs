@@ -1,4 +1,4 @@
-use eframe::egui::{Event, Modifiers, MouseWheelUnit, PointerButton, Pos2, Rect};
+use eframe::egui::{self, Event, Modifiers, MouseWheelUnit, PointerButton, Pos2, Rect};
 use serde::Serialize;
 use std::collections::{BTreeSet, VecDeque};
 
@@ -50,6 +50,106 @@ pub(super) struct VncInput {
 }
 
 impl VncInput {
+    pub(super) fn has_events(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
+    pub(super) fn desktop(
+        &mut self,
+        ui: &mut egui::Ui,
+        texture: &egui::TextureHandle,
+        paste: bool,
+    ) {
+        self.desktop_region(ui, texture, paste, 0, false, false);
+    }
+
+    // Monitor 0 shows the whole desktop, 1 and 2 show the left and right halves.
+    pub(super) fn desktop_region(
+        &mut self,
+        ui: &mut egui::Ui,
+        texture: &egui::TextureHandle,
+        paste: bool,
+        monitor: u8,
+        upscale: bool,
+        view_only: bool,
+    ) {
+        let (offset, fraction) = match monitor {
+            1 => (0.0, 0.5),
+            2 => (0.5, 0.5),
+            _ => (0.0, 1.0),
+        };
+        let size = egui::vec2(
+            texture.size()[0] as f32 * fraction,
+            texture.size()[1] as f32,
+        );
+        let height = ui.available_height().max(1.0);
+        let display = size
+            * (ui.available_width() / size.x)
+                .min(height / size.y)
+                .min(if upscale { f32::INFINITY } else { 1.0 });
+        let response = ui.add(
+            egui::Image::new(texture)
+                .uv(egui::Rect::from_min_max(
+                    egui::pos2(offset, 0.0),
+                    egui::pos2(offset + fraction, 1.0),
+                ))
+                // Cropping a virtual monitor changes the aspect ratio. The
+                // size above already accounts for the visible fraction.
+                .maintain_aspect_ratio(monitor == 0)
+                .fit_to_exact_size(display)
+                .sense(if view_only {
+                    egui::Sense::hover()
+                } else {
+                    egui::Sense::click_and_drag()
+                }),
+        );
+        #[cfg(feature = "ui-test")]
+        if std::env::var_os("ITOP_UI_LIVE_CONFIG").is_some() {
+            response.scroll_to_me(Some(egui::Align::Max));
+        }
+        if view_only {
+            response.surrender_focus();
+            self.release();
+            return;
+        }
+        if response.clicked() || response.is_pointer_button_down_on() {
+            response.request_focus();
+        }
+        if ui.ctx().current_pass_index() == 0 {
+            let (mut events, hover_pos) = ui.input(|i| (i.events.clone(), i.pointer.hover_pos()));
+            if !paste {
+                events.retain(|event| !matches!(event, Event::Paste(_)));
+            }
+            let canvas = Canvas {
+                rect: egui::Rect::from_min_size(
+                    response.rect.min - egui::vec2(response.rect.width() * offset / fraction, 0.0),
+                    egui::vec2(response.rect.width() / fraction, response.rect.height()),
+                ),
+                size: texture.size(),
+                keyboard_focus: response.has_focus(),
+                points_per_line: ui.ctx().options(|o| o.input_options.line_scroll_speed),
+            };
+            self.capture_impl(&events, hover_pos, canvas, !paste, |pos| {
+                response.enabled()
+                    && response.interact_rect.contains(pos)
+                    && ui.ctx().layer_id_at(pos) == Some(response.layer_id)
+            });
+        }
+        if response.has_focus() {
+            ui.memory_mut(|memory| {
+                memory.set_focus_lock_filter(
+                    response.id,
+                    egui::EventFilter {
+                        tab: true,
+                        horizontal_arrows: true,
+                        vertical_arrows: true,
+                        escape: true,
+                    },
+                )
+            });
+        }
+    }
+
     // Every accepted press reserves a slot for its eventual release, even if the
     // backend stops polling. Never split a wheel pulse or a typed character on overflow.
     fn free_slots(&self) -> usize {
@@ -153,11 +253,23 @@ impl VncInput {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn capture(
         &mut self,
         events: &[Event],
         hover_pos: Option<Pos2>,
         canvas: Canvas,
+        image_at: impl Fn(Pos2) -> bool,
+    ) {
+        self.capture_impl(events, hover_pos, canvas, false, image_at);
+    }
+
+    fn capture_impl(
+        &mut self,
+        events: &[Event],
+        hover_pos: Option<Pos2>,
+        canvas: Canvas,
+        unicode_text: bool,
         image_at: impl Fn(Pos2) -> bool,
     ) {
         self.pointer_pos = self.pointer_pos.or(hover_pos);
@@ -253,7 +365,11 @@ impl VncInput {
                             break;
                         }
                         let code = character as u32;
-                        let code = if code <= 255 { code } else { 0x01000000 | code };
+                        let code = if !unicode_text && code <= 255 {
+                            code
+                        } else {
+                            0x01000000 | code
+                        };
                         let was_held = self.held_keys.contains(&code);
                         self.key(code, true);
                         if !was_held {

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -12,6 +13,10 @@ public sealed class TeamStore : IDisposable
     readonly string directory;
     readonly byte[] bootstrapHash;
     readonly TimeProvider clock;
+    // Token hashes per team, used to reject unauthenticated requests before their body is read.
+    // Keyed by the file's write time and length so an outside edit to the file forces a reload.
+    sealed record Access(DateTime Stamp, long Length, byte[][] Members, (Guid Id, byte[] Hash)[] Invitations);
+    readonly ConcurrentDictionary<Guid, Access> access = new();
     public string BootstrapPath => Path.Combine(directory, "bootstrap.token");
     long Now => clock.GetUtcNow().ToUnixTimeSeconds();
     static TeamFailure Fail(int status, string code, string message) => new(status, code, message);
@@ -65,7 +70,54 @@ public sealed class TeamStore : IDisposable
         }
         catch (JsonException) { throw new IOException("Dienstspeicher ist beschädigt."); }
         if (d.Version != 1 || d.Id != id || d.Revision < 1) throw new IOException("Unbekannter Dienstspeicher.");
+        Remember(d, path);
         return d;
+    }
+    void Remember(Document d, string path)
+    {
+        var info = new FileInfo(path);
+        access[d.Id] = new(info.LastWriteTimeUtc, info.Length,
+            d.Members.Where(m => m.Active).Select(m => Convert.FromHexString(m.TokenHash)).ToArray(),
+            d.Invitations.Where(i => !i.Cancelled).Select(i => (i.Id, Convert.FromHexString(i.TokenHash))).ToArray());
+    }
+    Access AccessFor(Guid id)
+    {
+        var path = PathFor(id);
+        var info = new FileInfo(path);
+        if (info.Exists && access.TryGetValue(id, out var known) && known.Stamp == info.LastWriteTimeUtc && known.Length == info.Length)
+            return known;
+        lock (gate) { Load(id); return access[id]; }
+    }
+
+    /// <summary>
+    /// Cheap credential check that runs before the request body is read, so that clients without a
+    /// valid token cannot occupy the service with large or slow uploads. The operations below
+    /// authenticate again against the freshly loaded document; this check never grants access.
+    /// </summary>
+    public void Admit(Guid? team, Guid? invitation, string token)
+    {
+        if (!TokenShape(token))
+            throw invitation is null ? Fail(401, "ACCESS_DENIED", "Zugang fehlt, ist abgelaufen oder wurde entzogen.")
+                : Fail(401, "INVITATION_INVALID", "Einladung ist ungültig oder nicht für diesen Empfänger bestimmt.");
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(token));
+        try
+        {
+            if (team is null)
+            {
+                if (!CryptographicOperations.FixedTimeEquals(hash, bootstrapHash))
+                    throw Fail(401, "ACCESS_DENIED", "Initialisierungsschlüssel ist ungültig.");
+                return;
+            }
+            var known = AccessFor(team.Value);
+            if (invitation is { } invitationId)
+            {
+                if (!known.Invitations.Any(i => i.Id == invitationId && CryptographicOperations.FixedTimeEquals(hash, i.Hash)))
+                    throw Fail(401, "INVITATION_INVALID", "Einladung ist ungültig oder nicht für diesen Empfänger bestimmt.");
+            }
+            else if (!known.Members.Any(m => CryptographicOperations.FixedTimeEquals(hash, m)))
+                throw Fail(401, "ACCESS_DENIED", "Zugang fehlt, ist abgelaufen oder wurde entzogen.");
+        }
+        finally { CryptographicOperations.ZeroMemory(hash); }
     }
     void Persist(Document d)
     {
@@ -74,6 +126,61 @@ public sealed class TeamStore : IDisposable
         var bytes = JsonSerializer.SerializeToUtf8Bytes(d, TeamJson.Options);
         if (File.Exists(path)) TeamFiles.Write(path + ".previous", File.ReadAllBytes(path));
         TeamFiles.Write(path, bytes);
+        Remember(d, path);
+    }
+
+    // Archive only the existing age envelope. Membership and token hashes must
+    // never be rolled back, even when restoring the first revision of a team.
+    const int HistoryLimit = 12;
+    string ArchivePath(Guid team, long revision) => PathFor(team) + ".age-" + revision;
+    void Commit(Document current, Document draft, string member, string action, long restoredFrom = 0)
+    {
+        var archive = ArchivePath(current.Id, current.Revision);
+        TeamFiles.Write(archive, current.Ciphertext);
+        draft.History.Insert(0, new(current.Change ?? new(current.Revision, 0, "", "legacy"),
+            current.Members.Where(m => m.Active).Select(m => m.Id).ToArray(),
+            Convert.ToHexStringLower(SHA256.HashData(current.Ciphertext))));
+        draft.Change = new(draft.Revision, Now, member, action, restoredFrom);
+        if (draft.History.Count > HistoryLimit) draft.History.RemoveAt(HistoryLimit);
+        Persist(draft);
+        if (current.Revision <= HistoryLimit) return;
+        var expired = ArchivePath(current.Id, current.Revision - HistoryLimit);
+        try { TeamFiles.Safe(expired); File.Delete(expired); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    public TeamHistory History(Guid team, string token)
+    {
+        lock (gate)
+        {
+            var d = Load(team);
+            var actor = Authenticate(d, token);
+            var retained = d.History.Where(r => r.Members.Contains(actor.Id)).Select(r => r.Change);
+            return new(team, d.Revision, retained.Prepend(d.Change ?? new(d.Revision, 0, "", "legacy")).ToArray());
+        }
+    }
+
+    static ArchiveEntry Restorable(Document d, Member actor, long revision)
+    {
+        Demand(actor, TeamRole.Admin);
+        return d.History.SingleOrDefault(r => r.Change.Revision == revision && r.Members.Contains(actor.Id))
+            ?? throw Fail(404, "REVISION_UNAVAILABLE", "Diese Revision ist nicht verfügbar.");
+    }
+
+    public TeamArchive Archive(Guid team, string token, long revision)
+    {
+        lock (gate)
+        {
+            var d = Load(team);
+            var item = Restorable(d, Authenticate(d, token), revision);
+            var path = ArchivePath(team, revision);
+            TeamFiles.Safe(path);
+            if (new FileInfo(path).Length > MaxCiphertext) throw new IOException("Archiv zu groß.");
+            var bytes = File.ReadAllBytes(path);
+            if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != item.Digest)
+                throw new IOException("Beschädigter Archivstand.");
+            return new(team, revision, bytes);
+        }
     }
     static Member Authenticate(Document d, string token)
     {
@@ -112,7 +219,7 @@ public sealed class TeamStore : IDisposable
             draft.Operations.Add(new(operation, actor.Id, digest, draft.Revision));
             if (draft.Operations.Count > 64) draft.Operations.RemoveAt(0);
             draft.Invitations.RemoveAll(i => i.ExpiresAt < Now - 604800);
-            Persist(draft);
+            Commit(current, draft, actor.Name, kind.Split(':')[0], request is WriteTeam write ? write.RestoredFrom : 0);
             return new(draft.Revision);
         }
     }
@@ -135,6 +242,7 @@ public sealed class TeamStore : IDisposable
             }
             var d = new Document { Id = request.Id, Name = request.Name, Ciphertext = request.Ciphertext.ToArray(), CreationDigest = digest };
             d.Members.Add(new() { Id = request.MemberId, Name = request.MemberName, Role = TeamRole.Admin, Recipient = request.Recipient, TokenHash = request.TokenHash.ToLowerInvariant() });
+            d.Change = new(1, Now, request.MemberName, "create");
             Persist(d); return View(d);
         }
     }
@@ -152,7 +260,11 @@ public sealed class TeamStore : IDisposable
         }
     }
     public CommitReceipt Write(Guid id, string token, long revision, WriteTeam request) =>
-        Change(id, token, revision, request.OperationId, "write", request, TeamRole.Editor, (d, _) => { Blob(request.Ciphertext); d.Ciphertext = request.Ciphertext.ToArray(); });
+        Change(id, token, revision, request.OperationId, request.RestoredFrom == 0 ? "write" : "restore", request, TeamRole.Editor, (d, actor) =>
+        {
+            if (request.RestoredFrom != 0) Restorable(d, actor, request.RestoredFrom);
+            Blob(request.Ciphertext); d.Ciphertext = request.Ciphertext.ToArray();
+        });
     public CommitReceipt Invite(Guid id, string token, long revision, InviteMember request) =>
         Change(id, token, revision, request.OperationId, "invite", request, TeamRole.Admin, (d, _) =>
         {
@@ -185,7 +297,7 @@ public sealed class TeamStore : IDisposable
             Require(d.Members.All(m => m.Id != request.MemberId), "Mitgliedskennung ist bereits vergeben.");
             var draft = TeamJson.Clone(d); var next = draft.Invitations.Single(i => i.Id == invitationId); next.MemberId = request.MemberId;
             draft.Members.Add(new() { Id = request.MemberId, Name = next.Name, Role = next.Role, Recipient = next.Recipient, TokenHash = request.TokenHash.ToLowerInvariant() });
-            draft.Revision = checked(d.Revision + 1); Persist(draft); return new(draft.Revision);
+            draft.Revision = checked(d.Revision + 1); Commit(d, draft, next.Name, "join"); return new(draft.Revision);
         }
     }
     public CommitReceipt Revoke(Guid id, Guid memberId, string token, long revision, MembershipChange request) =>
@@ -218,7 +330,10 @@ public sealed class TeamStore : IDisposable
         public List<Member> Members { get; set; } = [];
         public List<Invitation> Invitations { get; set; } = [];
         public List<Operation> Operations { get; set; } = [];
+        public TeamChange? Change { get; set; }
+        public List<ArchiveEntry> History { get; set; } = [];
     }
+    public sealed record ArchiveEntry(TeamChange Change, Guid[] Members, string Digest);
     public sealed class Member
     {
         public Guid Id { get; set; }

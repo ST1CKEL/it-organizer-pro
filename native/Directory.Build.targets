@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <ItopPython Condition="'$(PYTHON_BIN)' != ''">$(PYTHON_BIN)</ItopPython>
+    <ItopPython Condition="'$(ItopPython)' == '' and '$(OS)' == 'Windows_NT'">python</ItopPython>
+    <ItopPython Condition="'$(ItopPython)' == ''">python3</ItopPython>
+  </PropertyGroup>
+  <Target Name="VerifyDistributionLicenses" BeforeTargets="PrepareForBuild;PrepareForPublish">
+    <Exec Command="&quot;$(ItopPython)&quot; &quot;$(MSBuildThisFileDirectory)scripts/collect-licenses.py&quot; --check-locks --assets &quot;$(ProjectAssetsFile)&quot;" />
+  </Target>
+</Project>

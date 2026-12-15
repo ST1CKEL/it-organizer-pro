@@ -6,6 +6,8 @@ use std::path::Path;
 pub(super) struct Selection {
     pub(super) key: String,
     pub(super) credential: String,
+    pub(super) review: vault_tools::Review,
+    pub(super) code: bool,
 }
 
 fn entries<'a>(parent: &'a Value, field: &str) -> &'a [Value] {
@@ -13,6 +15,14 @@ fn entries<'a>(parent: &'a Value, field: &str) -> &'a [Value] {
         .as_array()
         .map(Vec::as_slice)
         .unwrap_or_default()
+}
+
+pub(super) fn linked_to(c: &Value, id: &str) -> bool {
+    !id.is_empty() && (c["serverId"] == id || entries(c, "serverIds").iter().any(|other| other == id))
+}
+
+pub(super) fn credentials_for<'a>(snapshot: &'a Value, id: &'a str) -> impl Iterator<Item = &'a Value> {
+    entries(snapshot, "credentials").iter().filter(move |c| linked_to(c, id))
 }
 
 fn key_name<'a>(snapshot: &'a Value, id: &'a str) -> &'a str {
@@ -239,6 +249,28 @@ struct CredentialRow {
     repository: Option<String>,
 }
 
+fn credential_kind_label(credential: &Value) -> &'static str {
+    match credential["kind"].as_str() {
+        Some("token") => "Token",
+        Some("api-key") => "API-Schlüssel",
+        _ => "Passwort",
+    }
+}
+
+// The backend validates the URI. Only offer quick copy for web addresses
+// without embedded login data, query parameters or fragments.
+fn can_copy_service_url(url: &str) -> bool {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return false;
+    };
+    let host = rest.split('/').next().unwrap_or_default();
+    (scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http"))
+        && !host.is_empty()
+        && !host.contains(['@', '%'])
+        && !url.contains(['?', '#', '\\'])
+        && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
 fn credential_rows(
     snapshot: &Value,
     scope: &str,
@@ -255,13 +287,13 @@ fn credential_rows(
     for credential in entries(snapshot, "credentials") {
         let server_id = credential["serverId"].as_str().unwrap_or_default();
         let server = servers.get(server_id).copied();
-        if (!scope.is_empty() && scope != server_id)
+        if (!scope.is_empty() && !linked_to(credential, scope))
             || (!kind.is_empty() && credential["kind"] != kind)
             || (scope.is_empty()
                 && !filter_server.is_empty()
                 && match filter_server {
-                    "unassigned" => server.is_some(),
-                    other => other != server_id,
+                    "unassigned" => server.is_some() || !entries(credential, "serverIds").is_empty(),
+                    other => !linked_to(credential, other),
                 })
         {
             continue;
@@ -274,12 +306,14 @@ fn credential_rows(
         let server = server.map(|server| s(server, "name"));
         let repository = repository.map(|r| s(r, "name"));
         let searchable = format!(
-            "{} {} {} {} {}",
+            "{} {} {} {} {} {} {}",
             s(credential, "name"),
+            credential_kind_label(credential),
             s(credential, "username"),
             s(credential, "url"),
             server.as_deref().unwrap_or_default(),
-            repository.as_deref().unwrap_or_default()
+            repository.as_deref().unwrap_or_default(),
+            entries(credential, "serverIds").iter().filter_map(|id| servers.get(id.as_str()?)?["name"].as_str()).collect::<Vec<_>>().join(" ")
         );
         if query.matches(&searchable) {
             rows.push(CredentialRow {
@@ -744,9 +778,11 @@ impl App {
         ).clicked() {
             self.credential_form(json!({"serverId":server_id,"kind":"password"}));
         }
-        let search_hint = "Bezeichnung, Konto, Server oder Repository suchen";
+        let search_hint = "Name, Art, Konto, URL, Server oder Repository suchen";
         let global = server_id.is_empty();
+        self.vault_toolbar(ui, server_id);
         let facets = usize::from(!self.credential_kind.is_empty())
+            + usize::from(self.vault_selection.review != vault_tools::Review::All)
             + usize::from(global && !self.credential_server.is_empty());
         ui.horizontal_wrapped(|ui| {
             let width = (ui.available_width() - 112.0).clamp(120.0, 480.0);
@@ -831,6 +867,7 @@ impl App {
                     ui.separator();
                     if ui.button("Filter zurücksetzen").clicked() {
                         self.search.credentials.clear();
+                        self.vault_selection.review = Default::default();
                         self.credential_kind.clear();
                         if global {
                             self.credential_server.clear();
@@ -841,13 +878,14 @@ impl App {
             });
         });
         ui.add_space(6.0);
-        let rows = credential_rows(
+        let mut rows = credential_rows(
             &self.snapshot,
             server_id,
             &self.search.credentials,
             &self.credential_kind,
             &self.credential_server,
         );
+        rows.retain(|row| self.vault_matches(&row.credential));
         if !rows
             .iter()
             .any(|row| row.credential["id"] == self.vault_selection.credential)
@@ -861,6 +899,7 @@ impl App {
                     "Ändere den Suchbegriff oder die ausgewählten Filter.",
                     |ui| {
                         if ui.button("Suche und Filter zurücksetzen").clicked() {
+                            self.vault_selection.review = Default::default();
                             self.search.credentials.clear();
                             self.credential_kind.clear();
                             if global {
@@ -888,7 +927,7 @@ impl App {
 
     fn credential_table(&mut self, ui: &mut egui::Ui, rows: Vec<CredentialRow>, global: bool) {
         let width = ui.available_width();
-        let copy_width: f32 = ["Konto", "Geheimnis"]
+        let copy_width: f32 = ["Konto", "API-Schlüssel"]
             .iter()
             .map(|&label| {
                 egui::WidgetText::from(label)
@@ -920,11 +959,7 @@ impl App {
             let name = s(c, "name");
             let id = s(c, "id");
             let account = s(c, "username");
-            let kind = match c["kind"].as_str() {
-                Some("token") => "Token",
-                Some("api-key") => "API-Schlüssel",
-                _ => "Passwort",
-            };
+            let kind = credential_kind_label(c);
             ui.push_id(("vault-credential", &id), |ui| {
                 if wide || index > 0 {
                     ui.separator();
@@ -940,6 +975,7 @@ impl App {
                         subtitle.push_str(" · ");
                         subtitle.push_str(server);
                     }
+                    self.vault_badges(c, &mut subtitle);
                 }
                 ui.horizontal(|ui| {
                     vault_identity(ui, name_width, &subtitle, |ui| {
@@ -982,24 +1018,36 @@ impl App {
                                     self.selected = s(c, "serverId");
                                     self.section = Section::Credentials;
                                 }
-                            } else {
+                            } else if entries(c, "serverIds").is_empty() {
                                 ui.weak("Ohne Serverzuordnung");
                             }
                             if let Some(repo) = &row.repository {
                                 ui.label(format!("Git: {repo}"));
                             }
                         });
-                        if let Some(url) = c["url"].as_str().filter(|url| !url.is_empty()) {
+                        self.vault_details(ui, c);
+                        let url = c["url"].as_str().filter(|url| !url.is_empty());
+                        if let Some(url) = url {
                             ui.add(egui::Label::new(url).selectable(true).wrap());
                         }
                         ui.horizontal_wrapped(|ui| {
                             let ready = !self.busy.contains("reveal-credential");
                             if ui
-                                .add_enabled(ready, egui::Button::new("Geheimnis anzeigen"))
+                                .add_enabled(ready, egui::Button::new(format!("{kind} anzeigen")))
+                                .on_hover_text(format!("{kind} von {name} für 15 Sekunden anzeigen"))
                                 .clicked()
                             {
                                 self.copy_requested = false;
                                 self.call("reveal-credential", json!({"id":c["id"]}));
+                            }
+                            if let Some(url) = url.filter(|url| can_copy_service_url(url))
+                                && ui
+                                    .add(egui::Button::new((design::Icon::Copy.atom(14.0), "URL kopieren"))
+                                        .frame_when_inactive(false))
+                                    .accessible_name(format!("Dienst-URL von {name} kopieren"))
+                                    .clicked()
+                            {
+                                self.copy_text(url.to_owned(), false);
                             }
                             if ui
                                 .add_enabled(
@@ -1049,13 +1097,18 @@ impl App {
         if copy(ui, "Konto", !account.is_empty()) {
             self.copy_text(account, false);
         }
-        if copy(ui, "Geheimnis", !self.busy.contains("reveal-credential")) {
+        if copy(
+            ui,
+            credential_kind_label(credential),
+            !self.busy.contains("reveal-credential"),
+        ) {
             self.copy_requested = true;
             self.call("reveal-credential", json!({"id":credential["id"]}));
         }
     }
     pub(super) fn credential_form(&mut self, c: Value) {
         let editing = !s(&c, "id").is_empty();
+        let options = vault_tools::CredentialOptions::new(&self.snapshot, &c);
         let f = Form::from_entity("Zugang speichern", "save-credential", "credential", c)
             .input("name", "Bezeichnung", Kind::Text)
             .input(
@@ -1073,7 +1126,7 @@ impl App {
             )
             .input(
                 "serverId",
-                "Server",
+                "Server (optional)",
                 forms::options(&self.snapshot, "servers"),
             )
             .starts_section("Anmeldung")
@@ -1086,7 +1139,7 @@ impl App {
             .input("url", "Dienst-URL ohne Token", Kind::Text)
             .field(
                 "secret",
-                "Passwort / Token",
+                "Passwort, Token oder API-Schlüssel",
                 "",
                 Kind::Password,
             );
@@ -1113,6 +1166,7 @@ impl App {
             }
         }
         f.generator = Some(forms::Generator::default());
+        f.vault_options = Some(options);
         self.form = Some(f);
     }
 }
@@ -1237,6 +1291,53 @@ mod tests {
             [("db", "repo"), ("web", "")]
         );
         assert!(key_rows(&snapshot, Some(db), "legacy").is_empty());
+    }
+
+    #[test]
+    fn service_url_quick_copy_is_limited_to_plain_web_addresses() {
+        for url in ["https://portal.example/login", "HTTP://[::1]:8080/"] {
+            assert!(can_copy_service_url(url), "{url}");
+        }
+        for url in [
+            "file:///tmp/file",
+            "javascript:alert(1)",
+            "https:///login",
+            "https://user:pass@portal.example",
+            "https://user%40portal.example",
+            "https://portal.example/login?token=test",
+            "https://portal.example/#test",
+            "https://portal.example\\path",
+            "https://portal.example\n",
+        ] {
+            assert!(!can_copy_service_url(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn shared_entries_are_found_by_their_additional_server_and_never_implicitly_by_project() {
+        let mut v = snapshot();
+        v["credentials"][1]["serverIds"] = json!(["db"]);
+        v["servers"].as_array_mut().unwrap().push(json!({"id":"new","name":"Zusatzserver","project":"Produktion"}));
+        assert_eq!(credentials_for(&v,"db").count(),2);
+        assert_eq!(credentials_for(&v,"new").count(),0);
+        assert_eq!(credential_rows(&v,"db","Datenbank","password","").len(),1);
+        assert_eq!(credential_rows(&v,"","","password","db").len(),1);
+    }
+
+    #[test]
+    fn credential_search_uses_the_action_labels_and_never_secret_values() {
+        let mut snapshot = snapshot();
+        snapshot["credentials"][0]["secret"] = json!("hidden-value");
+        for (query, expected) in [
+            ("token automation", "Token"),
+            ("passwort webportal", "Passwort"),
+            ("api-schluessel", "API-Schlüssel"),
+        ] {
+            let rows = credential_rows(&snapshot, "", query, "", "");
+            assert_eq!(rows.len(), 1);
+            assert_eq!(credential_kind_label(&rows[0].credential), expected);
+        }
+        assert!(credential_rows(&snapshot, "", "hidden-value", "", "").is_empty());
     }
 
     #[test]

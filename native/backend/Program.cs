@@ -49,20 +49,44 @@ try
     using var broker = new Broker(workspace);
     using var monitor = new SystemLock(workspace);
     var api = new Api(workspace) { Broker = broker, Monitor = monitor };
+    // Every notification and response shares the lock, so the RDP byte body
+    // remains contiguous with its JSON header even when the workspace locks.
+    object writerGate = new();
+    var binaryOutput = Console.OpenStandardOutput();
+    void Send(string response, byte[]? pixels = null)
+    {
+        try
+        {
+            lock (writerGate)
+            {
+                Console.Out.WriteLine(response);
+                if (pixels is { Length: > 0 })
+                {
+                    Console.Out.Flush();
+                    binaryOutput.Write(pixels);
+                    binaryOutput.Flush();
+                }
+            }
+        }
+        finally
+        {
+            if (pixels is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(pixels);
+        }
+    }
     workspace.Locked = () =>
     {
         broker.RevokeAll();
         api.ClearPreviews();
         try
         {
-            Console.Out.WriteLine(Json.Write(new { notification = "locked" }));
+            Send(Json.Write(new { notification = "locked" }));
         }
         catch (IOException) { }
     };
     workspace.ContextChanged = () =>
     {
         broker.RevokeAll(); api.ClearPreviews();
-        try { Console.Out.WriteLine(Json.Write(new { notification = "workspace-changed" })); }
+        try { Send(Json.Write(new { notification = "workspace-changed" })); }
         catch (IOException) { }
     };
     broker.Start();
@@ -84,7 +108,6 @@ try
             catch (Exception) { }
         }
     });
-    var writerGate = new SemaphoreSlim(1);
     var operations = new System.Collections.Concurrent.ConcurrentDictionary<Guid, Task>();
     Task ordered = Task.CompletedTask;
     async Task Respond(JsonElement root, int? expectedGeneration = null)
@@ -93,6 +116,7 @@ try
             ? value.Clone()
             : JsonSerializer.SerializeToElement<object?>(null);
         string response;
+        byte[]? pixels = null;
         bool healthCheck = false;
         try
         {
@@ -111,6 +135,7 @@ try
                     result,
                 }
             );
+            pixels = (result as RdpSessions.BinaryFrame)?.Pixels;
         }
         catch (Exception e)
         {
@@ -129,17 +154,9 @@ try
                 }
             );
         }
-        await writerGate.WaitAsync();
-        try
-        {
-            await Console.Out.WriteLineAsync(response);
-            if (healthCheck && OperatingSystem.IsLinux()) LinuxUpdateInstaller.ConfirmStartup();
-            else if (healthCheck && OperatingSystem.IsWindows()) WindowsUpdateInstaller.ConfirmStartup();
-        }
-        finally
-        {
-            writerGate.Release();
-        }
+        Send(response, pixels);
+        if (healthCheck && OperatingSystem.IsLinux()) LinuxUpdateInstaller.ConfirmStartup();
+        else if (healthCheck && OperatingSystem.IsWindows()) WindowsUpdateInstaller.ConfirmStartup();
     }
     using var requests = new BoundedLineReader(Console.In, Protocol.NativeFrameLimit);
     while (await requests.Read(CancellationToken.None) is { } line)
@@ -149,13 +166,18 @@ try
         var method = Api.S(root, "method");
         var orderedRequest = method.StartsWith("team-", StringComparison.Ordinal) && method != "team-select"
             || workspace.Shared && method is not ("status" or "snapshot" or "lock" or "activity" or "ssh-io" or "vnc-io" or "ssh-resize"
-                or "remote-close" or "approve" or "revoke" or "team-select");
+                or "remote-close" or "rdp-open" or "rdp-io" or "rdp-close" or "approve" or "revoke" or "team-select");
         var concurrentControl = method is "team-select" or "approve";
         // Network and read-only preview operations run concurrently. Mutations retain request order.
         if (
             orderedRequest || concurrentControl || method
             is "ssh-open"
+                or "sftp"
+                or "device-unlock"
+                or "configure-device"
                 or "vnc-open"
+                or "rdp-open"
+                or "rdp-io"
                 or "host-scan"
                 or "ssh-test"
                 or "check-update"
@@ -169,7 +191,7 @@ try
         {
             if (operations.Count >= 6 && !concurrentControl)
             {
-                await Console.Out.WriteLineAsync(
+                Send(
                     Json.Write(
                         new
                         {
@@ -184,7 +206,10 @@ try
             var job = Guid.NewGuid();
             var generation = workspace.Generation;
             var previous = ordered;
-            var task = Task.Run(async () => { if (orderedRequest) await previous; await Respond(root, generation); });
+            // Reserve the desktop before reading a possible immediate rdp-close.
+            var task = method is "rdp-open" or "rdp-io"
+                ? Respond(root, generation)
+                : Task.Run(async () => { if (orderedRequest) await previous; await Respond(root, generation); });
             if (orderedRequest) ordered = task;
             operations[job] = task;
             _ = task.ContinueWith(completed => operations.TryRemove(job, out var removed));

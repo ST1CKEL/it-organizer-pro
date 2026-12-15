@@ -1,9 +1,9 @@
 node_modules/
 dist/
 output/
-src-tauri/target/
-web/target/
-web/public/
+classic/src-tauri/target/
+classic/web/target/
+classic/web/public/
 .env
 *.secret
 
@@ -17,7 +17,7 @@ web/public/
 *.itserver
 *.itkey
 .env.*
-src-tauri/gen/
+classic/src-tauri/gen/
 
 # Native C# / Rust builds and local tooling
 native/**/bin/

@@ -48,6 +48,23 @@ public sealed class TeamClient : IDisposable
             throw new TeamFailure(502, "INVALID_RESPONSE", "Dienst hat einen ungültigen Arbeitsbereich geliefert.");
         return state;
     }
+    public async Task<TeamHistory> History(Guid id, string token, CancellationToken cancel = default)
+    {
+        var value = await Send<TeamHistory>(HttpMethod.Get, $"v1/teams/{id:D}/history", token, null, null, cancel);
+        if (value.Id != id || value.Entries is not { Length: >= 1 and <= 13 }
+            || value.Entries.Any(e => e is null || e.Revision < 1 || e.Member is not { Length: <= 128 } || e.Member.Any(char.IsControl))
+            || value.Revision != value.Entries[0].Revision
+            || value.Entries.Zip(value.Entries.Skip(1)).Any(pair => pair.First.Revision <= pair.Second.Revision))
+            throw new TeamFailure(502, "INVALID_RESPONSE", "Ungültiger Änderungsverlauf.");
+        return value;
+    }
+    public async Task<TeamArchive> Archive(Guid id, string token, long revision, CancellationToken cancel = default)
+    {
+        var value = await Send<TeamArchive>(HttpMethod.Get, $"v1/teams/{id:D}/history/{revision}", token, null, null, cancel);
+        if (value.Id != id || value.Revision != revision || value.Ciphertext is not { Length: > 0 and <= 41_000_000 })
+            throw new TeamFailure(502, "INVALID_RESPONSE", "Ungültiger Archivstand.");
+        return value;
+    }
     public Task<CommitReceipt> Write(Guid id, string token, long revision, WriteTeam request, CancellationToken cancel = default) =>
         Send<CommitReceipt>(HttpMethod.Put, $"v1/teams/{id:D}", token, request, revision, cancel);
     public Task<CommitReceipt> Invite(Guid id, string token, long revision, InviteMember request, CancellationToken cancel = default) =>
@@ -104,13 +121,20 @@ public sealed class TeamClient : IDisposable
                 "LAST_ADMIN" => "Die letzte Administration kann nicht entfernt werden.",
                 "NOT_FOUND" => "Der gemeinsame Arbeitsbereich wurde nicht gefunden.",
                 "BUSY" => "Der Teamdienst ist ausgelastet. Später erneut versuchen.",
+                "REVISION_UNAVAILABLE" => "Diese Revision ist nicht verfügbar.",
                 "INVALID_REQUEST" or "INVALID_REVISION" or "REVISION_REQUIRED" => "Die Anfrage wurde abgewiesen.",
                 _ => "Der Teamdienst konnte die Anfrage nicht ausführen.",
             };
-            throw new TeamFailure((int)response.StatusCode, code is not null && message != "Der Teamdienst konnte die Anfrage nicht ausführen." ? code : "SERVICE_ERROR", message);
+            var known = code is not null && message != "Der Teamdienst konnte die Anfrage nicht ausführen.";
+            // The service logs failures under a random identifier; accept only that exact shape.
+            if (!known && response.Headers.TryGetValues("X-Error-Id", out var ids) && ids.SingleOrDefault() is { Length: 8 } errorId
+                && errorId.All(c => char.IsAsciiHexDigitLower(c) || char.IsAsciiDigit(c)))
+                message += " Fehler-ID: " + errorId;
+            throw new TeamFailure((int)response.StatusCode, known ? code! : "SERVICE_ERROR", message);
         }
         var value = Read<T>(buffer) ?? throw new TeamFailure(502, "INVALID_RESPONSE", "Dienstantwort ist ungültig.");
-        var receivedRevision = value switch { TeamState state => state.Revision, TeamHead head => head.Revision, CommitReceipt receipt => receipt.Revision, _ => 0 };
+        var receivedRevision = value switch { TeamState state => state.Revision, TeamHead head => head.Revision,
+            TeamHistory history => history.Revision, TeamArchive archive => archive.Revision, CommitReceipt receipt => receipt.Revision, _ => 0 };
         if (receivedRevision < 1 || response.Headers.ETag is not { IsWeak: false } etag || etag.Tag != $"\"{receivedRevision}\"")
             throw new TeamFailure(502, "INVALID_RESPONSE", "Die Versionsbestätigung des Dienstes ist ungültig.");
         return value;

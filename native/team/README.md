@@ -1,6 +1,6 @@
-# Gemeinsame Arbeitsbereiche: Entwicklungsgrundlage
+# Gemeinsame Arbeitsbereiche
 
-Stand: 1. November 2026. Koordinationsdienst, HTTP-Client, age-Helfer, native Backend-Anbindung und Fluent-Oberfläche sind implementiert und auf Linux geprüft. Der jeweils angebotene Paketstand steht im öffentlichen Prüfbericht; die vollständige Plattformfreigabe bleibt offen. Lokale Tresore kontaktieren keinen Teamdienst. Es wird kein öffentlicher Teamdienst bereitgestellt.
+Die [Kurzanleitung zu Teamgruppen und MCP](../TEAM-MCP.md) beschreibt die Bedienung. Lokale Tresore kontaktieren keinen Teamdienst. Es wird kein öffentlicher Teamdienst bereitgestellt.
 
 ## Lokal ausführen
 
@@ -15,7 +15,7 @@ dotnet run --project native/team/service -- \
 curl --fail http://127.0.0.1:48721/health
 ```
 
-Der Dienst legt `bootstrap.token` mit einem zufälligen Initialisierungsschlüssel im privaten Datenverzeichnis an. Er erlaubt ausschließlich das Anlegen eines neuen gemeinsamen Bestands. Mitgliedertoken und Einladungstoken sind getrennte, vom Client erzeugte Zufallswerte. Ein Client muss seine Identität und den Mitgliedertoken vor dem ersten Netzaufruf im lokalen verschlüsselten Zustand sichern. Es gibt noch keine administrative Bedienoberfläche; die Tests führen den vollständigen Protokollablauf aus. Token niemals als Prozessargument oder URL-Parameter übergeben.
+Der Dienst legt `bootstrap.token` mit einem zufälligen Initialisierungsschlüssel im privaten Datenverzeichnis an. Er erlaubt ausschließlich das Anlegen eines neuen gemeinsamen Bestands. Mitgliedertoken und Einladungstoken sind getrennte, vom Client erzeugte Zufallswerte. Ein Client muss seine Identität und den Mitgliedertoken vor dem ersten Netzaufruf im lokalen verschlüsselten Zustand sichern. Mitglieder und Einladungen verwaltet die Administration in der Desktop-App. Token niemals als Prozessargument oder URL-Parameter übergeben.
 
 HTTP bindet ausschließlich an eine wörtliche Loopback-IP, einschließlich IPv6. Für andere Bindungen ist HTTPS mit einem konfigurierten Zertifikat erforderlich, beispielsweise `--urls https://0.0.0.0:48721 --Kestrel:Certificates:Default:Path /pfad/server.pfx`. Ein erforderliches Zertifikatspasswort über die geschützte Dienstkonfiguration bereitstellen. `Kestrel:Endpoints` wird abgewiesen, damit diese Konfiguration die Bindungsprüfung nicht umgeht. Der Client benötigt eine HTTPS-Dienstwurzel ohne Anmeldedaten, Pfad, Query oder Fragment; nur wörtliche Loopback-IPs erlauben HTTP. Er folgt keinen Weiterleitungen, benutzt keine Proxy-Umgebungsvariablen und prüft Zertifikate mit dem normalen Betriebssystemvertrauen.
 
@@ -26,6 +26,8 @@ HTTP bindet ausschließlich an eine wörtliche Loopback-IP, einschließlich IPv6
 | `POST /v1/teams` | Initialisierungsschlüssel; erster Benutzer wird Administration |
 | `GET /v1/teams/{id}` | aktives Mitglied |
 | `GET /v1/teams/{id}/head` | aktives Mitglied; Revision und Mitglieder ohne vollständigen Datenbestand |
+| `GET /v1/teams/{id}/history` | Aktives Mitglied, nur Metadaten von Revisionen während der eigenen Mitgliedschaft |
+| `GET /v1/teams/{id}/history/{revision}` | Aktuelle Administration mit damaliger Mitgliedschaft, liefert die verschlüsselte Revision |
 | `PUT /v1/teams/{id}` | Bearbeitung oder Administration; `If-Match` |
 | `POST /v1/teams/{id}/invitations` | Administration; `If-Match` |
 | `POST /v1/teams/{id}/invitations/{invitation}/accept` | Einladungstoken und zugehöriger öffentlicher Empfänger |
@@ -44,11 +46,15 @@ GET liefert ein starkes ETag wie `"5"`. Schreiben verlangt genau diese kanonisch
 
 ## Grenzen und Lebenszyklus
 
+Bei Änderungen speichert der Dienst die bisherige age-Datei unter `team-<id>.json.age-<revision>`. Der Verlauf umfasst bis zu zwölf vorherige Revisionen. Zur Wiederherstellung lädt der Client die ausgewählte Revision, entschlüsselt und prüft den Datenbestand und verschlüsselt ihn für die aktuelle Empfängerliste. Der Dienst verlangt für einen Schreibvorgang mit `restoredFrom` die Administrationsrolle und den aktuellen Stand in `If-Match`. Er verwaltet die Metadaten der Änderungen einschließlich Mitgliedsname, Zeitpunkt und Quellrevision. Bei bestehenden Bereichen beginnt der Verlauf mit der ersten Änderung nach dem Dienstupdate. Plane pro Bereich zusätzlich bis zu zwölf verschlüsselte Datenbestände ein.
+
 - 40 MB Klartext, 41 MB age-Bestand, 56 MB JSON-Anfrage/-Antwort. Bis zu 64 aktive Mitglieder einschließlich offener Einladungen. Historische Mitgliedschaften und Einladungen sind ebenfalls begrenzt.
-- Vier gleichzeitig bearbeitete Anfragen, keine Warteschlange; Überlast ergibt 429. Keine automatischen Schreibwiederholungen im HTTP-Client. Abbruch und ein 20-Sekunden-Zeitlimit umfassen auch das Lesen der Antwort; Abbruch beendet den Verschlüsselungshelfer.
+- Der Zugriffsschlüssel wird geprüft, bevor der Dienst den Anfrageinhalt liest. Ohne gültigen Schlüssel endet eine Anfrage sofort mit 401 und belegt keinen Verarbeitungsplatz. Anfrageinhalte müssen mit mindestens 4 KB/s eintreffen.
+- Je IP-Adresse vier gleichzeitig bearbeitete Anfragen, insgesamt acht mit einer Warteschlange für acht weitere; Überlast ergibt 429.
+- Dienstfehler (500) protokolliert der Dienst mit Fehlertyp, Aufrufstelle und einer zufälligen Fehler-ID, aber ohne Fehlermeldung und ohne übermittelte Werte. Die Fehler-ID steht in der Antwort (`X-Error-Id`) und in der Meldung der App, damit Betreiber den Protokolleintrag finden. `/health` meldet die Version des Dienstes. Keine automatischen Schreibwiederholungen im HTTP-Client. Abbruch und ein 20-Sekunden-Zeitlimit umfassen auch das Lesen der Antwort; Abbruch beendet den Verschlüsselungshelfer.
 - Exklusive Betriebssystem-Dateisperre pro Dienstverzeichnis; private Dateien/Verzeichnis auf Unix; keine symbolischen Dateiverweise. Atomare Speicherung mit vorheriger verschlüsselter Revision. Beschädigte Hauptdateien werden als Dienstfehler abgewiesen und niemals still aus einer älteren Revision ersetzt.
 - Geheimnisse reisen zum Rust-Helfer nur über anonyme Pipes. Fehler geben keine übermittelten Werte aus. Temporäre Bytepuffer werden soweit möglich geleert; dies ist keine Garantie vollständiger Speicherbereinigung verwalteter Zeichenketten.
-- Die Linux-Bedienung ist mit zwei tatsächlichen Frontends geprüft. Weitere Paket-/Plattformabnahme und die vollständige abschließende Bedienprüfung bleiben offen. Der bestehende MCP-Berechtigungsumfang wird nicht erweitert.
+- Für gezielte MCP-Leserechte prüft das Backend auch vor jeder Datenweitergabe die aktuelle Mitgliedschaft. Aus einer ausdrücklich gewählten Offline-Kopie kann keine solche Freigabe erteilt werden.
 
 ## Native Backend-Anbindung
 
@@ -70,13 +76,15 @@ Die App-Leiste zeigt den ausgewählten Bestand, Verbindung und Rolle. Unter **Ve
 
 Für einen neuen gemeinsamen Bestand **Gemeinsamen Bereich erstellen** wählen. Adresse und Initialisierungsschlüssel stammen von eurer Administration. Standardmäßig startet der Bestand leer. Das Kopieren des lokalen Bestands einschließlich privater Schlüssel verlangt eine ausdrückliche Bestätigung.
 
-Unter **Arbeitsbereiche → Support-Inventar freigeben** entsteht ein separater verschlüsselter Teambestand. Wähle die Server, zusätzliche Inventarfelder und bei Bedarf einzelne Notizen. Die Vorschau zeigt Namen, Adressen, Ports, Protokolle sowie die ausgewählten Feldwerte und vollständigen Notiztexte. Prüfe die Texte auf vertrauliche Angaben und bestätige die Freigabe. SSH-Schlüssel, gespeicherte Zugangsdaten, Git-Repositories und Anhänge bleiben im lokalen Bestand. Spätere Änderungen am lokalen Inventar werden nicht automatisch in die freigegebene Kopie übernommen.
+Unter **Arbeitsbereiche → Gruppe für Kunden oder Server anlegen** entsteht ein separater verschlüsselter Teambestand. Wähle den Kunden, einzelne Server, zusätzliche Inventarfelder und bei Bedarf einzelne Notizen. Die Vorschau zeigt Namen, Adressen, Ports, Protokolle sowie die ausgewählten Feldwerte und vollständigen Notiztexte. Prüfe die Texte auf vertrauliche Angaben und bestätige die Freigabe. SSH-Schlüssel, gespeicherte Zugangsdaten, Git-Repositories und Anhänge bleiben im lokalen Bestand. Spätere Änderungen am lokalen Inventar werden nicht automatisch in die freigegebene Kopie übernommen.
 
 Für einen Beitritt zuerst **Zugang zum Beitreten vorbereiten** wählen und den öffentlichen Empfangsschlüssel an die einladende Person geben. Diese erstellt im gewählten gemeinsamen Bestand eine Einladung mit Rolle und Ablauf. **Einladungscode anzeigen** zeigt den Code für 15 Sekunden; Kopieren ist auf 30 Sekunden begrenzt. Der Beitretende fügt den Code beim vorbereiteten Zugang ein und prüft vor dem Bestätigen die angezeigte Adresse des Teamdienstes. Eine nachträglich geänderte Eingabe erfordert eine neue Prüfung.
 
 Gemeinsame Datenformulare sichern vor der ersten Eingabe ihre ursprüngliche Basis. Hintergrundaktualisierungen verändern die Eingaben nicht. Bei einem widersprüchlichen Schreibversuch bleibt das Formular geöffnet und der Entwurf dauerhaft verschlüsselt gespeichert. **Gespeicherten Entwurf prüfen** führt zum Vergleich; bei jedem widersprüchlichen Feld ist eine ausdrückliche Auswahl erforderlich. Unterschiedliche Felder bleiben gemeinsam erhalten. Die App zeigt im Vergleich keine Geheimnisse an.
 
-Arbeitsbereichswechsel bereinigen angezeigte Geheimnisse, eigene Clipboard-Werte, Suche und alte Sitzungen. Eine bekannte entzogene Mitgliedschaft beendet die Verbindungen, blendet Geheimnisse aus und schaltet den gemeinsamen Bestand schreibgeschützt. Bereits empfangene Daten können weiterhin nicht technisch zurückgerufen werden.
+Arbeitsbereichswechsel bereinigen angezeigte Geheimnisse, eigene Clipboard-Werte, Suche und laufende SSH- und VNC-Sitzungen. Eine bekannte entzogene Mitgliedschaft beendet diese Verbindungen, blendet Geheimnisse aus und schaltet den gemeinsamen Bestand schreibgeschützt. Bereits empfangene Daten können weiterhin nicht technisch zurückgerufen werden.
+
+Separat gestartete RDP-Clients und Guacamole laufen unabhängig von der App weiter. Entziehe bei Bedarf auch die Berechtigungen auf den Zielsystemen und im Portal. Bei einer vollständigen Freigabe wird der Guacamole-Link mit dem jeweiligen Server geteilt. Bei einer ausgewählten Gruppe ist der Link optional.
 
 ## Reproduzierbare Prüfung
 

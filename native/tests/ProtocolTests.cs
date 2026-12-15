@@ -7,6 +7,16 @@ namespace Organizer;
 public static class ProtocolTests
 {
     public const string Master = "ui-test-passphrase-only";
+
+    internal static void UseTestRuntime(ProcessStartInfo start)
+    {
+        // A self-contained test package has its own runtime alongside the workers.
+        // Only a shared framework has the <root>/shared/Microsoft.NETCore.App/<version> layout.
+        var runtime = new DirectoryInfo(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory());
+        if (runtime.Parent is { Name: "Microsoft.NETCore.App", Parent: { Name: "shared", Parent: { } root } })
+            start.Environment["DOTNET_ROOT"] = root.FullName;
+    }
+
     // Test executable only: malformed response, followed by an observable stdin EOF.
     public static async Task FaultBackend(string directory)
     {
@@ -108,7 +118,7 @@ public static class ProtocolTests
                 StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = new UTF8Encoding(false)
             };
             start.ArgumentList.Add("--data-dir"); start.ArgumentList.Add(directory);
-            start.Environment["DOTNET_ROOT"] = new DirectoryInfo(Path.GetDirectoryName(typeof(object).Assembly.Location)!).Parent!.Parent!.Parent!.FullName;
+            UseTestRuntime(start);
             using var process = Process.Start(start)!;
             var stderr = process.StandardError.ReadToEndAsync();
             using var responses = new BoundedLineReader(process.StandardOutput, Protocol.NativeFrameLimit);

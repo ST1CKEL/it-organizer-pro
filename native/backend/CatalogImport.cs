@@ -187,7 +187,7 @@ public sealed class CatalogImport(Workspace workspace)
             var matches = d.Servers.Where(s => s.Id == input.Id
                 || s.Name.Equals(input.Name, StringComparison.OrdinalIgnoreCase)
                 || (s.Host.Equals(input.Host, StringComparison.OrdinalIgnoreCase)
-                    && s.Port == (input.Port ?? 22) && s.User == (input.User ?? "")
+                    && s.Port == (input.Port ?? Server.DefaultPort(input.Protocol)) && s.User == (input.User ?? "")
                     && s.Protocol == (input.Protocol ?? "SSH"))).ToList();
             if (matches.Count > 1) throw new InvalidDataException("Serverzuordnung mehrdeutig: " + input.Name);
             var s = matches.SingleOrDefault();

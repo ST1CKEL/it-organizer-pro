@@ -1,4 +1,5 @@
 """Exercise the release CLI with a disposable publisher identity and native package metadata."""
+
 import base64
 import hashlib
 import io
@@ -34,8 +35,8 @@ class ReleaseTest(unittest.TestCase):
         self.public = self.secret.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
         packet = base64.b64encode(b"Ed" + self.key_id + self.public)
         public = base64.b64encode(b"untrusted comment: test public key\n" + packet + b"\n").decode()
-        conf = self.root / "src-tauri/tauri.conf.json"
-        conf.parent.mkdir()
+        conf = self.root / "classic/src-tauri/tauri.conf.json"
+        conf.parent.mkdir(parents=True)
         conf.write_text(json.dumps({"plugins": {"updater": {"pubkey": public}}}))
         self.linux = self.root / "test.tar.gz"
         with tarfile.open(self.linux, "w:gz") as archive:
@@ -49,18 +50,35 @@ class ReleaseTest(unittest.TestCase):
 
     def sign(self, package, comment, wrapped=False):
         raw = self.secret.sign(hashlib.blake2b(package.read_bytes()).digest())
-        text = b"\n".join([b"untrusted comment: test",
-                           base64.b64encode(b"ED" + self.key_id + raw),
-                           b"trusted comment: " + comment.encode(),
-                           base64.b64encode(self.secret.sign(raw + comment.encode())), b""])
+        text = b"\n".join(
+            [
+                b"untrusted comment: test",
+                base64.b64encode(b"ED" + self.key_id + raw),
+                b"trusted comment: " + comment.encode(),
+                base64.b64encode(self.secret.sign(raw + comment.encode())),
+                b"",
+            ]
+        )
         signature = package.with_suffix(".sig")
         signature.write_bytes(base64.b64encode(text) if wrapped else text)
         return signature
 
     def cli(self, *artifacts):
-        return subprocess.run([sys.executable, self.script, "--output", self.root / "out",
-                               "--version", "1.2.0", "--notes", "Updateprüfung", *artifacts],
-                              text=True, capture_output=True)
+        return subprocess.run(
+            [
+                sys.executable,
+                self.script,
+                "--output",
+                self.root / "out",
+                "--version",
+                "1.2.0",
+                "--notes",
+                "Updateprüfung",
+                *artifacts,
+            ],
+            text=True,
+            capture_output=True,
+        )
 
     def test_signed_archives_form_one_immutable_multi_platform_release(self):
         windows = self.root / "windows-x64.zip"
@@ -95,8 +113,10 @@ class ReleaseTest(unittest.TestCase):
         mac = self.root / "macos-arm64.zip"
         with zipfile.ZipFile(mac, "w") as archive:
             archive.writestr("macos-arm64/build-status.json", '{"version":"1.2.0","platform":"macos-arm64"}')
-            archive.writestr("macos-arm64/IT-Organizer Pro.app/Contents/Info.plist",
-                             plistlib.dumps({"LSMinimumSystemVersion": "15.0"}))
+            archive.writestr(
+                "macos-arm64/IT-Organizer Pro.app/Contents/Info.plist",
+                plistlib.dumps({"LSMinimumSystemVersion": "15.0"}),
+            )
         sig = self.sign(mac, "it-organizer-pro 1.2.0 macos aarch64")
         result = self.cli("--artifact", "macos", "aarch64", mac, sig)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -104,7 +124,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(release["artifacts"][0]["minimum_os_version"], "15.0")
 
     def test_existing_native_and_release_public_keys_match(self):
-        conf = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text())
+        conf = json.loads((ROOT / "classic/src-tauri/tauri.conf.json").read_text())
         packet = base64.b64decode(conf["plugins"]["updater"]["pubkey"]).splitlines()[1].decode()
         self.assertIn(f'PublicKey = "{packet}"', (ROOT / "native/backend/Updates.cs").read_text())
 

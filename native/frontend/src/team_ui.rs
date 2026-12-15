@@ -16,6 +16,7 @@ pub(super) struct Teams {
     pub prepare_create: bool,
     pub prepare_inventory: bool,
     pub comparison: Option<Value>,
+    pub history: Option<Value>,
     pub choices: BTreeMap<String, String>,
     pub comparison_entries: bool,
     pub detail: Option<comparison_ui::Detail>,
@@ -100,7 +101,9 @@ pub(super) fn data_mutation(method: &str) -> bool {
             | "save-repository"
             | "remove-repository"
             | "save-vnc-profile"
+            | "save-rdp-profile"
             | "save-credential"
+            | "apply-vault-import"
             | "delete-credential"
             | "assign-key"
             | "generate-key"
@@ -119,6 +122,7 @@ pub(super) fn data_mutation(method: &str) -> bool {
             | "team-invite"
             | "team-revoke-member"
             | "team-cancel-invitation"
+            | "team-restore-revision"
     )
 }
 pub(super) fn lease_required(method: &str) -> bool {
@@ -412,15 +416,69 @@ impl App {
                 if !s(&context, "pending").is_empty() {
                     self.team_recovery(ui, &context);
                 }
+                ui.horizontal_wrapped(|ui| {
+                    let plan = &self.snapshot["settings"];
+                    if s(plan, "backupDirectory").is_empty() {
+                        ui.weak("Für diese Gruppe ist auf diesem Gerät keine automatische Sicherung eingerichtet.");
+                    } else {
+                        ui.weak(format!("Automatische Sicherung alle {} Stunden bei geöffnetem Bereich.", plan["backupHours"]));
+                    }
+                    if ui.link("Sicherungsplan öffnen").clicked() {
+                        self.section = Section::Settings;
+                        self.settings_page = settings_ui::Page::Backups;
+                    }
+                });
             });
             ui.add_space(12.0);
             workspace_panel(ui, |ui| self.workspace_members(ui, &context));
+            ui.add_space(12.0);
+            workspace_panel(ui, |ui| self.workspace_history(ui, &context));
+        }
+    }
+
+    fn workspace_history(&mut self, ui: &mut egui::Ui, context: &Value) {
+        design::section_heading(ui, Icon::Folder, "Änderungsverlauf");
+        ui.weak("Der Teamdienst hält bis zu zwölf frühere Stände verschlüsselt vor. Sichtbar sind nur Revisionen seit deinem Beitritt.");
+        if ui.add_enabled(context["connection"] == "online", egui::Button::new("Verlauf laden")).clicked() {
+            self.call("team-history", json!({}));
+        }
+        let Some(history) = &self.teams.history else { return };
+        if history["contextId"] != context["id"] || history["revision"] != context["revision"] {
+            ui.weak("Der Bestand hat sich geändert. Verlauf erneut laden.");
+            return;
+        }
+        let admin = context["role"] == "admin" && self.can_edit();
+        for change in list(history, "entries") {
+            let revision = &change["revision"];
+            let action = match s(&change, "action").as_str() {
+                "write" => "Bestand geändert".into(),
+                "create" => "Bereich erstellt".into(),
+                "invite" => "Einladung ausgestellt".into(),
+                "join" => "Beitritt".into(),
+                "revoke" => "Zugang entzogen".into(),
+                "cancel" => "Einladung abgebrochen".into(),
+                "restore" => format!("Revision {} wiederhergestellt", change["restoredFrom"]),
+                _ => "Früherer Stand".into(),
+            };
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(format!("Revision {revision}"));
+                ui.label(action);
+                ui.weak(format!("{}  {}", s(&change, "member"), s(&change, "at")));
+                if *revision == context["revision"] {
+                    ui.strong("Aktuell");
+                } else if admin && button(ui, &format!("restore-{revision}"), "Wiederherstellen…").clicked() {
+                    self.form = Some(Form::new("Revision wiederherstellen", "team-restore-revision")
+                        .args(json!({"revision":revision, "contextId":context["id"], "baseRevision":context["revision"]}))
+                        .confirm(&format!("Den gesamten Bereich durch Revision {revision} ersetzen? Auch frühere Passwörter und Schlüssel werden für alle heutigen Mitglieder und offenen Einladungen verfügbar. Die Mitgliedschaft bleibt erhalten. Der Dienst legt eine neue Revision an.")));
+                }
+            });
         }
     }
 
     fn workspace_setup(&mut self, ui: &mut egui::Ui, context: &Value) {
         design::section_heading(ui, Icon::Users, "Gemeinsame Arbeitsbereiche");
-        ui.weak("Lokale Bestände bleiben auf diesem Gerät. Gemeinsame Bestände verwenden einen von euch betriebenen Teamdienst.");
+        ui.weak("Lege je Kunde oder Server eine eigene Gruppe an. Jeder Bereich hat eigene Schlüssel, Mitglieder und Rollen. Änderungen werden innerhalb des Bereichs synchronisiert.");
         ui.add_space(4.0);
         let actions = |ui: &mut egui::Ui| {
             let create = design::primary_icon(ui, Icon::Plus, "Gemeinsamen Bereich erstellen");
@@ -431,7 +489,7 @@ impl App {
                 self.call("team-prepare", json!({}));
             }
             if context["shared"] != true
-                && button(ui, "prepare-inventory", "Support-Inventar freigeben").clicked()
+                && button(ui, "prepare-inventory", "Gruppe für Kunden oder Server anlegen").clicked()
             {
                 self.teams.prepare_create = true;
                 self.teams.prepare_inventory = true;
@@ -605,7 +663,7 @@ impl App {
         let retry = profile["pending"] == "create";
         let inventory = std::mem::take(&mut self.teams.prepare_inventory) && !retry;
         let kind = if retry { Kind::ReadOnly } else { Kind::Text };
-        let mut form = Form::new(if inventory {"Support-Inventar freigeben"} else {"Gemeinsamen Arbeitsbereich erstellen"}, "team-create")
+        let mut form = Form::new(if inventory {"Kunden- oder Servergruppe anlegen"} else {"Gemeinsamen Arbeitsbereich erstellen"}, "team-create")
             .args(json!({"profileId":profile["id"]}))
             .field("address", "Adresse des Teamdienstes", s(profile,"address"), kind.clone())
             .field("name", "Name des Arbeitsbereichs", if retry {s(profile,"name")} else {String::new()}, kind.clone())
@@ -614,7 +672,7 @@ impl App {
         if inventory {
             form.inventory = Some(Default::default());
             form = form.confirm("Die geprüften Daten als eigenständigen verschlüsselten Arbeitsbereich beim angegebenen Teamdienst freigeben.");
-            form.notice = Some("Wähle die lokalen Server, Felder und Notizen für das Supportteam aus. Es entsteht eine einmalige Kopie. Zugangstresor, Schlüssel, Anhänge, Git-Zuordnungen und Protokolle sind ausgeschlossen.".into());
+            form.notice = Some("Die Gruppe startet mit einer einmaligen Kopie der Auswahl. Lade danach Mitglieder mit der passenden Rolle ein. Zugangstresor, Schlüssel, Anhänge, RDP-Anmeldeprofile, Git-Zuordnungen und Protokolle bleiben lokal.".into());
         } else if retry && profile["pendingInventory"] == true {
             form = form.confirm("Die bereits geprüfte und verschlüsselte Inventarkopie beim angezeigten Teamdienst erneut einreichen.");
             form.notice = Some("Der erste Versuch blieb unbestätigt. Prüfe die Dienstadresse und gib den Initialisierungsschlüssel erneut ein.".into());
@@ -643,9 +701,13 @@ impl App {
         );
         ui.label("Der Entwurf bleibt verschlüsselt erhalten. Eine unterbrochene Verbindung kann nach einer bereits erfolgten Speicherung auftreten.");
         let kind = s(context, "pending");
+        let revision = context["pendingDetails"]["restoredFrom"].as_u64().unwrap_or(0);
+        if revision != 0 {
+            ui.label(format!("Wiederherstellung von Revision {revision}. Bei einem Konflikt den Entwurf verwerfen und im aktuellen Verlauf neu bestätigen."));
+        }
         ui.horizontal_wrapped(|ui| {
             if ui.button("Erneut prüfen").clicked() { self.call("team-retry", json!({})); }
-            if kind == "write" && button(ui,"compare","Änderungen vergleichen").clicked() { self.call("team-compare", json!({})); }
+            if kind == "write" && revision == 0 && button(ui,"compare","Änderungen vergleichen").clicked() { self.call("team-compare", json!({})); }
             if kind != "write" && ui.button("Mitgliederänderung erneut bestätigen").clicked() {
                 self.form = Some(Form::new("Mitgliederänderung erneut prüfen", "team-retry").args(json!({"rebaseMembership":true}))
                     .confirm(&format!("Die Mitgliederänderung für {} mit dem aktuellen Dienststand erneut versuchen. Andere Bestandsänderungen bleiben erhalten.",s(&context["pendingDetails"],"name"))));

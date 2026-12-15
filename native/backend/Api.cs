@@ -8,19 +8,22 @@ public sealed class Api(Workspace workspace)
 {
     static readonly HashSet<string> DataMutations = new(StringComparer.Ordinal)
     {
+        "apply-vault-import",
         "save-server", "archive-server", "favorite", "save-note", "archive-note", "attach", "remove-attachment",
-        "save-repository", "remove-repository", "save-vnc-profile", "save-credential", "delete-credential", "assign-key",
+        "save-repository", "remove-repository", "save-vnc-profile", "save-rdp-profile", "save-credential", "delete-credential", "assign-key",
         "generate-key", "import-key", "save-key", "archive-key", "delete-key", "rotate-key", "apply-import", "import-ssh",
         "save-reminder", "complete-reminder", "delete-reminder", "save-template", "delete-template",
-        "team-invite", "team-revoke-member", "team-cancel-invitation",
+        "team-invite", "team-revoke-member", "team-cancel-invitation", "team-restore-revision",
     };
     public Workspace Workspace { get; } = workspace;
     readonly Updates updates = new(workspace);
 
     public RemoteSessions Remote { get; } = new(workspace);
+    readonly VaultImports vaultImports = new();
 
     public void ClearPreviews()
     {
+        vaultImports.Clear();
         previews.Clear();
         Remote.Dispose();
     }
@@ -60,6 +63,16 @@ public sealed class Api(Workspace workspace)
                 systemLock = Monitor?.Status(),
                 backupError = Workspace.BackupError,
             };
+        if (method == "device-unlock")
+        {
+            await Workspace.UnlockDevice(Monitor);
+            return Workspace.Snapshot();
+        }
+        if (method == "configure-device")
+        {
+            await Workspace.ConfigureDevice(S(a, "password"), B(a, "enable"));
+            return true;
+        }
         if (method == "unlock")
         {
             if (Monitor is null) Workspace.Unlock(S(a, "password"), B(a, "create"));
@@ -116,7 +129,7 @@ public sealed class Api(Workspace workspace)
             Workspace.DemandWritableTeam();
         }
         if (method is not ("activity" or "snapshot" or "team-select" or "team-refresh" or "team-prepare" or "team-create"
-            or "team-join" or "team-remove" or "change-password" or "save-settings" or "remote-close" or "revoke"))
+            or "team-join" or "team-remove" or "change-password" or "save-settings" or "remote-close" or "rdp-close" or "revoke"))
             Workspace.DemandReadableTeam();
         if (
             method
@@ -157,6 +170,10 @@ public sealed class Api(Workspace workspace)
                 return await Workspace.SelectTeam(S(a, "id") == "local" ? null : Guid.Parse(S(a, "id")), B(a, "offline"));
             case "team-refresh":
                 return await Workspace.RefreshTeam();
+            case "team-history":
+                return await Workspace.TeamHistory();
+            case "team-restore-revision":
+                return await Workspace.RestoreTeamRevision(a.GetProperty("revision").GetInt64(), B(a, "confirmed"));
             case "team-invite":
                 return await Workspace.InviteTeam(S(a, "name"), S(a, "recipient"), S(a, "role"), a.GetProperty("hours").GetInt32(), B(a, "confirmed"));
             case "team-revoke-member":
@@ -201,6 +218,9 @@ public sealed class Api(Workspace workspace)
                 {
                     var s = D<Server>(a, "server");
                     var i = d.Servers.FindIndex(x => x.Id == s.Id);
+                    if (i >= 0 && !s.HasExplicitPort)
+                        s.Port = d.Servers[i].Port;
+                    s.Rdp = i >= 0 ? d.Servers[i].Rdp : null;
                     if (
                         d.Servers.Any(x =>
                             x.Id != s.Id
@@ -213,6 +233,7 @@ public sealed class Api(Workspace workspace)
                         d.Servers.Add(s);
                     else
                         d.Servers[i] = s;
+                    RdpProfiles.Check(d, clearInvalid: true);
                     Broker.RevokeServer(s.Id);
                     return s.Id;
                 });
@@ -221,6 +242,7 @@ public sealed class Api(Workspace workspace)
                 {
                     var s = Find(d, S(a, "id"));
                     s.Archived = !s.Archived;
+                    RdpProfiles.Check(d, clearInvalid: true);
                     History(s, s.Archived ? "Server archiviert" : "Server wiederhergestellt");
                     Broker.RevokeServer(s.Id);
                     return true;
@@ -258,15 +280,16 @@ public sealed class Api(Workspace workspace)
             case "attach":
                 return Workspace.Change(d =>
                 {
-                    var path = S(a, "path");
-                    CryptoStore.SafePath(path);
+                    // The attachment keeps the name the person chose, even when it is a link.
+                    var chosen = S(a, "path");
+                    var path = CryptoStore.UserFile(chosen);
                     if (new FileInfo(path).Length is <= 0 or > 5_000_000)
                         throw new InvalidDataException("Anhang darf höchstens 5 MB groß sein.");
                     var n = Find(d, S(a, "serverId")).Notes.Single(n => n.Id == S(a, "noteId"));
                     var id = Guid.NewGuid().ToString("N");
                     var bytes = File.ReadAllBytes(path);
-                    d.Attachments[id] = new(Path.GetFileName(path), bytes);
-                    n.Attachments.Add(new(id, Path.GetFileName(path), bytes.Length));
+                    d.Attachments[id] = new(Path.GetFileName(chosen), bytes);
+                    n.Attachments.Add(new(id, Path.GetFileName(chosen), bytes.Length));
                     return id;
                 });
             case "export-attachment":
@@ -318,6 +341,8 @@ public sealed class Api(Workspace workspace)
                         ? requestId.GetUInt64()
                         : 0UL,
                 };
+            case "save-rdp-profile":
+                return Workspace.Change(d => Workspace.Rdp.SaveProfile(d, a));
             case "save-vnc-profile":
             {
                 var result = Workspace.Change(d =>
@@ -328,7 +353,7 @@ public sealed class Api(Workspace workspace)
                         profile.CredentialId.Length > 0
                         && !d.Credentials.Any(c =>
                             c.Id == profile.CredentialId
-                            && c.ServerId == server.Id
+                            && c.AssignedTo(server.Id)
                             && c.Kind == "password"
                         )
                     )
@@ -349,33 +374,23 @@ public sealed class Api(Workspace workspace)
                 return result;
             }
             case "save-credential":
+                return Workspace.Change(d => VaultSecurity.Save(d, a));
+            case "preview-vault-import":
+                return vaultImports.Preview(Workspace, S(a, "path"));
+            case "apply-vault-import":
+                return vaultImports.Apply(Workspace, S(a, "id"), B(a, "confirmed"));
+            case "reveal-credential":
+                return Workspace.Read(d => VaultSecurity.Reveal(d.Credentials.Single(c => c.Id == S(a, "id")), a));
+            case "totp-code":
+                return Workspace.Read(d => Authenticator.At(d.Credentials.Single(c => c.Id == S(a, "id")).Totp,
+                    DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+            case "delete-credential":
                 return Workspace.Change(d =>
                 {
-                    var c = D<Credential>(a, "credential");
-                    var i = d.Credentials.FindIndex(x => x.Id == c.Id);
-                    if (i >= 0 && c.Secret.Length == 0)
-                        c.Secret = d.Credentials[i].Secret;
-                    if (c.ServerId.Length > 0)
-                    {
-                        var s = Find(d, c.ServerId);
-                        if (
-                            c.RepositoryId.Length > 0
-                            && !s.Repositories.Any(r => r.Id == c.RepositoryId)
-                        )
-                            throw new InvalidDataException(
-                                "Repository gehört nicht zum ausgewählten Server."
-                            );
-                    }
-                    if (i < 0)
-                        d.Credentials.Add(c);
-                    else
-                        d.Credentials[i] = c;
-                    return c.Id;
+                    var removed = d.Credentials.RemoveAll(c => c.Id == S(a, "id"));
+                    RdpProfiles.Check(d, clearInvalid: true);
+                    return removed;
                 });
-            case "reveal-credential":
-                return Workspace.Read(d => d.Credentials.Single(c => c.Id == S(a, "id")).Secret);
-            case "delete-credential":
-                return Workspace.Change(d => d.Credentials.RemoveAll(c => c.Id == S(a, "id")));
             case "assign-key":
                 return Workspace.Change(d =>
                 {
@@ -414,8 +429,8 @@ public sealed class Api(Workspace workspace)
             }
             case "import-key":
             {
-                var path = S(a, "path");
-                CryptoStore.SafePath(path);
+                var chosen = S(a, "path");
+                var path = CryptoStore.UserFile(chosen);
                 if (new FileInfo(path).Length is <= 0 or > 1000000)
                     throw new InvalidDataException("Schlüsseldatei ist zu groß.");
                 var text = File.ReadAllText(path);
@@ -423,8 +438,8 @@ public sealed class Api(Workspace workspace)
                     ? new KeyMaterial(text, S(a, "password"))
                     : null;
                 var key = material is null
-                    ? Keys.Public(text, S(a, "name", Path.GetFileName(path)))
-                    : Keys.Parse(text, material.Passphrase, S(a, "name", Path.GetFileName(path)));
+                    ? Keys.Public(text, S(a, "name", Path.GetFileName(chosen)))
+                    : Keys.Parse(text, material.Passphrase, S(a, "name", Path.GetFileName(chosen)));
                 return SaveKey(key, material, a);
             }
             case "save-key":
@@ -527,6 +542,7 @@ public sealed class Api(Workspace workspace)
             {
                 var d = Workspace.Clone();
                 var s = Find(d, S(a, "id"));
+                s.Rdp = null; // A single-server export cannot preserve the trusted gateway and password bindings.
                 var ids = s.Repositories.Select(r => r.KeyId).Append(s.KeyId).ToHashSet();
                 var attachmentIds = s
                     .Notes.SelectMany(n => n.Attachments)
@@ -544,6 +560,12 @@ public sealed class Api(Workspace workspace)
                 {
                     pack.PrivateKeys = d.PrivateKeys.Where(x => ids.Contains(x.Key)).ToDictionary();
                     pack.Credentials = d.Credentials.Where(c => c.ServerId == s.Id).ToList();
+                    foreach (var credential in pack.Credentials)
+                    {
+                        credential.ServerIds = null;
+                        credential.PasswordHistory = null;
+                        credential.Totp = null;
+                    }
                 }
                 CryptoStore.Export(pack, S(a, "path"), S(a, "password"));
                 return true;
@@ -601,6 +623,8 @@ public sealed class Api(Workspace workspace)
                     s.Name = S(a, "name");
                     s.Host = "";
                     s.Vnc = null;
+                    s.Rdp = null;
+                    s.GuacamoleUrl = null;
                     s.KeyId = "";
                     s.Notes = [];
                     s.Repositories = [];
@@ -672,24 +696,37 @@ public sealed class Api(Workspace workspace)
                 return await Broker.Scan(S(a, "id"));
             case "host-confirm":
                 return Broker.Confirm(S(a, "scanId"), S(a, "fingerprint"), B(a, "confirmed"));
+            case "clear-recent":
+                Workspace.ClearRecent();
+                return true;
             case "ssh-open":
-                return await Remote.OpenSsh(
+                return await Workspace.Connected(S(a, "id"), "SSH", Remote.OpenSsh(
                     S(a, "id"),
                     a.TryGetProperty("columns", out var columns) ? columns.GetInt32() : 120,
-                    a.TryGetProperty("rows", out var rows) ? rows.GetInt32() : 36
-                );
+                    a.TryGetProperty("rows", out var rows) ? rows.GetInt32() : 36,
+                    B(a, "parallel")
+                ));
+            case "sftp":
+                return await Remote.Sftp(a);
             case "ssh-resize":
                 return Remote.Resize(a);
             case "ssh-io":
                 return Remote.SshIo(a);
+            case "rdp-open":
+                return await Workspace.Connected(S(a, "id"), "RDP", Workspace.Rdp.Open(a));
+            case "rdp-io":
+                return await Workspace.Rdp.Io(a);
+            case "rdp-close":
+                return Workspace.Rdp.Close(a);
             case "vnc-open":
-                return await Remote.OpenVnc(a);
+                return await Workspace.Connected(S(a, "id"), "VNC", Remote.OpenVnc(a));
             case "vnc-io":
                 return Remote.VncIo(a);
             case "remote-close":
                 Remote.Close(
                     S(a, "kind"),
-                    a.TryGetProperty("sessionId", out _) ? S(a, "sessionId") : null
+                    a.TryGetProperty("sessionId", out _) ? S(a, "sessionId") : null,
+                    B(a, "pendingOnly")
                 );
                 return true;
             case "ssh-test":
@@ -700,8 +737,10 @@ public sealed class Api(Workspace workspace)
                 return Broker.Grant(a);
             case "grant-catalog":
                 return Broker.GrantCatalog(a);
+            case "grant-read":
+                return await Broker.GrantRead(a);
             case "revoke":
-                Broker.Revoke(S(a, "id"));
+                Broker.Revoke(S(a, "id"), audit: true);
                 return true;
             case "approve":
                 Broker.Decide(S(a, "id"), B(a, "allow"));
@@ -807,8 +846,13 @@ public sealed class Api(Workspace workspace)
     {
         var generation = Workspace.Generation;
         var revision = Workspace.CatalogRevision;
+        // The recovery copy is an internal vault file, never a user-selected import.
+        var userSelected = kind != "previous";
         var path = S(a, "path");
-        CryptoStore.SafePath(path);
+        if (userSelected)
+            path = CryptoStore.UserFile(path);
+        else
+            CryptoStore.SafePath(path);
         WorkspaceData d;
         WorkspaceStore? device = null;
         if (new FileInfo(path).Length is <= 0 or > 64_000_000)
@@ -817,12 +861,12 @@ public sealed class Api(Workspace workspace)
         {
             var header = new byte[22];
             var count = file.Read(header);
-            if (kind != "previous" && Encoding.ASCII.GetString(header, 0, count).StartsWith("age-encryption.org/"))
+            if (userSelected && Encoding.ASCII.GetString(header, 0, count).StartsWith("age-encryption.org/"))
                 d = LegacyImport.Read(path, S(a, "password"));
             else
             {
-                var envelope = CryptoStore.Read(path);
-                var key = CryptoStore.Derive(S(a, "password"), envelope.Salt);
+                var envelope = CryptoStore.Read(path, userSelected);
+                var key = CryptoStore.Derive(S(a, "password"), envelope);
                 try
                 {
                     if (kind == "previous")

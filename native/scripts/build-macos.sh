@@ -20,6 +20,8 @@ if ! "$PYTHON_BIN" -c 'import tomllib' 2>/dev/null; then
   echo 'Python ab 3.11 benötigt. PYTHON_BIN auf einen passenden Python-Pfad setzen.' >&2
   exit 1
 fi
+export PYTHON_BIN
+"$PYTHON_BIN" "$ROOT/native/scripts/collect-licenses.py" --check-locks
 # A synced Documents folder can continuously reattach FinderInfo to .app
 # directories. Keep runnable bundles outside file-provider-managed folders.
 SOURCE_REVISION="$(git -C "$ROOT" rev-parse --short HEAD)"
@@ -42,6 +44,8 @@ root, staging = map(pathlib.Path, sys.argv[1:])
 for folder in ['backend', 'team']:
     shutil.copytree(root / 'native' / folder, staging / 'source/native' / folder,
                     ignore=shutil.ignore_patterns('bin', 'obj', 'target', '__pycache__'))
+for name in ['version.txt', 'linux-version.txt']:
+    shutil.copyfile(root / 'native' / name, staging / 'source/native' / name)
 PY
 PROJECT="$STAGING/source/native/backend/Organizer.Backend.csproj"
 "$DOTNET_BIN" restore "$PROJECT" --locked-mode
@@ -49,8 +53,12 @@ PROJECT="$STAGING/source/native/backend/Organizer.Backend.csproj"
   -c Release -r "$RID" --self-contained true \
   -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true \
   -p:DebugType=None -p:DebugSymbols=false -o "$STAGING/publish"
+if [[ "${ITOP_RDP:-0}" == 1 ]]; then
+  bash "$ROOT/native/rdp/build.sh" "$STAGING/publish"
+fi
 "$CARGO_BIN" build --locked --release --manifest-path "$ROOT/native/frontend/Cargo.toml"
 "$CARGO_BIN" build --locked --release --manifest-path "$ROOT/native/migration/Cargo.toml"
+ITOP_PUBLISH_ASSETS="$STAGING/source/native/backend/obj/project.assets.json" \
 "$PYTHON_BIN" "$ROOT/native/scripts/package-ci.py" "$PLATFORM" \
   --output-root "$STAGING/package" --publish-dir "$STAGING/publish"
 # The package is complete and its ad-hoc signature verified before delivery.

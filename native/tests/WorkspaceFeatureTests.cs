@@ -117,11 +117,45 @@ public static class WorkspaceFeatureTests
                 () => Call("generate-password", new { length = 10000 }),
                 "generator bounds password length"
             );
+            const string clientUrl = "https://desktop.example.org/guacamole/#/client/MQBjAG15c3Fs";
+            bool Accepted(string url)
+            {
+                var server = new Server { Name = "URL test", Host = "192.0.2.19", GuacamoleUrl = url };
+                try { Validation.Check(new WorkspaceData { Servers = [server] }); return true; }
+                catch (InvalidDataException) { return false; }
+            }
+            string[] valid = [
+                "", clientUrl, "https://desktop.example.org/guacamole/", "https://example.org",
+                "https://desktop.example.org:8443/access/guac/#/", "http://localhost:8080/guacamole/",
+                "http://127.0.0.1:8088/guacamole/", "http://[::1]:8080/#/client/MQBhAGQ=",
+            ];
+            Check(valid.All(Accepted), "Guacamole accepts optional portals, the dashboard and client links");
+            string[] invalid = [
+                "http://example.org", "http://localhost.evil.test/", "http://127.1/", "http://2130706433/",
+                "http://127.0.0.2/", "http://[::ffff:127.0.0.1]/", "http://[0:0:0:0:0:0:0:1]/",
+                "https://@example.org/", "https://user:pass@example.org/", "https://example.org:0/",
+                "https://example.org:65536/", "https://example.org/#/settings", "https://example.org/#/client/",
+                "https://example.org/?token=test", "https://example.org/#/client/test?token=x", clientUrl + "&token=x",
+                "https://example.org/a/../b", "https://example.org/%0A", "https://example.org/#/client/../other",
+                "javascript:alert(1)", "file:///tmp/desktop", "//example.org/", "https:\\example.org",
+                "https://example.org/\n", "https://exam\tple.org/", clientUrl + new string('A', 4096),
+            ];
+            Check(!invalid.Any(Accepted), "Guacamole rejects nonlocal HTTP, credentials, parameters and invalid routes");
+            var rdp = new { name = "RDP", host = "192.0.2.21", protocol = "RDP" };
+            var rdpId = (string)(await Call("save-server", new { server = rdp }))!;
+            Server Rdp() => workspace.Clone().Servers.Single(s => s.Id == rdpId);
+            Check(Rdp().Port == 3389 && !Json.Write(Rdp()).Contains("guacamoleUrl"),
+                "RDP defaults to 3389 without adding an empty URL to existing data");
+            await Call("save-server", new { server = new { id = rdpId, rdp.name, rdp.host, rdp.protocol, port = 22, guacamoleUrl = clientUrl } });
+            await Call("save-server", new { server = new { id = rdpId, rdp.name, rdp.host, rdp.protocol, guacamoleUrl = "" } });
+            Check(Rdp().Port == 22 && Rdp().GuacamoleUrl is null,
+                "clearing the optional portal preserves an explicit RDP port when the edit omits it");
             var target = new Server
             {
                 Name = "Desktop",
                 Host = "192.0.2.20",
                 Protocol = "HTTPS",
+                GuacamoleUrl = clientUrl,
             };
             var gateway = new Server
             {
@@ -131,6 +165,13 @@ public static class WorkspaceFeatureTests
             };
             await Call("save-server", new { server = target });
             await Call("save-server", new { server = gateway });
+            await Reject(() => Call("save-server", new { server = new { target.Id, target.Name, target.Host, guacamoleUrl = "http://external.example.org/" } }),
+                "an invalid Guacamole edit is rejected before persistence");
+            workspace.Lock();
+            workspace.Unlock("feature-master-passphrase", false);
+            Check(workspace.Clone().Servers.Single(s => s.Id == target.Id).GuacamoleUrl == clientUrl
+                && !File.ReadAllText(workspace.FilePath).Contains("desktop.example.org"),
+                "the validated Guacamole link survives encrypted reopen");
             var credential = new Credential
             {
                 Name = "VNC",
@@ -222,6 +263,7 @@ public static class WorkspaceFeatureTests
                 }
             );
             var copy = workspace.Clone().Servers.Single(s => s.Name == "Desktop (2)");
+            Check(copy.GuacamoleUrl == clientUrl, "encrypted server-package import preserves a Guacamole link");
             Check(
                 copy.Vnc?.GatewayId == "unresolved",
                 "single-server import requires external gateway reselection"
@@ -242,11 +284,14 @@ public static class WorkspaceFeatureTests
             var backupKey = CryptoStore.Derive("backup-passphrase", backupEnvelope.Salt);
             var restored = CryptoStore.Decrypt(backupEnvelope, backupKey);
             CryptographicOperations.ZeroMemory(backupKey);
+            Check(restored.Servers.Single(s => s.Id == target.Id).GuacamoleUrl == clientUrl,
+                "complete backup preserves a Guacamole link");
             Check(
                 restored.Servers.Single(s => s.Id == target.Id).Vnc?.GatewayId == gateway.Id,
                 "complete backup preserves gateway references"
             );
             await Call("save-template", new { id = target.Id, name = "Template" });
+            Check(workspace.Clone().Templates.Single().GuacamoleUrl is null, "templates exclude Guacamole links");
             Check(
                 workspace.Clone().Templates.Single().Vnc is null,
                 "templates exclude VNC identities and credential references"

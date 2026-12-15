@@ -15,22 +15,41 @@ public sealed record Envelope(
 
 public static class CryptoStore
 {
-    public const int Iterations = 600000;
+    /// <summary>
+    /// PBKDF2 iterations for everything encrypted from now on. Each file records the value it was
+    /// written with, so raising it later needs no format change: files are read with their own value,
+    /// and the workspace is re-encrypted with the current value on its next unlock.
+    /// </summary>
+    public static int Iterations { get; internal set; } = 600_000;
+    // Lower values are a downgrade; higher ones would let a crafted file stall the app.
+    public const int MinimumIterations = 600_000;
+    public const int MaximumIterations = 10_000_000;
     public const string Format = "stickelbroeck-it-organizer-aes256gcm";
     public static readonly byte[] Context = Encoding.UTF8.GetBytes(Format + ":1");
 
-    public static byte[] Derive(string passphrase, byte[] salt) =>
-        Rfc2898DeriveBytes.Pbkdf2(passphrase, salt, Iterations, HashAlgorithmName.SHA256, 32);
+    public static byte[] Derive(string passphrase, byte[] salt) => Derive(passphrase, salt, Iterations);
 
-    public static byte[] Encrypt(WorkspaceData data, byte[] key, byte[] salt) => EncryptObject(data, key, salt);
+    /// <summary>Derives the key for an existing file, with the parameters it was written with.</summary>
+    public static byte[] Derive(string passphrase, Envelope envelope) => Derive(passphrase, envelope.Salt, envelope.Iterations);
 
-    public static byte[] EncryptStore(WorkspaceStore store, byte[] key, byte[] salt)
+    public static byte[] Derive(string passphrase, byte[] salt, int iterations)
     {
-        store.Check();
-        return EncryptObject(store, key, salt);
+        if (iterations is < MinimumIterations or > MaximumIterations)
+            throw new InvalidDataException("Unbekannte Schlüsselableitung.");
+        return Rfc2898DeriveBytes.Pbkdf2(passphrase, salt, iterations, HashAlgorithmName.SHA256, 32);
     }
 
-    static byte[] EncryptObject<T>(T data, byte[] key, byte[] salt)
+    /// <param name="iterations">The iterations <paramref name="key"/> was derived with; default: current.</param>
+    public static byte[] Encrypt(WorkspaceData data, byte[] key, byte[] salt, int? iterations = null) =>
+        EncryptObject(data, key, salt, iterations ?? Iterations);
+
+    public static byte[] EncryptStore(WorkspaceStore store, byte[] key, byte[] salt, int? iterations = null)
+    {
+        store.Check();
+        return EncryptObject(store, key, salt, iterations ?? Iterations);
+    }
+
+    static byte[] EncryptObject<T>(T data, byte[] key, byte[] salt, int iterations)
     {
         var plain = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(data, Json.Options);
         var nonce = RandomNumberGenerator.GetBytes(12);
@@ -43,7 +62,7 @@ public static class CryptoStore
             using var aes = new AesGcm(key, 16);
             aes.Encrypt(nonce, plain, encrypted, tag, Context);
             return Encoding.UTF8.GetBytes(
-                Json.Write(new Envelope(Format, 1, Iterations, salt, nonce, encrypted, tag))
+                Json.Write(new Envelope(Format, 1, iterations, salt, nonce, encrypted, tag))
             );
         }
         finally
@@ -55,16 +74,22 @@ public static class CryptoStore
     public static byte[] JsonSerializerBytes(WorkspaceData data) =>
         Encoding.UTF8.GetBytes(Json.Write(data));
 
-    public static Envelope Read(string path)
+    public static Envelope Read(string path) => Read(path, userSelected: false);
+
+    /// <param name="userSelected">The person picked this file to import; see <see cref="UserFile"/>.</param>
+    public static Envelope Read(string path, bool userSelected)
     {
-        SafePath(path);
+        if (userSelected)
+            path = UserFile(path);
+        else
+            SafePath(path);
         if (new FileInfo(path).Length is <= 0 or > 64_000_000)
             throw new InvalidDataException("Datei ist zu groß.");
         var e = Json.Read<Envelope>(File.ReadAllText(path));
         if (
             e.Format != Format
             || e.Version != 1
-            || e.Iterations != Iterations
+            || e.Iterations is < MinimumIterations or > MaximumIterations
             || e.Salt is null
             || e.Nonce is null
             || e.Tag is null
@@ -116,6 +141,28 @@ public static class CryptoStore
         {
             CryptographicOperations.ZeroMemory(plain);
         }
+    }
+
+    /// <summary>
+    /// Checks a file the person explicitly chose to read (key, attachment, backup to restore).
+    /// Unlike <see cref="SafePath"/>, links are followed: dotfile managers, folders moved to another
+    /// drive and cloud-synced folders commonly use them, and reading the chosen target is intended.
+    /// Returns the resolved path, which callers use for every further access.
+    /// Files the app writes or keeps in its own data directory still go through <see cref="SafePath"/>.
+    /// </summary>
+    public static string UserFile(string path)
+    {
+        if (path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Contains(".."))
+            throw new IOException("Dateipfade mit .. sind nicht erlaubt.");
+        var info = new FileInfo(Path.GetFullPath(path));
+        if (info.LinkTarget is not null)
+            info = info.ResolveLinkTarget(returnFinalTarget: true) as FileInfo
+                ?? throw new IOException("Dateiverweis zeigt nicht auf eine Datei.");
+        if (!info.Exists || info.Attributes.HasFlag(FileAttributes.Directory))
+            throw new FileNotFoundException("Datei wurde nicht gefunden.");
+        if (info.Attributes.HasFlag(FileAttributes.Device))
+            throw new IOException("Gerätedateien sind hier nicht erlaubt.");
+        return info.FullName;
     }
 
     public static void SafePath(string path)

@@ -1,0 +1,132 @@
+# Integrierter Remotedesktop
+
+[Bedienung](../README.md#remotedesktop-per-rdp) · [Prüfstand](../VALIDATION.md)
+
+Ein eigener Prozess pro Tab verwendet [FreeRDP und WinPR](https://github.com/FreeRDP/FreeRDP) 3.33 oder neuer innerhalb der Serie 3. Der geprüfte Stand ist 3.34.2. Das Backend startet nur den Helfer im eigenen Programmverzeichnis. Ohne Modul bleibt die externe Schnellverbindung verfügbar. Die stabile Updateprüfung hat weiterhin ihre feste Dateiliste. Pakete mit dem Modul sind Entwicklungsvorschauen und müssen separat entpackt werden.
+
+## Verbindung aufbauen
+
+Wähle die Verbindung passend zur Aufgabe.
+
+- **RDP-Schnellverbindung** auf der Startseite öffnet einen internen Tab. Trage Hostname oder IP-Adresse, Port (normalerweise 3389), Windows-Konto und Passwort ein. Diese Verbindung verwendet keine gespeicherten Konten und kein Gateway. Die App legt weder ein Serverprofil noch einen Passwort-Eintrag an.
+- **RDP verbinden** verwendet das Profil eines gespeicherten Servers. Öffne zuvor **Verbindungen → RDP-Profil bearbeiten**, um einen Zugang dauerhaft zuzuordnen. Ohne Zuordnung fragt die App nach Benutzer und Passwort. Unterstützt werden unter anderem `DOMÄNE\Benutzer` und `Benutzer@Domäne`.
+- **Mit Optionen verbinden …** unter **Verbindungen** lässt dich ein anderes Konto, ein separates Gateway-Konto oder ein Bildschirmlayout nur für diese Sitzung auswählen. Die Liste enthält Passwort-Einträge des jeweiligen Servers und ausdrücklich für ihn freigegebene gemeinsame Zugänge. **Einmalig eingeben** verwendet die von Hand eingegebenen Anmeldedaten.
+- **Extern öffnen** übergibt bei geeigneten Zielen lediglich Adresse und Port an einen Systemclient. Fehlt das integrierte Modul, verwendet auch die Schnellverbindung den externen Client. Dessen Einstellungen, Verlauf und Zertifikatsprüfung gelten unabhängig vom Organizer. Das Sperren des Tresors lässt eine solche Sitzung geöffnet.
+
+Aus einer bestehenden [lokalen .rdp-Datei](IMPORT.md) kannst du unter **Server hinzufügen** ein neues Formular ausfüllen. Kontrolliere das Ziel und speichere es ausdrücklich.
+
+Eine aktive Schnellverbindung lässt sich über **Sitzung → Als Server speichern …** in das Formular übernehmen. Die App füllt nur Adresse und Port aus und schlägt die Adresse als Namen vor. Prüfe bei Teamarbeit den gewählten Arbeitsbereich. Benutzer, Passwort und einmalige Zertifikatsbestätigung werden nicht übernommen. Die bisherige Sitzung bleibt ein eigener Tab.
+
+### Zertifikate und RD-Gateway
+
+Alle internen Verbindungen benötigen Netzwerkauthentifizierung (NLA). Die App prüft die Vertrauenskette und den Hostnamen. Bei unbekanntem Zielzertifikat vor dem Fortfahren alle 64 Stellen des SHA-256-Fingerabdrucks unabhängig vergleichen, etwa mit der Serverkonsole. Bei einer Abweichung abbrechen.
+
+Bei einem gespeicherten Server kannst du den geprüften Fingerabdruck im Profil bestätigen und erneut verbinden. Bei einer Schnellverbindung bestätigst du ihn einmalig und gibst das Passwort erneut ein. Die Abfrage verfällt nach fünf Minuten. Ein hinterlegter Fingerabdruck muss auch bei einem sonst vertrauenswürdigen Zertifikat exakt übereinstimmen. Bei einem Zertifikatswechsel den neuen Fingerabdruck unabhängig prüfen und anschließend das Profil aktualisieren.
+
+Für einen Zugang über HTTPS unter **Verbindungen → RD-Gateway anlegen** einen Server mit der Rolle **RD-Gateway** anlegen. Beim Gateway ein eigenes Passwort hinterlegen. Dann am Zielserver im RDP-Profil dieses Gateway und seinen Zugang auswählen. Für das Gateway ist ein regulär vertrauenswürdiges Zertifikat erforderlich. Der Fingerabdruck des Zielservers gilt ausschließlich für das Ziel. Bei einem Gateway-Fehler bricht der Aufbau ab. Die App weicht dabei nicht auf eine Direktverbindung aus.
+
+## Am Remotedesktop arbeiten
+
+Pro gespeichertem Server kann ein Tab geöffnet sein. Insgesamt sind bis zu sechs interne RDP-Sitzungen gleichzeitig möglich. Klicke in das Bild, um die Tastatur an diesen Desktop zu richten. **Sitzung → Strg+Alt+Entf** sendet die Tastenkombination an das Ziel.
+
+- **Vollbild** oder **F11** vergrößert die Ansicht. Über **Fenster** oder erneut **F11** kehrst du zurück.
+- **Bildschirme → Automatisch anpassen** fordert nach dem Vergrößern oder Verkleinern des Fensters eine passende Auflösung an. Bei einer Sitzung mit einem Monitor lässt sich die Anpassung über **Sitzung → An Fenstergröße anpassen** umschalten. Ohne Unterstützung für Display Control skaliert der Organizer das Bild lokal. Als feste Startgrößen stehen 1280 × 720 und 1920 × 1080 bereit.
+- **Zwei Monitore · je 1280 × 720** beantragt zwei nebeneinander angeordnete virtuelle Monitore beim Server. **Beide**, **Links** und **Rechts** wechseln zwischen dem Gesamtbild und den jeweiligen Hälften im selben Fenster. Unterstützt der Server nur eine zusammenhängende Arbeitsfläche, zeigen die Tasten deren Hälften. Die App verteilt keine Fenster automatisch auf physische Bildschirme.
+- **Teilen …** erscheint bei mindestens zwei verbundenen RDP-Tabs. Wähle eine zweite Sitzung für eine Ansicht nebeneinander. Über **Nur diese Sitzung** gelangst du zur Einzelansicht zurück. Das Sitzungsmenü bezieht sich auf den ausgewählten Tab. Für Aktionen am zweiten Server zuerst dessen Tab auswählen.
+
+**Sitzung → Bei Netzabbruch einmal neu verbinden** ist freiwillig und nur mit gespeichertem Serverzugang verfügbar. Nach einem erkannten Transportabbruch der aktiven Sitzung wartet die App drei Sekunden. Mit **Abbrechen** kannst du den Neuversuch verhindern. Ein einzelner erneuter Verbindungsaufbau verbraucht die Freigabe. Die App wiederholt keine abgewiesene Anmeldung. Manuell eingegebene Passwörter werden für diesen Zweck nicht aufbewahrt.
+
+**Trennen** beendet den Tab. Tresorsperre, Wechsel des Arbeitsbereichs und Beenden der App schließen die internen Verbindungen. Auf dem Ziel können die Programme nach einer Trennung weiterlaufen. Melde dich auf dem Ziel ab, wenn du dort die Windows-Sitzung beenden möchtest.
+
+### Mehrere Sitzungen verwalten
+
+**Sitzungen · N** in der Tableiste öffnet die Liste der SSH-, VNC- und RDP-Sitzungen. Suche nach Name oder Protokoll und wähle den Titel. Die Eingabetaste öffnet den ersten Treffer.
+
+- **Andere trennen …** lässt den Tab der jeweiligen Zeile geöffnet. **Alle trennen …** schließt auch Tabs, die der Suchfilter ausblendet. Prüfe vor dem Bestätigen die vollständige Liste. Bei einer zwischenzeitlichen Änderung musst du die Auswahl erneut prüfen.
+- Während einer SFTP-Übertragung bleibt das Trennen betroffener SSH-Sitzungen gesperrt. Warte laufende SSH- und VNC-Verbindungsversuche ab oder brich sie im Verbindungsfenster ab. Eine RDP-Aufnahme musst du vor dem Verwalten beenden.
+- **Nur ansehen** sperrt für diesen RDP-Tab die lokale Weiterleitung von Maus, Tastatur und Zwischenablage. Das Bild bleibt sichtbar. Die Einstellung ändert keine Berechtigungen auf dem Server. Bei geteilter Ansicht gilt sie für den ausgewählten Tab.
+- Mit **Sitzung → Tastenkombination senden** erreichst du am Ziel den Task-Manager, den Fensterwechsel, den Desktop und den Explorer. **Strg+Alt+Entf** steht direkt im Sitzungsmenü.
+
+### Text einmalig übertragen
+
+1. Prüfe den lokalen Inhalt der Zwischenablage und das Ziel. Aktiviere das gewünschte Eingabefeld auf dem Remotedesktop.
+2. Wähle **Sitzung → Text einmalig einfügen …** und bestätige die angezeigte Gegenstelle.
+3. **Einmal einfügen** überträgt die aktuelle Textzeile als Unicode-Tastatureingabe. Es sind höchstens 1024 Zeichen ohne Steuerzeichen und Zeilenumbrüche zulässig. Je nach Zielprogramm kann die Eingabe sichtbar sein.
+
+Eine dauerhafte Zwischenablagefreigabe gibt es nicht. Der Remotedesktop kann die lokale Zwischenablage weder lesen noch beschreiben. Dateien, Laufwerke, Drucker und Audio werden nicht umgeleitet.
+
+### Bildschirmfoto speichern
+
+Wähle in der ungeteilten Gesamtansicht **Sitzung → Bildschirmfoto speichern …**. Bestätige deine Berechtigung und wähle einen privaten Speicherort. Das nächste vollständige Bild des ausgewählten Remotedesktops wird als **unverschlüsselte PNG-Datei** gespeichert. Auch sichtbare Zugangsdaten können darauf erscheinen. Vorhandene Dateien bleiben unverändert.
+
+Beim Wechsel der Sitzung, bei einer Auflösungsänderung, einer Trennung oder nach fünf Sekunden ohne vollständiges Bild verfällt der Auftrag. Die App erzeugt keine automatische Bildserie und kopiert das Bild nicht in die Zwischenablage.
+
+### Aufnahme und Datenschutz
+
+Öffne die Einzelansicht des vollständigen Desktops und wähle **Sitzung → Bildschirm aufnehmen …**. Bestätige für genau diese Sitzung, dass du zur Aufnahme berechtigt bist und die erforderlichen Einwilligungen eingeholt hast. Wähle anschließend einen neuen Dateinamen an einem privaten Speicherort.
+
+**Die GIF-Datei ist unverschlüsselt und liegt außerhalb des Tresors.** Sie kann alle sichtbaren Informationen einschließlich Passwörtern und personenbezogener Daten enthalten. Vermeide während der Aufnahme vertrauliche Eingaben und öffentliche oder automatisch synchronisierte Ordner. Lösche die Datei, sobald sie nicht mehr benötigt wird. Bestehende Dateien werden nicht überschrieben.
+
+Die App zeichnet nur die Bildfläche des gewählten Remotedesktops ohne Ton auf, mit bis zu zwei Bildern pro Sekunde. **Stopp** zeigt die verstrichene Zeit und beendet die Aufnahme. Sie endet auch beim Wechsel der Sitzung, beim Teilen der Ansicht, bei einer Auflösungsänderung, beim Sperren, bei einer Trennung oder nach spätestens zehn Minuten. Ab rund 128 MiB schließt der Encoder die Datei automatisch. Eine Wiederverbindung startet keine neue Aufnahme.
+
+## Bauen
+
+Vor der Weitergabe die Hinweise in `native/rdp/PROVENANCE.md` im Quellbaum beachten. Dort sind die tatsächlich geprüften Bibliotheken, die fehlenden Lizenztexte der lokalen Windows-Vorschau, die Quellen für die GCC-Laufzeit und die Befehle zur Paketprüfung dokumentiert.
+
+Zum Übersetzen werden ein C-Compiler, Python 3, pkg-config und die Entwicklungsdateien beider Bibliotheken benötigt. Die Befehle laufen ab dem Projektstamm. Für dynamische Auflösungswechsel erkennt das Buildskript zusätzlich `freerdp-client3` ab 3.33.0 mit eingebauten Kanälen `drdynvc` und `disp`. Der Helfer lädt nur den Kanal für die Bildschirmsteuerung. Builds ohne diese Erweiterung unterstützen die Startauflösung, lokale Skalierung und die anfängliche Mehrmonitoranforderung.
+
+### Linux
+
+Auf Fedora stellen `freerdp-devel` und `libwinpr-devel` die Header bereit. Die Vorschau bindet die Bibliotheken dynamisch ein. Auf dem Zielrechner müssen die passenden Laufzeitbibliotheken verfügbar sein.
+
+```bash
+pkg-config --modversion freerdp3 winpr3
+ITOP_RDP=1 bash native/scripts/build-linux.sh
+python3 native/rdp/test_tls.py --worker native/output/linux/IT-Organizer-Pro/itop-rdp
+```
+
+Der lokale Linux-Build erkennt die Entwicklungsdateien automatisch. `ITOP_RDP=1` verlangt das Modul ausdrücklich. `ITOP_RDP=0` erzeugt ein Archiv ohne Modul. Ein bereits vorhandener Ausgabeordner kann zusätzliche Dateien behalten. Zum Vergleichen ein frisches `ITOP_OUTPUT_ROOT` wählen.
+
+### macOS
+
+`ITOP_RDP=1 bash native/scripts/build-macos.sh` baut den Helfer vor dem Signieren des lokalen Bundles. FreeRDP und WinPR müssen auf dem Entwicklungs-Mac über pkg-config auffindbar sein. Der Build setzt dieselben dynamischen Bibliotheken am Ziel voraus. Ein portables macOS-Paket mit eingebetteten Bibliotheken wurde nicht getestet.
+
+### Windows x64
+
+In einer MinGW-w64-Umgebung mit Bash kann der Helfer direkt in das frische Veröffentlichungsverzeichnis des Backends gebaut werden.
+
+```bash
+bash native/rdp/build.sh native/output/publish
+```
+
+Die benötigten DLLs dieser Toolchain und ihre Lizenztexte vor dem Aufruf von `native/scripts/package-ci.py windows-x64` ins Veröffentlichungsverzeichnis kopieren. Keine DLLs aus anderen installierten RDP-Programmen übernehmen. Die getestete Vorschau verwendet die selbst übersetzten FreeRDP- und WinPR-Bibliotheken mit den MinGW-64-Laufzeiten aus Fedora 45. Die genauen Namen der Bibliotheken hängen vom Toolchain-Build ab.
+
+Die minimale Testkonfiguration ohne dynamischen Auflösungswechsel für FreeRDP 3.34.2 verwendet die CMake-Optionen `WITH_CLIENT=OFF`, `WITH_CLIENT_COMMON=OFF`, `WITH_SERVER=OFF`, `WITH_CHANNELS=OFF`, `WITH_FFMPEG=OFF`, `WITH_AAD=OFF`, `WITH_JSON_DISABLED=ON`, `WITH_KRB5=OFF`, `WITH_SHADOW=OFF` und `USE_UNWIND=OFF`. Der Compiler setzte `__STDC_NO_THREADS__=1`. Für den Helfer wurden die Importbibliotheken `freerdp3`, `winpr3`, `ws2_32` und `crypt32` gelinkt. Die Windows-Zertifikatsprüfung nutzt den lokalen Vertrauensspeicher, die Serverauthentifizierung und die [SSL-Richtlinie der CryptoAPI](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certverifycertificatechainpolicy). Sie veranlasst keinen Onlineabruf zusätzlicher Zertifikate.
+
+Ein Windows-Build mit Display Control benötigt zusätzlich die Importbibliothek und DLL von `freerdp-client3`. Dafür die FreeRDP-Optionen `WITH_CLIENT_COMMON`, `WITH_CHANNELS`, `WITH_CLIENT_CHANNELS`, `CHANNEL_DRDYNVC_CLIENT` und `CHANNEL_DISP_CLIENT` einschalten. Bei manueller Kompilierung des Helfers `-DITOP_RDP_DISP` und `-lfreerdp-client3` ergänzen.
+
+## Sitzungsablauf
+
+Das verschlüsselte Profil enthält Referenzen auf getrennte Passwort-Einträge für Ziel und Gateway, einen optionalen SHA-256-Fingerabdruck und eine Bindung an die Endpunkte. Die Authentifizierung erfolgt per NLA. Ein vom Ziel präsentierter Fingerabdruck wird an den letzten Verbindungsversuch gebunden und kann nach einem unabhängigen Vergleich fünf Minuten lang bestätigt werden. Ein hinterlegter Fingerabdruck muss auch dann passen, wenn das Zertifikat sonst vertrauenswürdig ist. Für das Gateway ist eine gültige Vertrauenskette erforderlich.
+
+Der Prozess verwendet ausschließlich anonyme Standard-Ein- und Ausgabepipes. Er öffnet keinen lokalen Serverport. Aufrufe über MCP sind nicht vorgesehen. Alle Ganzzahlen sind Little Endian.
+
+- Die aktuelle App sendet zunächst die vier ASCII-Bytes `RDP2` und vier 16-Bit-Werte für Breite, Höhe, Monitoranzahl und Display Control. Ältere Clients dürfen diesen Vorspann weglassen. Dann werden nur vollständige Bilder übertragen. Es folgen neun UTF-8-Felder mit jeweils einer vorangestellten 32-Bit-Bytelänge und höchstens 65.536 Bytes. Die Reihenfolge ist Host, Dezimalport, Benutzer, Passwort, Fingerabdruck, Gateway-Host, Gateway-Port, Gateway-Benutzer und Gateway-Passwort.
+- Eingaben bestehen aus vier 16-Bit-Werten für Typ, Flags, X oder Tastencode und Y. Typ 0 fordert ein Bild an, 1 sendet Mausereignisse, 2 Scancodes, 3 UTF-16-Codeeinheiten und 4 trennt die Verbindung. Typ 5 fordert ein geändertes Layout mit Monitoranzahl, Breite und Höhe an. Typ 0 mit Flag 1 fordert ein ganzes Bild für den Beginn einer Aufnahme an.
+- Zu Verbindungsbeginn und auf jede Bildanforderung folgt ein Kopf aus drei 32-Bit-Werten. Typ 1 meldet die ausgehandelte Auflösung. Typ 2 liefert Breite, Höhe und RGBA-Pixel. Typ 3 signalisiert ein unverändertes Bild. Typ 4 liefert 64 Hexadezimalzeichen für den Zertifikatsvergleich. Typ 5 meldet einen numerischen Fehler. Typ 6 liefert einen geänderten Bildausschnitt. Die zwei Werte nach dem Typ enthalten die vier 16-Bit-Werte X, Y, Breite und Höhe, gefolgt von RGBA-Pixeln dieses Rechtecks. Die Obergrenze beträgt 4 Millionen Pixel und 8192 Pixel pro Achse.
+
+Beim internen Aufruf `rdp-io` mit `binary: true` folgt auf die JSON-Antwort ein Block von exakt `payloadLength` Bytes. Die Oberfläche prüft Abmessungen und Grenzen und aktualisiert nur den betroffenen Texturbereich. Andere Antworten bleiben zeilenbasiertes JSON.
+
+## Tests
+
+Die Tests in `native/tests/RdpTests.cs` verwenden einen separaten Testprozess. `test_tls.py` prüft unter Linux die wirkliche Bibliothek mit temporären lokalen Zertifikaten und Loopback-Gegenstellen. Die [manuelle Abnahme](../MANUAL-ACCEPTANCE.md) beschreibt den zusätzlichen Test mit zwei Desktops und Gateway.
+
+Der Linux-Test `test_shadow.py` benötigt Xvfb, `xvfb-run`, `xauth`, `xsetroot`, `xmessage`, `ss`, OpenSSL und `freerdp-shadow-cli`. Er startet einen eigenen virtuellen Desktop ohne TCP-Zugriff und einen NLA-Server auf der Loopback-Adresse. Das zufällige Testkonto und die temporären Zertifikate werden anschließend entfernt. Der Test prüft vollständige Bilder, kleine Bildausschnitte, unveränderte Bilder, Eingaben, Layout-Anforderungen, erzwungene Aktualisierung und den Abbruch eines laufenden Transports. Die tatsächliche Übernahme eines dynamischen Layouts setzt eine Gegenstelle mit Display Control voraus.
+
+```bash
+bash native/rdp/build.sh native/output/rdp-test
+python3 native/rdp/test_tls.py --worker native/output/rdp-test/itop-rdp
+python3 native/rdp/test_shadow.py --worker native/output/rdp-test/itop-rdp
+dotnet run --project native/tests/Organizer.Tests.csproj -- --test-rdp
+cargo test --locked --manifest-path native/frontend/Cargo.toml rdp
+```

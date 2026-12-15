@@ -77,6 +77,7 @@ public sealed class TeamProfile
             || IssuedInvitations.Select(i => i.Id).Distinct().Count() != IssuedInvitations.Count)
             throw new InvalidDataException("Lokale Einladungscodes sind ungültig.");
         if (Pending is { } pending && (pending.OperationId == Guid.Empty || pending.BaseRevision < 0
+            || pending.RestoredFrom < 0 || pending.RestoredFrom != 0 && (pending.Kind != "write" || pending.RestoredFrom >= pending.BaseRevision)
             || pending.Kind is not ("create" or "join" or "write" or "invite" or "revoke" or "cancel")))
             throw new InvalidDataException("Unbestätigter Teamvorgang ist ungültig.");
         Validation.Check(new WorkspaceData { HostPins = HostPins, Audit = Audit, Settings = BackupSettings ?? new Settings() });
@@ -95,6 +96,8 @@ public sealed class TeamPending
     public string Kind { get; set; } = "write";
     public string InventoryDigest { get; set; } = "";
     public long BaseRevision { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long RestoredFrom { get; set; }
     public Guid TargetId { get; set; }
     public string Name { get; set; } = "";
     public TeamRole Role { get; set; }

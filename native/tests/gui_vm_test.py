@@ -1,36 +1,102 @@
 """Native rendering and actual OS clipboard checks on disposable desktop VMs only."""
-import argparse,json,os,pathlib,subprocess,tempfile,time
-parser=argparse.ArgumentParser();parser.add_argument('--frontend',required=True);parser.add_argument('--backend',required=True);parser.add_argument('--packaged-frontend');parser.add_argument('--probe-only',action='store_true');parser.add_argument('--output',required=True)
-args=parser.parse_args();output=pathlib.Path(args.output).resolve();output.mkdir(parents=True,exist_ok=True)
-frontend=str(pathlib.Path(args.frontend).resolve());backend=str(pathlib.Path(args.backend).resolve())
+
+import argparse
+import json
+import os
+import pathlib
+import subprocess
+import tempfile
+import time
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--frontend', required=True)
+parser.add_argument('--backend', required=True)
+parser.add_argument('--packaged-frontend')
+parser.add_argument('--probe-only', action='store_true')
+parser.add_argument('--output', required=True)
+args = parser.parse_args()
+output = pathlib.Path(args.output).resolve()
+output.mkdir(parents=True, exist_ok=True)
+frontend = str(pathlib.Path(args.frontend).resolve())
+backend = str(pathlib.Path(args.backend).resolve())
 if args.packaged_frontend:
- with tempfile.TemporaryDirectory(prefix='itop-ui-package-') as directory:
-  env=dict(os.environ,ITOP_DATA_DIR=directory)
-  process=subprocess.Popen([str(pathlib.Path(args.packaged_frontend).resolve())],env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
-  try:
-   time.sleep(5)
-   assert process.poll() is None,process.communicate()
-   if os.uname().sysname=='Darwin':subprocess.run(['screencapture','-x',str(output/'packaged-start.png')],check=True)
-   print('PASS unpacked native frontend remains running on the VM desktop',flush=True)
-  finally:
-   if process.poll() is None:process.terminate()
-   process.communicate(timeout=15)
- if args.probe_only:
-  (output/'packaged-start.json').write_text(json.dumps(dict(platform=os.uname().sysname,packagedFrontendStarted=True))+'\n')
-  raise SystemExit(0)
-for view,theme,size in [('server','dark',''),('server','light','small'),('credentials','light',''),('keys','dark',''),('vnc-form','dark','small'),('credential-form','light','small'),('ssh','dark','')]:
- with tempfile.TemporaryDirectory(prefix='itop-ui-') as directory:
-  shot=output/f'{view}-{theme}{"-small" if size else ""}.png'
-  env=dict(os.environ,ITOP_DATA_DIR=str(pathlib.Path(directory).resolve()),ITOP_BACKEND=backend,ITOP_UI_SHOT=str(shot),ITOP_UI_VIEW=view,ITOP_UI_THEME=theme,ITOP_UI_SIZE=size,ITOP_UI_REPORT=str(shot.with_suffix('.json')))
-  result=subprocess.run([frontend],env=env,capture_output=True,text=True,timeout=35)
-  assert result.returncode==0 and shot.exists() and shot.stat().st_size>1000,(view,result.stdout,result.stderr)
-  assert json.loads(shot.with_suffix('.json').read_text())['unlocked'], 'render requires an initialized and unlocked backend'
-  print('PASS native VM render',view,theme,size or 'standard',flush=True)
+    with tempfile.TemporaryDirectory(prefix='itop-ui-package-') as directory:
+        env = dict(os.environ, ITOP_DATA_DIR=directory)
+        process = subprocess.Popen(
+            [str(pathlib.Path(args.packaged_frontend).resolve())],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            time.sleep(5)
+            assert process.poll() is None, process.communicate()
+            if os.uname().sysname == 'Darwin':
+                subprocess.run(['screencapture', '-x', str(output / 'packaged-start.png')], check=True)
+            print('PASS unpacked native frontend remains running on the VM desktop', flush=True)
+        finally:
+            if process.poll() is None:
+                process.terminate()
+            process.communicate(timeout=15)
+    if args.probe_only:
+        (output / 'packaged-start.json').write_text(
+            json.dumps(dict(platform=os.uname().sysname, packagedFrontendStarted=True)) + '\n'
+        )
+        raise SystemExit(0)
+for view, theme, size in [
+    ('server', 'dark', ''),
+    ('server', 'light', 'small'),
+    ('credentials', 'light', ''),
+    ('keys', 'dark', ''),
+    ('vnc-form', 'dark', 'small'),
+    ('credential-form', 'light', 'small'),
+    ('ssh', 'dark', ''),
+]:
+    with tempfile.TemporaryDirectory(prefix='itop-ui-') as directory:
+        shot = output / f'{view}-{theme}{"-small" if size else ""}.png'
+        env = dict(
+            os.environ,
+            ITOP_DATA_DIR=str(pathlib.Path(directory).resolve()),
+            ITOP_BACKEND=backend,
+            ITOP_UI_SHOT=str(shot),
+            ITOP_UI_VIEW=view,
+            ITOP_UI_THEME=theme,
+            ITOP_UI_SIZE=size,
+            ITOP_UI_REPORT=str(shot.with_suffix('.json')),
+        )
+        result = subprocess.run([frontend], env=env, capture_output=True, text=True, timeout=35)
+        assert result.returncode == 0 and shot.exists() and shot.stat().st_size > 1000, (
+            view,
+            result.stdout,
+            result.stderr,
+        )
+        assert json.loads(shot.with_suffix('.json').read_text())['unlocked'], (
+            'render requires an initialized and unlocked backend'
+        )
+        print('PASS native VM render', view, theme, size or 'standard', flush=True)
 with tempfile.TemporaryDirectory(prefix='itop-ui-') as directory:
- report=output/'clipboard-report.json';shot=output/'clipboard-lock.png'
- env=dict(os.environ,ITOP_DATA_DIR=str(pathlib.Path(directory).resolve()),ITOP_BACKEND=backend,ITOP_UI_SHOT=str(shot),ITOP_UI_VIEW='server',ITOP_UI_THEME='dark',ITOP_UI_CLIPBOARD_TEST='1',ITOP_UI_REPORT=str(report))
- result=subprocess.run([frontend],env=env,capture_output=True,text=True,timeout=60)
- assert result.returncode==0 and report.exists(),(result.stdout,result.stderr)
- data=json.loads(report.read_text());assert all(data.values())
- print('PASS native VM clipboard: 15/30-second timers, ownership, lock cleanup',flush=True)
-(output/'gui-result.json').write_text(json.dumps(dict(platform=os.uname().sysname if hasattr(os,'uname') else os.name,nativeRendering=True,clipboard=data),indent=2)+'\n')
+    report = output / 'clipboard-report.json'
+    shot = output / 'clipboard-lock.png'
+    env = dict(
+        os.environ,
+        ITOP_DATA_DIR=str(pathlib.Path(directory).resolve()),
+        ITOP_BACKEND=backend,
+        ITOP_UI_SHOT=str(shot),
+        ITOP_UI_VIEW='server',
+        ITOP_UI_THEME='dark',
+        ITOP_UI_CLIPBOARD_TEST='1',
+        ITOP_UI_REPORT=str(report),
+    )
+    result = subprocess.run([frontend], env=env, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0 and report.exists(), (result.stdout, result.stderr)
+    data = json.loads(report.read_text())
+    assert all(data.values())
+    print('PASS native VM clipboard: 15/30-second timers, ownership, lock cleanup', flush=True)
+(output / 'gui-result.json').write_text(
+    json.dumps(
+        dict(platform=os.uname().sysname if hasattr(os, 'uname') else os.name, nativeRendering=True, clipboard=data),
+        indent=2,
+    )
+    + '\n'
+)

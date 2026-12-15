@@ -8,6 +8,8 @@ public sealed partial class Workspace : IDisposable
     readonly FileStream instance;
     byte[]? key;
     byte[]? salt;
+    // PBKDF2 iterations the current key was derived with (see CryptoStore.Iterations).
+    int iterations;
     WorkspaceData? data;
     WorkspaceStore? store;
     readonly SemaphoreSlim mutations = new(1);
@@ -22,8 +24,11 @@ public sealed partial class Workspace : IDisposable
     public Action? Locked;
     public Action? ContextChanged;
 
-    public Workspace(string directory)
+    internal RdpSessions Rdp { get; }
+    public Workspace(string directory) : this(directory, null) { }
+    internal Workspace(string directory, Func<System.Diagnostics.ProcessStartInfo>? rdpWorker)
     {
+        Rdp = new RdpSessions(this, rdpWorker);
         DirectoryPath = Path.GetFullPath(directory);
         CryptoStore.SafePath(DirectoryPath);
         Directory.CreateDirectory(DirectoryPath);
@@ -64,6 +69,7 @@ public sealed partial class Workspace : IDisposable
             return new
             {
                 exists = File.Exists(FilePath),
+                deviceUnlock = new { enabled = File.Exists(DeviceFile), available = PlatformKeys.Available, name = PlatformKeys.Name },
                 unlocked = data is not null,
                 catalogRevision,
                 idleMinutes = data?.Settings.IdleMinutes ?? 15,
@@ -81,7 +87,9 @@ public sealed partial class Workspace : IDisposable
             };
     }
 
-    public void Unlock(string password, bool create)
+    public void Unlock(string password, bool create) => UnlockCore(password, create, null);
+
+    void UnlockCore(string password, bool create, byte[]? deviceKey)
     {
         lock (gate)
         {
@@ -95,7 +103,7 @@ public sealed partial class Workspace : IDisposable
             else
                 e = CryptoStore.Read(FilePath);
             var s = e?.Salt ?? RandomNumberGenerator.GetBytes(32);
-            var k = CryptoStore.Derive(password, s);
+            var k = deviceKey?.ToArray() ?? (e is null ? CryptoStore.Derive(password, s) : CryptoStore.Derive(password, e));
             try
             {
                 var next = e is null ? new WorkspaceStore() : CryptoStore.DecryptStore(e, k);
@@ -105,6 +113,7 @@ public sealed partial class Workspace : IDisposable
                     CryptoStore.WriteAtomic(FilePath, CryptoStore.Encrypt(d, k, s));
                 key = k;
                 salt = s;
+                iterations = e?.Iterations ?? CryptoStore.Iterations;
                 data = d;
                 store = next;
                 selectedTeam = null;
@@ -120,6 +129,16 @@ public sealed partial class Workspace : IDisposable
             {
                 CryptographicOperations.ZeroMemory(k);
                 throw;
+            }
+            // Strengthen an older key derivation now that the passphrase is at hand. A v1 vault first
+            // gets its .pre-v2 checkpoint on the next save; its derivation is upgraded on a later unlock.
+            if (deviceKey == null && iterations < CryptoStore.Iterations && !needsUpgrade)
+            {
+                try { Rekey(password); }
+                catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+                {
+                    // Keep working with the existing key; the next unlock tries again.
+                }
             }
         }
     }
@@ -152,6 +171,7 @@ public sealed partial class Workspace : IDisposable
         lock (gate)
         {
             workStop.Cancel();
+            Rdp.StopAll();
             generation++;
             if (key is not null)
                 CryptographicOperations.ZeroMemory(key);
@@ -194,7 +214,9 @@ public sealed partial class Workspace : IDisposable
         if (needsUpgrade) CryptoStore.WriteAtomic(FilePath + ".pre-v2", File.ReadAllBytes(FilePath));
         if (format3 && store?.NativeV3 != true && !File.Exists(FilePath + ".pre-v3"))
             CryptoStore.WriteAtomic(FilePath + ".pre-v3", File.ReadAllBytes(FilePath));
-        var encrypted = format3 ? CryptoStore.EncryptStore(next, key!, salt!) : CryptoStore.Encrypt(next.Local, key!, salt!);
+        var encrypted = format3
+            ? CryptoStore.EncryptStore(next, key!, salt!, iterations)
+            : CryptoStore.Encrypt(next.Local, key!, salt!, iterations);
         CryptoStore.WriteAtomic(FilePath, encrypted, true);
         next.NativeV3 = format3;
         var previous = store!;
@@ -228,6 +250,7 @@ public sealed partial class Workspace : IDisposable
                     );
                 if (File.Exists(FilePath + ".pre-v3"))
                     File.Move(FilePath + ".pre-v3", FilePath + ".pre-v3.restore-" + Guid.NewGuid().ToString("N"));
+                ForgetDevice();
                 CryptoStore.WriteAtomic(FilePath, encrypted, true);
                 Lock();
             }
@@ -244,7 +267,7 @@ public sealed partial class Workspace : IDisposable
         {
             Require();
             Validation.Password(next);
-            var old = CryptoStore.Derive(current, salt!);
+            var old = CryptoStore.Derive(current, salt!, iterations);
             try
             {
                 if (!CryptographicOperations.FixedTimeEquals(old, key!))
@@ -254,6 +277,19 @@ public sealed partial class Workspace : IDisposable
             {
                 CryptographicOperations.ZeroMemory(old);
             }
+            Rekey(next);
+        }
+    }
+
+    /// <summary>
+    /// Re-encrypts the vault, its .previous copy and any format checkpoints under a fresh salt with
+    /// the current key derivation. Used for a passphrase change and to upgrade the derivation.
+    /// </summary>
+    void Rekey(string next)
+    {
+        lock (gate)
+        {
+            Require();
             var s = RandomNumberGenerator.GetBytes(32);
             var k = CryptoStore.Derive(next, s);
             try
@@ -278,6 +314,7 @@ public sealed partial class Workspace : IDisposable
                     CryptoStore.WriteAtomic(FilePath + ".pre-v3", checkpoint.NativeV3
                         ? CryptoStore.EncryptStore(checkpoint, k, s) : CryptoStore.Encrypt(checkpoint.Local, k, s));
                 }
+                ForgetDevice();
                 // The local recovery copy must not keep accepting the former master passphrase.
                 CryptoStore.WriteAtomic(FilePath + ".previous", encrypted);
                 CryptoStore.WriteAtomic(FilePath, encrypted);
@@ -290,6 +327,7 @@ public sealed partial class Workspace : IDisposable
             CryptographicOperations.ZeroMemory(key!);
             key = k;
             salt = s;
+            iterations = CryptoStore.Iterations;
             needsUpgrade = false;
             catalogRevision++;
         }
@@ -300,10 +338,13 @@ public sealed partial class Workspace : IDisposable
         string client,
         string action,
         string result,
-        string command = ""
+        string command = "",
+        int? generation = null
     ) =>
         Change(d =>
         {
+            if (generation is not null && generation != this.generation)
+                throw new InvalidOperationException("Der Arbeitsbereich wurde gewechselt.");
             d.Audit.Insert(
                 0,
                 new(
@@ -327,16 +368,22 @@ public sealed partial class Workspace : IDisposable
     public object Snapshot() =>
         Read(d => new
         {
+            rdpAvailable = Rdp.Available,
+            recent = Visits(),
             context = Context(),
             servers = d.Servers,
             keys = d.Keys,
             templates = d.Templates,
+            credentialHealth = VaultSecurity.Health(d),
             credentials = d.Credentials.Select(c => new
             {
                 c.Id,
                 c.Name,
                 c.Kind,
                 c.ServerId,
+                c.ServerIds,
+                c.ExpiresOn,
+                c.ReminderDays,
                 c.RepositoryId,
                 c.Username,
                 c.Url,

@@ -43,6 +43,9 @@ enum Action {
     Navigate(Section),
     Settings(settings_ui::Page),
     Server(String),
+    Detail(String, Section, String),
+    Vault(Section, String, String),
+    Customer(String),
     Session(Section),
     NewServer,
     NewCredential,
@@ -51,6 +54,9 @@ enum Action {
     CopyAddress,
     ConnectSsh,
     OpenVnc,
+    OpenRdp,
+    QuickRdp,
+    ExternalRdp,
     Lock,
 }
 struct Entry {
@@ -93,13 +99,15 @@ fn context_commands(snapshot: &Value, selected: &str, ssh: bool, vnc: bool) -> V
     for (section, label) in [
         (Section::AllCredentials, "Passwortmanager"),
         (Section::AllKeys, "SSH-Schlüssel"),
+        (Section::Gateways, "Gateways"),
         (Section::AllMaintenance, "Alle Termine"),
         (Section::AllAi, "KI-Freigaben"),
         (Section::Templates, "Vorlagen"),
         (Section::Workspaces, "Arbeitsbereiche"),
         (Section::Home, "Startseite"),
     ] {
-        push(label, "Arbeitsbereich öffnen", Action::Navigate(section));
+        let detail = if section == Section::AllAi { "MCP-Zugriffe verwalten" } else { "Arbeitsbereich öffnen" };
+        push(label, detail, Action::Navigate(section));
     }
     for page in settings_ui::Page::ALL {
         let detail = match page {
@@ -151,6 +159,9 @@ fn context_commands(snapshot: &Value, selected: &str, ssh: bool, vnc: bool) -> V
                     Action::ConnectSsh,
                 );
             }
+            if server["protocol"] == "RDP" {
+                push("RDP verbinden", &name, Action::OpenRdp);
+            }
             push("VNC öffnen", &name, Action::OpenVnc);
         }
         for section in [
@@ -166,9 +177,11 @@ fn context_commands(snapshot: &Value, selected: &str, ssh: bool, vnc: bool) -> V
             push(section.as_str(), &name, Action::Navigate(section));
         }
     }
+    push("RDP-Schnellverbindung", "Remotedesktop ohne Speichern öffnen", Action::QuickRdp);
+    push("RDP-Schnellverbindung extern", "Nur die Zieladresse im RDP-Client öffnen", Action::ExternalRdp);
     push(
         "App sperren",
-        "Arbeitsbereich und laufende Verbindungen schließen",
+        "Tresor sperren und interne Sitzungen trennen",
         Action::Lock,
     );
     result
@@ -192,6 +205,10 @@ impl CommandIndex {
             .flatten()
             .map(|server| {
                 let mut detail = s(server, "host");
+                if let Some(protocol) = server["protocol"].as_str().filter(|p| !p.is_empty()) {
+                    detail.push_str(" / ");
+                    detail.push_str(protocol);
+                }
                 if let Some(project) = server["project"].as_str().filter(|p| !p.is_empty()) {
                     detail.push_str(" / ");
                     detail.push_str(project);
@@ -202,6 +219,51 @@ impl CommandIndex {
                 Entry::new(s(server, "name"), detail, Action::Server(s(server, "id")))
             })
             .collect();
+        let mut customers = std::collections::BTreeSet::new();
+        for server in snapshot["servers"].as_array().into_iter().flatten() {
+            if server["archived"] != true && !s(server,"project").is_empty() {
+                customers.insert(s(server,"project"));
+            }
+            for (field, title, section) in [
+                ("notes", "title", Section::Notes),
+                ("repositories", "name", Section::Git),
+                ("reminders", "title", Section::Maintenance),
+            ] {
+                for item in server[field].as_array().into_iter().flatten().filter(|v| v["archived"] != true) {
+                    let label = s(item, title);
+                    if label.is_empty() { continue; }
+                    let mut entry = Entry::new(label, format!("{} · {}",section,s(server,"name")),
+                        Action::Detail(s(server,"id"), section, s(item,"id")));
+                    for key in ["text", "due", "kind", "branch"] {
+                        if let Some(text) = item[key].as_str() {
+                            entry.document.push(' ');
+                            entry.document.push_str(&search::normalize(text));
+                        }
+                    }
+                    for file in item["attachments"].as_array().into_iter().flatten() {
+                        entry.document.push(' ');
+                        entry.document.push_str(&search::normalize(&s(file, "name")));
+                    }
+                    servers.push(entry);
+                }
+            }
+        }
+        for customer in customers {
+            servers.push(Entry::new(customer.clone(), "Kunde · Sammlung".into(), Action::Customer(customer)));
+        }
+        for (field,section) in [("keys", Section::AllKeys), ("credentials", Section::AllCredentials), ("templates",Section::Templates)] {
+            for item in snapshot[field].as_array().into_iter().flatten() {
+                let name = s(item, "name");
+                let id = s(item, "id");
+                if id.is_empty() || name.is_empty() { continue; }
+                let description = match section {
+                    Section::AllCredentials => format!("Zugang · {}", s(item,"username")),
+                    Section::AllKeys => format!("SSH-Schlüssel · {}",s(item,"fingerprint")),
+                    _ => "Servervorlage".to_string(),
+                };
+                servers.push(Entry::new(name.clone(), description, Action::Vault(section,id,name)));
+            }
+        }
         servers.sort_by(|a, b| navigation::natural_cmp(&a.label, &b.label));
         Self {
             servers,
@@ -261,7 +323,8 @@ pub(super) fn shortcut(events: &[egui::Event]) -> bool {
 }
 impl App {
     pub(super) fn has_dialog(&self) -> bool {
-        self.form.is_some()
+        self.sessions.manager_open()
+            || self.form.is_some()
             || self.pending_preview.is_some()
             || self.scan.is_some()
             || !self.secret.is_empty()
@@ -316,7 +379,7 @@ impl App {
         let response = design::modal(ctx, "commands").show(ctx, |ui| {
                 ui.set_width(design::dialog_width(ctx, 600.0));
                 ui.horizontal(|ui| {
-                    design::dialog_header(ui, "Befehle");
+                    design::dialog_header(ui, "Globale Suche");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         design::Shortcut::COMMANDS.show(ui);
                     });
@@ -324,9 +387,9 @@ impl App {
                 let input = ui.add(egui::TextEdit::singleline(&mut self.commands.query)
                     .id(egui::Id::unique("command-search"))
                     .margin(egui::Margin { left: 40, right: 12, top: 10, bottom: 10 })
-                    .hint_text("Server, Bereich oder Aktion suchen …")
+                    .hint_text("Server, Zugänge, Doku oder Aktionen suchen …")
                     .desired_width(f32::INFINITY))
-                    .accessible_name("Server, Bereich oder Aktion suchen");
+                    .accessible_name("Server, Zugänge, Doku oder Aktionen suchen");
                 let search_icon = egui::Rect::from_center_size(
                     input.rect.left_center() + egui::vec2(21.0, 0.0), egui::Vec2::splat(18.0),
                 );
@@ -360,7 +423,7 @@ impl App {
                     scroll = scroll.vertical_scroll_offset((top - (height - row_height) * 0.5).max(0.0));
                 }
                 if count == 0 {
-                    scroll.show(ui, |ui| { ui.label("Keine passenden Server oder Befehle. Versuche einen anderen Suchbegriff."); });
+                    scroll.show(ui, |ui| { ui.label("Keine passenden Einträge oder Befehle. Versuche einen anderen Suchbegriff."); });
                 } else {
                     scroll.show_rows(ui, row_height, count, |ui, visible| {
                         for position in visible {
@@ -408,6 +471,37 @@ impl App {
                     self.open_directory_server(id, archived, Section::Overview);
                 }
             }
+            Action::Customer(name) => {
+                self.reset_server_filters();
+                self.search.collection_view = Default::default();
+                self.search.collection_view.open(&name);
+                self.section = Section::Collection;
+            }
+            Action::Detail(id, section, detail) => {
+                if let Some(target) = self.snapshot["servers"].as_array().into_iter().flatten().find(|v| v["id"] == id) {
+                    let archived = target["archived"] == true;
+                    self.documents = Default::default();
+                    if section == Section::Notes {
+                        let note = target["notes"].as_array().into_iter().flatten().find(|v| v["id"] == detail);
+                        self.documents.open_from_overview(target,note);
+                    }
+                    self.maintenance_filter = Default::default();
+                    self.open_directory_server(id, archived, section);
+                }
+            }
+            Action::Vault(section,id,name) => {
+                self.section = section;
+                self.vault_selection = Default::default();
+                if section == Section::AllCredentials {
+                    self.credential_kind.clear();
+                    self.credential_server.clear();
+                    self.vault_selection.credential = id;
+                    self.search.credentials = name;
+                } else if section == Section::AllKeys {
+                    self.vault_selection.key = id;
+                    self.search.keys = name;
+                }
+            }
             Action::Session(section) => self.show_session(section),
             Action::NewServer => self.add_server(),
             Action::NewCredential => self.credential_form(json!({"kind":"password"})),
@@ -425,6 +519,9 @@ impl App {
             Action::ConnectSsh if !server.is_null() && server["archived"] != true => {
                 self.start_ssh(&server)
             }
+            Action::QuickRdp => self.quick_rdp(),
+            Action::ExternalRdp => self.form = Some(rdp::quick_form()),
+            Action::OpenRdp => self.open_rdp(&server),
             Action::OpenVnc if !server.is_null() && server["archived"] != true => {
                 self.open_vnc(&server);
             }
@@ -466,6 +563,31 @@ mod tests {
             !has(&index, Action::Session(Section::Ssh))
                 && !has(&index, Action::Session(Section::Vnc))
         );
+    }
+
+    #[test]
+    fn global_search_only_indexes_credential_metadata_and_visible_documents() {
+        let snapshot = json!({"servers":[{"id":"s","project":"Kunde","notes":[{"id":"n","title":"Betrieb","text":"Abnahmetest"}]}],
+            "credentials":[{"id":"c","name":"Admin-Login","username":"Werkstatt","secret":"nicht-finden","history":["privat"],"totp":"otpauth"}]});
+        let mut index = CommandIndex::new(&snapshot);
+        for term in ["nicht-finden","privat","otpauth"] {
+            index.refresh(&snapshot,"",false,false,term);
+            assert!(index.hits.is_empty());
+        }
+        index.refresh(&snapshot,"",false,false,"Werkstatt");
+        assert!(matches!(index.result(0).unwrap().action,Action::Vault(Section::AllCredentials,_,_)));
+        index.refresh(&snapshot,"",false,false,"Abnahmetest");
+        assert!(matches!(index.result(0).unwrap().action,Action::Detail(_,Section::Notes,_)));
+    }
+
+    #[test]
+    fn rdp_only_for_active_desktops_and_mcp_searchable() {
+        let mut snapshot = json!({"servers":[{"id":"a","name":"Server","protocol":"RDP"}]});
+        let actions = |snapshot: &Value| context_commands(snapshot, "a", false, false);
+        assert!(actions(&snapshot).iter().any(|e| e.action == Action::OpenRdp));
+        assert!(actions(&snapshot).iter().any(|e| e.action == Action::Navigate(Section::AllAi) && e.document.contains("mcp")));
+        snapshot["servers"][0]["archived"] = json!(true);
+        assert!(!actions(&snapshot).iter().any(|e| e.action == Action::OpenRdp));
     }
 
     #[test]

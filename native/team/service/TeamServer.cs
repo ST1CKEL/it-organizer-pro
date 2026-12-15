@@ -1,6 +1,9 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Http.Features;
+using MinDataRate = Microsoft.AspNetCore.Server.Kestrel.Core.MinDataRate;
 
 namespace Organizer.Team;
 
@@ -28,12 +31,20 @@ public static class TeamServer
             options.Limits.MaxRequestBodySize = 56_000_000;
             options.Limits.MaxConcurrentConnections = 64;
             options.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(10);
+            // A full 41 MB upload still fits at this rate; a trickled body cannot hold a slot for hours.
+            options.Limits.MinRequestBodyDataRate = new MinDataRate(4096, TimeSpan.FromSeconds(10));
         });
         builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
         builder.Services.AddRateLimiter(options =>
         {
-            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(_ =>
-                RateLimitPartition.GetConcurrencyLimiter("service", _ => new ConcurrencyLimiterOptions { PermitLimit = 4, QueueLimit = 0 }));
+            // One address cannot use up the whole service; the global limit bounds memory for large bodies.
+            options.GlobalLimiter = PartitionedRateLimiter.CreateChained(
+                PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                    RateLimitPartition.GetConcurrencyLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        _ => new ConcurrencyLimiterOptions { PermitLimit = 4, QueueLimit = 0 })),
+                PartitionedRateLimiter.Create<HttpContext, string>(_ =>
+                    RateLimitPartition.GetConcurrencyLimiter("service",
+                        _ => new ConcurrencyLimiterOptions { PermitLimit = 8, QueueLimit = 8, QueueProcessingOrder = QueueProcessingOrder.OldestFirst })));
             options.OnRejected = async (context, cancel) =>
             {
                 context.HttpContext.Response.StatusCode = 429;
@@ -53,6 +64,7 @@ public static class TeamServer
         var app = builder.Build();
         // Instantiate and acquire the exclusive storage lock before starting to listen.
         _ = app.Services.GetRequiredService<TeamStore>();
+        var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Organizer.Team.Service");
         app.Use(async (context, next) =>
         {
             try { await next(context); }
@@ -67,6 +79,15 @@ public static class TeamServer
                     JsonException => (400, "INVALID_REQUEST", "Anfrageformat ist ungültig."),
                     _ => (500, "SERVICE_ERROR", "Dienstspeicher konnte nicht verarbeitet werden."),
                 };
+                if (status >= 500)
+                {
+                    // Log type and stack only: exception messages may contain submitted values.
+                    var errorId = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(4));
+                    log.LogError("Dienstfehler {ErrorId} bei {Method} {Route}: {Details}",
+                        errorId, context.Request.Method, RouteTemplate(context), Describe(exception));
+                    context.Response.Headers[ErrorIdHeader] = errorId;
+                    message += " Fehler-ID: " + errorId;
+                }
                 context.Response.StatusCode = status;
                 context.Response.Headers.CacheControl = "no-store";
                 await context.Response.WriteAsJsonAsync(new TeamError(code, message), TeamJson.Options, context.RequestAborted);
@@ -80,8 +101,22 @@ public static class TeamServer
                 throw new TeamFailure(400, "TLS_REQUIRED", "Außerhalb von Loopback ist TLS erforderlich.");
             await next(context);
         });
+        app.Use(async (context, next) =>
+        {
+            // Authenticate before the body is read and before a rate-limit slot is taken.
+            if (context.GetEndpoint() is not null && context.Request.Path.StartsWithSegments("/v1"))
+            {
+                var team = context.GetRouteValue("id") is string id ? Guid.Parse(id) : (Guid?)null;
+                var invitation = context.Request.Path.Value!.EndsWith("/accept", StringComparison.Ordinal)
+                    && context.GetRouteValue("invitation") is string value ? Guid.Parse(value) : (Guid?)null;
+                context.RequestServices.GetRequiredService<TeamStore>().Admit(team, invitation, Bearer(context));
+                if (invitation is not null && context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
+                    size.MaxRequestBodySize = 65_536;
+            }
+            await next(context);
+        });
         app.UseRateLimiter();
-        app.MapGet("/health", () => Results.Json(new { status = "ok", version = "1.2.0" }));
+        app.MapGet("/health", () => Results.Json(new { status = "ok", version = typeof(TeamServer).Assembly.GetName().Version?.ToString(3) ?? "unbekannt" }));
         app.MapPost("/v1/teams", (CreateTeam request, HttpContext context, TeamStore store) =>
         {
             var state = store.Create(request, Bearer(context));
@@ -100,6 +135,18 @@ public static class TeamServer
             ETag(context, head.Revision);
             return Results.Json(head, TeamJson.Options);
         });
+        app.MapGet("/v1/teams/{id:guid}/history", (Guid id, HttpContext context, TeamStore store) =>
+        {
+            var history = store.History(id, Bearer(context));
+            ETag(context, history.Revision);
+            return Results.Json(history, TeamJson.Options);
+        });
+        app.MapGet("/v1/teams/{id:guid}/history/{revision:long}", (Guid id, long revision, HttpContext context, TeamStore store) =>
+        {
+            var archive = store.Archive(id, Bearer(context), revision);
+            ETag(context, archive.Revision);
+            return Results.Json(archive, TeamJson.Options);
+        });
         app.MapPut("/v1/teams/{id:guid}", (Guid id, WriteTeam request, HttpContext context, TeamStore store) =>
             Receipt(context, store.Write(id, Bearer(context), Match(context), request)));
         app.MapPost("/v1/teams/{id:guid}/invitations", (Guid id, InviteMember request, HttpContext context, TeamStore store) =>
@@ -111,6 +158,19 @@ public static class TeamServer
         app.MapPost("/v1/teams/{id:guid}/members/{member:guid}/revoke", (Guid id, Guid member, MembershipChange request, HttpContext context, TeamStore store) =>
             Receipt(context, store.Revoke(id, member, Bearer(context), Match(context), request)));
         return app;
+    }
+
+    public const string ErrorIdHeader = "X-Error-Id";
+
+    static string RouteTemplate(HttpContext context) =>
+        (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "(ohne Route)";
+
+    static string Describe(Exception exception)
+    {
+        var text = new StringBuilder();
+        for (var current = exception; current is not null; current = current.InnerException)
+            text.Append(current.GetType().FullName).Append('\n').Append(current.StackTrace).Append('\n');
+        return text.ToString();
     }
 
     static string Bearer(HttpContext context)

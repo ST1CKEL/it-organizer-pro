@@ -1,0 +1,53 @@
+services:
+  db:
+    image: docker.io/library/postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: guacamole
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ${ITOP_GUAC_DIR:?}/postgres:/run/secrets/postgres:ro,Z
+      - ${ITOP_GUAC_DIR:?}/guacamole.properties:/run/secrets/guacamole.properties:ro,z
+      - ${ITOP_GUAC_DIR:?}/init.sql:/docker-entrypoint-initdb.d/init.sql:ro,Z
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "guacamole"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  guacd:
+    image: docker.io/guacamole/guacd:1.6.0
+    restart: unless-stopped
+    networks: [remote]
+
+  web:
+    image: docker.io/guacamole/guacamole:1.6.0
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      guacd:
+        condition: service_started
+    networks: [database, remote]
+    ports:
+      - "127.0.0.1:8088:8080"
+    environment:
+      GUACD_HOSTNAME: guacd
+      GUACAMOLE_HOME: /etc/guacamole
+      POSTGRESQL_ENABLED: "true"
+      POSTGRESQL_HOSTNAME: db
+      POSTGRESQL_DATABASE: guacamole
+      POSTGRESQL_USERNAME: guacamole
+      TOTP_ENABLED: "true"
+    volumes:
+      - ${ITOP_GUAC_DIR:?}/guacamole.properties:/etc/guacamole/guacamole.properties:ro,z
+
+volumes:
+  pgdata:
+
+networks:
+  database:
+    internal: true
+  remote:
