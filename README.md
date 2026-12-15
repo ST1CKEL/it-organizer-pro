@@ -47,7 +47,7 @@ Für den Umzug von einem anderen Gerät oder von IT-Organizer Classic öffnest d
 
 ## Aus dem Quellcode bauen
 
-Das Backend unter `native/backend/` verwendet C# und .NET 10, die Oberfläche unter `native/frontend/` Rust und egui. Der Linux-x64-Paketbau benötigt Git, Bash, das .NET 10 SDK, Rust mit Cargo, eine C/C++-Werkzeugkette und Python ab 3.11. Die CI verwendet .NET SDK 10.0.402 und Rust 1.98.1. Führe die Befehle im Repository-Hauptverzeichnis aus.
+Das Backend unter `native/backend/` verwendet C# und .NET 10, die Oberfläche unter `native/frontend/` Rust und egui. Der Linux-x64-Paketbau benötigt Git, Bash, das [.NET SDK 10.0.402](global.json), Rust mit Cargo, eine C/C++-Werkzeugkette und Python ab 3.11. Die CI verwendet Rust 1.98.1. Die SDK-Version ist festgelegt, damit die automatisch ausgewählten Laufzeitpakete zu den geprüften Lizenznachweisen passen. Führe die Befehle im Repository-Hauptverzeichnis aus.
 
 ```bash
 bash native/scripts/build-linux.sh

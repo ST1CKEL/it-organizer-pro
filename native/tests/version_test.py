@@ -1,5 +1,6 @@
 """Keep the native version numbers in step with native/version.txt."""
 
+import json
 import pathlib
 import re
 import tomllib
@@ -30,6 +31,13 @@ class VersionTests(unittest.TestCase):
         linux = tuple(map(int, read_version("linux-version.txt").split(".")))
         self.assertGreaterEqual(linux, release)
         self.assertEqual(linux[:2], release[:2], "Linux darf nur eine eigene Patch-Version tragen")
+
+    def test_dotnet_sdk_matches_reviewed_toolchain(self):
+        sdk = json.loads((ROOT / "global.json").read_text(encoding="utf-8"))["sdk"]
+        review = json.loads((ROOT / "native/scripts/license-evidence.json").read_text(encoding="utf-8"))["review"]
+        self.assertIn(f".NET SDK {sdk['version']} notices", review["toolchain"])
+        self.assertEqual(sdk["rollForward"], "disable")
+        self.assertFalse(sdk["allowPrerelease"])
 
     def test_build_files_read_the_version_files(self):
         project = (ROOT / "native/backend/Organizer.Backend.csproj").read_text()

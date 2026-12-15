@@ -64,8 +64,10 @@ jobs:
         run: cargo build --locked --features ui-test --manifest-path native/frontend/Cargo.toml
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         if: ${{ !inputs.package_only }}
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/itop-dotnet
         with:
-          dotnet-version: '10.0.402'
+          global-json-file: global.json
       - name: Build matching self-contained backend
         if: ${{ !inputs.package_only }}
         run: |

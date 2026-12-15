@@ -4,7 +4,7 @@ Die [Kurzanleitung zu Teamgruppen und MCP](../TEAM-MCP.md) beschreibt die Bedien
 
 ## Lokal ausführen
 
-Voraussetzungen: .NET 10 SDK und die im Repository verwendete Rust-Werkzeugkette. Der Dienst benötigt keine zusätzlichen NuGet-Pakete.
+Der Build benötigt .NET SDK 10.0.402 und die im Repository verwendete Rust-Werkzeugkette. Der Dienst benötigt keine zusätzlichen NuGet-Pakete.
 
 Ein separat gebautes Linux-Paket benötigt kein installiertes SDK: `IT-Organizer-Team-Service --data-dir /absoluter/pfad/team-speicher --urls http://127.0.0.1:48721`. Die Paketdatei `LIESMICH.md` beschreibt Einrichtung und Grenzen. Reproduzierbarer Paketbau: `bash native/scripts/build-team-service-linux.sh`; Ausgabe unter `native/output/`. Der Dienst wird bewusst separat gestartet.
 
