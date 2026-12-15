@@ -6,7 +6,8 @@ DOTNET_BIN="${DOTNET_BIN:-dotnet}"
 if ! command -v "$DOTNET_BIN" >/dev/null 2>&1; then
   DOTNET_BIN="$HOME/.local/share/it-organizer-dev/dotnet/dotnet"
 fi
-export DOTNET_CLI_TELEMETRY_OPTOUT=1
+DOTNET_BIN="$(realpath -- "$(command -v "$DOTNET_BIN")")"
+export DOTNET_BIN DOTNET_ROOT="${DOTNET_BIN%/*}" DOTNET_CLI_TELEMETRY_OPTOUT=1
 OUTPUT_ROOT="${ITOP_OUTPUT_ROOT:-$ROOT/native/output}"
 STAGING="$(mktemp -d)"
 trap 'rm -rf -- "$STAGING"' EXIT
@@ -26,10 +27,13 @@ install_binary() {
 }
 PROJECT="$ROOT/native/backend/Organizer.Backend.csproj"
 # Check the portable locks first. Single-file publishing adds runtime-specific dependencies.
-"$DOTNET_BIN" restore "$PROJECT" --locked-mode
-"$DOTNET_BIN" publish "$PROJECT" -c Release -r linux-x64 --self-contained true \
-  -p:NuGetLockFilePath=obj/publish.lock.json -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true \
-  -p:DebugType=None -p:DebugSymbols=false -o "$STAGING/publish"
+(
+  cd -- "$ROOT" # Resolve the SDK from this project’s global.json.
+  "$DOTNET_BIN" restore "$PROJECT" --locked-mode
+  "$DOTNET_BIN" publish "$PROJECT" -c Release -r linux-x64 --self-contained true \
+    -p:NuGetLockFilePath=obj/publish.lock.json -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true \
+    -p:DebugType=None -p:DebugSymbols=false -o "$STAGING/publish"
+)
 install_binary "$STAGING/publish/Organizer.Backend" Organizer.Backend
 # The stable updater requires an exact list of archive members.
 if [[ "$SCOPE" == development-build ]] && { [[ "${ITOP_RDP:-auto}" == 1 ]] || {

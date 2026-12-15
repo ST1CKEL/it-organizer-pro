@@ -496,7 +496,16 @@ def dotnet_notices(backend, nuget, rid):
     sections = [nuget_notice(nuget / name.lower() / version, name, version) for name, version in sorted(packages)]
     for name in ['LICENSE.txt', 'ThirdPartyNotices.txt']:
         file = sdk / name
-        if file.is_file():
+        if name == 'LICENSE.txt' and rid == 'win-x64':
+            # Windows single-file runtimes have additional terms even when
+            # individual NuGet manifests list MIT. Never substitute the Unix SDK license.
+            file = pathlib.Path(os.environ.get('ITOP_WINDOWS_DOTNET_LICENSE', file))
+            if not file.is_file():
+                raise ValueError('Missing Windows .NET license. Set ITOP_WINDOWS_DOTNET_LICENSE for cross-builds.')
+            terms = verified_toolchain_text(file, 'windows/LICENSE.txt')
+            sections.insert(1, 'Windows .NET runtime · Microsoft .NET Library License (not MIT)\n' + terms)
+            print('REVIEW Windows .NET Library License: verify distribution terms before shipping.', file=sys.stderr)
+        elif file.is_file():
             sections.append('.NET SDK ' + name + '\n' + verified_toolchain_text(file, name))
         else:
             print(f'REVIEW missing .NET SDK {name}. Runtime pack notices were collected separately.', file=sys.stderr)

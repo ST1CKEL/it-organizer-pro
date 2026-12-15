@@ -2,10 +2,12 @@
   "columns": ["Package hash (Cargo checksum or NuGet contentHash)", "Declared SPDX", "Distribution choice", "SHA-256 of notice map"],
   "sources": {
     "cargo": "https://static.crates.io/crates/{name}/{name}-{version}.crate",
-    "nuget": "https://www.nuget.org/packages/{name}/{version}"
+    "nuget": "https://www.nuget.org/packages/{name}/{version}",
+    "dotnet_sdk": "https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json"
   },
   "review": {
     "toolchain": "Normalized UTF-8 SHA-256 of rustc 1.98.1 and .NET SDK 10.0.402 notices. Recheck after changes to these texts.",
+    "windows": "The Windows .NET Library License is not MIT. This hash verifies the original terms, not permission for an unconditional binary release. See https://github.com/dotnet/core/blob/main/license-information-windows.md",
     "scope": "Desktop and Linux team service dependency versions. Covers optional and target-specific lock entries and additional .NET 10.0.13 publish packages. No permission is inferred from filenames.",
     "maintenance": "When updating a package, verify its archive hash, read its license and nested notices, choose an allowed branch, then record notice_digest(files) from the collector. No automatic approval.",
     "rust": "Where standalone texts are omitted, use the Apache-2.0 option with the bundled standard text when offered. cookie-factory 0.3.3 and the objc2 family use upstream MIT attribution. Review Apple SDK conditions separately.",
@@ -19,9 +21,18 @@
     "Unicode-3.0": "Retain the corresponding Unicode notice. https://www.unicode.org/license.txt",
     "BSL-1.0": "Boost Software License. https://www.boost.org/LICENSE_1_0.txt"
   },
+  "dotnet_sdk": {
+    "10.0.402": {
+      "linux-x64": "1904a98dda2db34ba78ba3c4fb1b224455329af91c341d83547843c1839e112b04ae699ee92fa2449a8f62249196a938723078c0c60b9f65c88539d5687729c2",
+      "osx-arm64": "ee0d379c144ebddef6efe851e1514883d1b695430d13b3fb13e8153f8476e1e5ac7abc42c08668471aaf4d738ff367cf53009845f94d224ba126febe74d00b75",
+      "osx-x64": "1628e0a07261f5bd54dde370c53b90cb72f0c88667d7cde34bd62997a29ff8f32310f81e08c85962a2b0221c05368df37fb04909b6f1431b293f445ecf895292",
+      "win-x64": "ae4fd528cb7e9f6af6aaf7de36715a69f761f183744f1bb3025d19f5a92447090ec561410e46266c1d10a63781ed6f3de771760bc76c876d87daabc367b898cd"
+    }
+  },
   "toolchain": {
     "COPYRIGHT-library.html": "68129500b616d5838629e68f55ff3aed5e096dacf60ce9eb41bbe599a563afa6",
     "COPYRIGHT.html": "5b0c93fc4e6d4b072eaa521b1762d1e746f4c368f65e81a0e5308e2772dac85e",
+    "windows/LICENSE.txt": "c50e462f7d9d966b50f4a9874ccfb896b83455ac0d2e7f30aaf4bb7ad5fbd12a",
     "LICENSE.txt": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
     "ThirdPartyNotices.txt": "2dc8f8c5a39401e928b5784ab564eb8b3ceb99ead3df8f260e0cab7e0bbecc7a"
   },
@@ -593,6 +604,7 @@
     "microsoft.netcore.app.runtime.osx-arm64@10.0.13": ["Xnti7uLhZJw6Snpaj6S1QPYnSNxpgF01JiM509C/xzawJImAOfNTGM0GttZVNWJDUIwWTS6BVRP1gUdGgvC3FQ==", "MIT", "MIT", "671915d675057842f248566ba180ce24099d398978db7a9dafb82bb95a76453b"],
     "microsoft.netcore.app.runtime.osx-x64@10.0.13": ["QISh+XcGwbH7HV+CVE2RqA0GPAWwOW1wIseJUAUn0gmaFh5pMFzmLkYTVPKZwVnOBZRQ+uUOZtW20oNZX+UqNw==", "MIT", "MIT", "671915d675057842f248566ba180ce24099d398978db7a9dafb82bb95a76453b"],
     "microsoft.netcore.app.runtime.win-x64@10.0.13": ["AtNgFBRln5IDZonHHqMN5M/AigeXGWWOf3TB2nDE415hqiYiTPNyaFObfZBC6jXx8JlGZCIpQ6CEM0G+zf6NHQ==", "MIT", "MIT", "671915d675057842f248566ba180ce24099d398978db7a9dafb82bb95a76453b"],
+    "microsoft.windowsdesktop.app.runtime.win-x64@10.0.13": ["xouaR618eD6SeEht2zW16YFBGtRGF6+qTs8nNSLqmBzrBl5di/tf9A1WwDYjGxqQln27Gds0I+WZ8DR2IUePCg==", "MIT", "MIT", "2d69b6ab72c3e8813a4e13c95d379d058efb96eb19502fc450f1a8ca5de1973a"],
     "ssh.net@2026.0.0": ["Yu9dirPq8l3oaat0+OQ7K0nUf5MmYltpia5UGqsApTG4zTPvBC1cxbNnC3NERij26dUST0A3Ef1QdHSn5ArbWQ==", "MIT", "MIT", "b47879422bd0181f8b3a6380d57e1e43e3691a510c8e75bc30a43be0f625e512"]
   }
 }

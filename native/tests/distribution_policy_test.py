@@ -1,5 +1,6 @@
 """Regression tests for the offline build gates. Never change the working tree."""
 
+import hashlib
 import json
 import runpy
 import shutil
@@ -69,6 +70,21 @@ class DistributionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 licenses['check_project_assets'](path)
 
+    def test_only_exact_sdk_archives_are_accepted(self):
+        install = runpy.run_path(str(ROOT / 'native/scripts/setup-dotnet-ci.py'))
+        sdk = json.loads((ROOT / 'global.json').read_text(encoding='utf-8'))['sdk']['version']
+        packages = licenses['evidence']()['dotnet_sdk'][sdk]
+        self.assertEqual(set(packages), {rid for _, rid in licenses['TARGETS'].values()})
+        for checksum in packages.values():
+            self.assertRegex(checksum, '^[0-9a-f]{128}$')
+        path = self.root / 'archive'
+        path.write_bytes(b'checked')
+        checksum = hashlib.sha512(b'checked').hexdigest()
+        install['verify_archive'](path, checksum)
+        path.write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError, 'differs'):
+            install['verify_archive'](path, checksum)
+
     def test_cross_target_packs_are_reviewed(self):
         for rid in ('win-x64', 'osx-x64', 'osx-arm64', 'linux-x64'):
             packs = [
@@ -76,6 +92,9 @@ class DistributionTests(unittest.TestCase):
                 'Microsoft.NETCore.App.Host.',
                 'Microsoft.NETCore.App.Runtime.',
             ]
+            if rid == 'win-x64':
+                # A native Windows SDK restores this pack even when a Linux cross-publish does not.
+                packs.append('Microsoft.WindowsDesktop.App.Runtime.')
             downloads = [{'name': name + rid, 'version': '[10.0.13, 10.0.13]'} for name in packs]
             path = self.root / 'project.assets.json'
             path.write_text(

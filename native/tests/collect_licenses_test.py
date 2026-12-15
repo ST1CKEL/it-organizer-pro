@@ -267,14 +267,27 @@ class LicenseTests(unittest.TestCase):
         (self.root / 'obj').mkdir()
         framework = {'downloadDependencies': [{'name': runtime, 'version': '[1.0, 1.0]'}]}
         (self.root / 'obj/project.assets.json').write_text(json.dumps({'project': {'frameworks': {'one': framework}}}))
+        windows_license = self.root / 'Windows.NET.txt'
+        self.policy['toolchain'] = {'windows/LICENSE.txt': hashlib.sha256(b'Windows distribution terms').hexdigest()}
         with (
             patch.dict(
                 licenses.os.environ,
-                {'DOTNET_ROOT': str(self.root), 'ITOP_PUBLISH_ASSETS': str(self.root / 'obj/project.assets.json')},
+                {
+                    'DOTNET_ROOT': str(self.root),
+                    'ITOP_PUBLISH_ASSETS': str(self.root / 'obj/project.assets.json'),
+                    'ITOP_WINDOWS_DOTNET_LICENSE': str(windows_license),
+                },
             ),
             contextlib.redirect_stderr(io.StringIO()),
         ):
+            with self.assertRaisesRegex(ValueError, 'Missing Windows'):
+                licenses.dotnet_notices(self.root, self.root, 'win-x64')
+            windows_license.write_text('Unix MIT license')
+            with self.assertRaisesRegex(ValueError, 'unreviewed toolchain'):
+                licenses.dotnet_notices(self.root, self.root, 'win-x64')
+            windows_license.write_text('Windows distribution terms')
             text = '\n'.join(licenses.dotnet_notices(self.root, self.root, 'win-x64'))
+        self.assertIn('Windows distribution terms', text)
         self.assertEqual(text.count('=== Example 1.0 ==='), 1)
         self.assertIn(runtime, text)
         self.assertIn('Example Owner', text)

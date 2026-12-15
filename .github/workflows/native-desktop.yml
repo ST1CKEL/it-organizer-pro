@@ -41,11 +41,8 @@ jobs:
           persist-credentials: false
       - name: Verify distribution licenses and assets
         run: python native/scripts/collect-licenses.py --check-locks
-      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/itop-dotnet
-        with:
-          global-json-file: global.json
+      - name: Install verified .NET SDK and matching notices
+        run: python native/scripts/setup-dotnet-ci.py "$RUNTIME_ID"
       - name: Rust toolchain
         run: |
           rustup toolchain install 1.98.1 --profile minimal

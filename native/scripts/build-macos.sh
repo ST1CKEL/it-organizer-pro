@@ -32,7 +32,8 @@ if [[ -e "$OUTPUT_ROOT/$PLATFORM" || -e "$OUTPUT_ROOT/$PLATFORM.zip" ]]; then
   echo "Ausgabe existiert bereits. Mit ITOP_OUTPUT_ROOT einen neuen Ausgabeordner wählen: $OUTPUT_ROOT" >&2
   exit 1
 fi
-export DOTNET_CLI_TELEMETRY_OPTOUT=1
+DOTNET_BIN="$("$PYTHON_BIN" -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve(strict=True))' "$(command -v "$DOTNET_BIN")")"
+export DOTNET_BIN DOTNET_ROOT="${DOTNET_BIN%/*}" DOTNET_CLI_TELEMETRY_OPTOUT=1
 STAGING="$(mktemp -d)"
 STAGING="$(cd -- "$STAGING" && pwd -P)"
 trap 'rm -rf -- "$STAGING"' EXIT
@@ -48,11 +49,14 @@ for name in ['version.txt', 'linux-version.txt']:
     shutil.copyfile(root / 'native' / name, staging / 'source/native' / name)
 PY
 PROJECT="$STAGING/source/native/backend/Organizer.Backend.csproj"
-"$DOTNET_BIN" restore "$PROJECT" --locked-mode
-"$DOTNET_BIN" publish "$PROJECT" \
-  -c Release -r "$RID" --self-contained true \
-  -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true \
-  -p:DebugType=None -p:DebugSymbols=false -o "$STAGING/publish"
+(
+  cd -- "$ROOT" # Resolve the SDK from this project’s global.json.
+  "$DOTNET_BIN" restore "$PROJECT" --locked-mode
+  "$DOTNET_BIN" publish "$PROJECT" \
+    -c Release -r "$RID" --self-contained true \
+    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true \
+    -p:DebugType=None -p:DebugSymbols=false -o "$STAGING/publish"
+)
 if [[ "${ITOP_RDP:-0}" == 1 ]]; then
   bash "$ROOT/native/rdp/build.sh" "$STAGING/publish"
 fi

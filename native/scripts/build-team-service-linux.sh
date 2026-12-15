@@ -6,25 +6,28 @@ DOTNET_BIN="${DOTNET_BIN:-dotnet}"
 if ! command -v "$DOTNET_BIN" >/dev/null 2>&1; then
   DOTNET_BIN="$HOME/.local/share/it-organizer-dev/dotnet/dotnet"
 fi
-DOTNET_LICENSE_DIR="${DOTNET_ROOT:-$(dirname -- "$(realpath -- "$(command -v "$DOTNET_BIN")")")}"
 OUTPUT_ROOT="${ITOP_OUTPUT_ROOT:-$ROOT/native/output}"
 STAGING="$(mktemp -d)"
 trap 'rm -rf -- "$STAGING"' EXIT
 OUT="$STAGING/package/IT-Organizer-Team-Service"
-export DOTNET_CLI_TELEMETRY_OPTOUT=1
+DOTNET_BIN="$(realpath -- "$(command -v "$DOTNET_BIN")")"
+export DOTNET_BIN DOTNET_ROOT="${DOTNET_BIN%/*}" DOTNET_CLI_TELEMETRY_OPTOUT=1
 PROJECT="$ROOT/native/team/service/Organizer.Team.Service.csproj"
 # Check the portable locks first. Single-file publishing adds runtime-specific dependencies.
-"$DOTNET_BIN" restore "$PROJECT" --locked-mode
-"$DOTNET_BIN" publish "$PROJECT" -c Release -r linux-x64 --self-contained true \
-  -p:NuGetLockFilePath=obj/publish.lock.json -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true \
-  -p:DebugType=None -p:DebugSymbols=false -o "$STAGING/published"
+(
+  cd -- "$ROOT" # Resolve the SDK from this project’s global.json.
+  "$DOTNET_BIN" restore "$PROJECT" --locked-mode
+  "$DOTNET_BIN" publish "$PROJECT" -c Release -r linux-x64 --self-contained true \
+    -p:NuGetLockFilePath=obj/publish.lock.json -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true \
+    -p:DebugType=None -p:DebugSymbols=false -o "$STAGING/published"
+)
 mkdir -p "$OUT/licenses" "$OUTPUT_ROOT"
 install -m 755 "$STAGING/published/Organizer.Team.Service" "$OUT/IT-Organizer-Team-Service"
 install -m 644 "$ROOT/LICENSE" "$OUT/LICENSE"
 sed 's|../TEAM-MCP.md|TEAM-MCP.md|g' "$ROOT/native/team/README.md" > "$OUT/ARCHITEKTUR.md"
 sed 's|team/README.md|ARCHITEKTUR.md|g' "$ROOT/native/TEAM-MCP.md" > "$OUT/TEAM-MCP.md"
-install -m 644 "$DOTNET_LICENSE_DIR/LICENSE.txt" "$OUT/licenses/DOTNET-LICENSE.txt"
-install -m 644 "$DOTNET_LICENSE_DIR/ThirdPartyNotices.txt" "$OUT/licenses/DOTNET-ThirdPartyNotices.txt"
+install -m 644 "$DOTNET_ROOT/LICENSE.txt" "$OUT/licenses/DOTNET-LICENSE.txt"
+install -m 644 "$DOTNET_ROOT/ThirdPartyNotices.txt" "$OUT/licenses/DOTNET-ThirdPartyNotices.txt"
 python3 "$ROOT/native/scripts/collect-licenses.py" "$OUT/licenses/THIRD-PARTY-NOTICES.txt" --team-linux
 cat > "$OUT/LIESMICH.md" <<'README'
 # IT-Organizer Teamdienst – Linux-Entwicklungsvorschau

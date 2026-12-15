@@ -76,6 +76,6 @@ IT-Organizer Classic 0.6.0 verwendet Tauri und ein eigenes Datenverzeichnis. Nac
 
 Fehlermeldungen, Änderungsvorschläge und Pull Requests sind willkommen. Für vertrauliche Sicherheitsmeldungen gibt es einen eigenen Meldeweg. [Mitwirken](CONTRIBUTING.md) · [Sicherheitsmeldungen](SECURITY.md)
 
-Der Projektcode steht unter der MIT-Lizenz. Für mitgelieferte Schriften und Fremdcode gelten die jeweiligen Lizenztexte. [Projektlizenz](LICENSE) · [Schriftlizenzen](assets/fonts/) · [Lizenz des mitgelieferten GLib-Bindings](classic/src-tauri/vendor/glib/LICENSE)
+Der Projektcode steht unter der MIT-Lizenz. Für mitgelieferte Schriften und Fremdcode gelten die jeweiligen Lizenztexte. Für Windows-Pakete mit eingebetteter .NET-Laufzeit sind [zusätzliche Bedingungen zu prüfen](OPEN-SOURCE.md#was-vor-einer-veröffentlichung-noch-zu-prüfen-ist). [Projektlizenz](LICENSE) · [Schriftlizenzen](assets/fonts/) · [Lizenz des mitgelieferten GLib-Bindings](classic/src-tauri/vendor/glib/LICENSE)
 
 [Produktzeichen und SVG-Quellen](assets/app-icon/README.md) · [Lizenzen und Prüfung vor der Weitergabe](OPEN-SOURCE.md) · [Namens- und Bildrecherche](docs/MARKENRECHERCHE-2026-12-15.md)
