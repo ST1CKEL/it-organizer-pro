@@ -83,8 +83,14 @@ jobs:
       - name: Real terminal application checks
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y htop vim
+          missing=()
+          for tool in htop vim; do
+            command -v "$tool" >/dev/null || missing+=("$tool")
+          done
+          if (( ${#missing[@]} )); then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-upgrade "${missing[@]}"
+          fi
           python native/tests/tui_test.py
       - name: Build self-contained binaries
         run: |
@@ -124,6 +130,14 @@ jobs:
             --backend "$package/Organizer.Backend" \
             --packaged-frontend "$package/IT-Organizer-Pro" \
             --output 'native/output/gui-${{ matrix.platform }}'
+      - name: macOS SSH and VNC tabs with real loopback sessions
+        if: runner.os == 'macOS'
+        run: |
+          command -v htop >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install htop
+          python native/tests/gui_live_test.py \
+            --frontend native/frontend/target/debug/it-organizer-native \
+            --backend 'native/output/${{ matrix.platform }}/IT-Organizer Pro.app/Contents/MacOS/Organizer.Backend' \
+            --output 'native/output/gui-${{ matrix.platform }}/live'
       - name: Export matching frontend sources for Linux
         if: runner.os == 'Linux'
         run: |

@@ -1,5 +1,15 @@
 # Prüfstand – native Ausgaben
 
+## Dauerhafte Tabnamen und Gruppen am 16. Dezember 2026
+
+Der Linux-Test von [`10cf076`](https://github.com/ST1CKEL/it-organizer-pro/commit/10cf076e7d017a8d56729088e2cb85523fb10a59) verwendete leere Testtresore und lokale Gegenstellen. Die [Bedienung](rdp/README.md#mehrere-sitzungen-verwalten) und die [manuellen Prüfschritte](MANUAL-ACCEPTANCE.md) beschreiben auch das Zurücksetzen.
+
+- In der gepackten Linux-Vorschau mit FreeRDP 3.34.2 wurde der verbundene RDP-Tab „Labor Desktop“ in „Wartung“ umbenannt und „Betrieb“ zugeordnet. Nach regulärem Beenden und Entsperren war keine Sitzung geöffnet. Beim erneuten Verbinden erschienen Name und Gruppe wieder. Nach dem Leeren beider Felder und einem weiteren Neustart waren die gespeicherten Zuordnungen leer.
+- Der Pakettest startete das Backend zweimal neu und prüfte parallele SSH-Tabs, VNC und RDP. Der grafische Neustarttest bediente den Editor mit einer simulierten Terminal-Sitzung und echtem Tresor. Ein zusätzlicher Test mit laufendem SSH-Terminal und VNC auf demselben Server prüfte die Trennung nach Protokoll und die Wiederverbindung.
+- Lokal bestanden 128 Frontendtests, sechs Migrationstests, 250 Backendprüfungen, 210 Teamprüfungen und 81 Oberflächenszenarien. Geprüft wurden unter anderem getrennte Einstellungen zweier Teammitglieder, Passphrasenwechsel und der Ausschluss persönlicher Tabnamen aus portablen Sicherungen. Mit dem optionalen RDP-Modul bestanden 15 TLS-Fälle und der Bildschirmtest für ein und zwei Monitore.
+
+Die [automatischen Desktop-Prüfungen](https://github.com/ST1CKEL/it-organizer-pro/actions/workflows/main-checks.yml) bauen die Standardpakete ohne optionales FreeRDP-Modul. Die Ergebnisse pro Betriebssystem sind im jeweiligen Lauf aufgeführt.
+
 ## Erweiterte Sitzungsverwaltung am 15. Dezember 2026
 
 Der [Funktionsvergleich](https://github.com/ST1CKEL/it-organizer-pro/blob/main/docs/RDM-VERGLEICH.md) beschreibt die erneute Prüfung mit einem leeren, netzisolierten Profil der installierten Linux-Ausgabe von Remote Desktop Manager Free. Die Entwicklungsvorschau ergänzt die gemeinsame Sitzungsübersicht, den Import einzelner RDP-Profile, das Anlegen eines Servers aus der Schnellverbindung, den Ansichtsmodus, zusätzliche Tastenkombinationen und einzelne PNG-Bilder.

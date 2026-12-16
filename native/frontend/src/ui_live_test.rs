@@ -43,6 +43,10 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
     if state.0 == 0 && app.unlocked && !list(&app.snapshot, "servers").is_empty() {
         app.selected = s(&config, "ssh");
         app.section = Section::Ssh;
+        app.call("save-tab-label", json!({
+            "contextId": "local", "id": config["ssh"], "protocol": "SSH",
+            "slot": 1, "alias": "Konsole", "group": "Betrieb"
+        }));
         app.call("ssh-open", json!({"id":config["ssh"],"parallel":true}));
         state.0 = 1;
     }
@@ -91,6 +95,10 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
         8 if !alternate => {
             app.selected = s(&config, "ssh");
             app.section = Section::Vnc;
+            app.call("save-tab-label", json!({
+                "contextId": "local", "id": config["ssh"], "protocol": "VNC",
+                "slot": 1, "alias": "Bildschirm", "group": "Zentrale"
+            }));
             app.call("vnc-open", json!({"id":config["ssh"],"parallel":true}));
             state.0 = 9;
         }
@@ -101,6 +109,15 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
                 && app.vnc_texture.is_some() =>
         {
             assert!(app.ssh_connected, "VNC preserves independent SSH");
+            let links = app.server_sessions();
+            for (protocol, alias, group) in [
+                (Section::Ssh, "Konsole", "Betrieb"),
+                (Section::Vnc, "Bildschirm", "Zentrale"),
+            ] {
+                assert!(links.iter().any(|link| link.server == config["ssh"]
+                    && link.section == protocol && link.title.contains(alias)
+                    && link.title.contains(group)), "live tab lost its name or group");
+            }
             app.vnc_input.buttons_at([73, 91], 1);
             app.vnc_input.key(0xff09, true);
             app.vnc_input.key(0xff09, false);
@@ -187,6 +204,9 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
             state.0 = 19;
         }
         19 if app.ssh_connected && app.vnc_connected && !app.busy.contains("vnc-open") => {
+            assert!(app.server_sessions().iter().any(|link| link.session == app.ssh_session
+                && link.title.contains("Konsole") && link.title.contains("Betrieb")),
+                "new SSH session did not restore its saved label");
             app.call("lock", json!({}));
             state.0 = 20;
         }
