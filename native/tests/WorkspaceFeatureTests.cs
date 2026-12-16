@@ -150,6 +150,49 @@ public static class WorkspaceFeatureTests
             await Call("save-server", new { server = new { id = rdpId, rdp.name, rdp.host, rdp.protocol, guacamoleUrl = "" } });
             Check(Rdp().Port == 22 && Rdp().GuacamoleUrl is null,
                 "clearing the optional portal preserves an explicit RDP port when the edit omits it");
+            TabLabel[] Labels(object? result = null) =>
+                JsonSerializer.SerializeToElement(result ?? workspace.Snapshot(), Json.Options)
+                    .GetProperty("tabLabels").Deserialize<TabLabel[]>(Json.Options)!;
+            var tab = new { contextId = "local", id = rdpId, protocol = "RDP", slot = 1, alias = "Desktop-private", group = "Büro" };
+            Check(Labels().Length == 0 && !Json.Write(workspace.Clone()).Contains("tabLabels"),
+                "an untouched vault has no tab preferences or added storage fields");
+            var beforeEdit = workspace.CatalogRevision;
+            var saved = await Call("save-tab-label", tab);
+            var labelRevision = JsonSerializer.SerializeToElement(saved, Json.Options).GetProperty("tabLabelsRevision").GetInt64();
+            Check(labelRevision > beforeEdit && labelRevision == JsonSerializer.SerializeToElement(workspace.Snapshot(), Json.Options)
+                .GetProperty("tabLabelsRevision").GetInt64(), "label revisions identify snapshots from before the save");
+            var first = Labels(saved).Single();
+            Check(first == new TabLabel(rdpId, tab.protocol, 1, tab.alias, tab.group) && Rdp().Name == rdp.name,
+                "save returns a private label without modifying the server");
+            await Call("save-tab-label", tab with { protocol = "SSH", alias = "Logs", group = "" });
+            await Call("save-tab-label", tab with { protocol = "SSH", slot = 2, alias = "", group = "Wartung" });
+            await Call("save-tab-label", tab with { protocol = "SSH", alias = "Shell", group = "" });
+            Check(Labels().Length == 3 && Labels().Contains(first)
+                && Labels().Contains(new TabLabel(rdpId, "SSH", 1, "Shell", ""))
+                && Labels().Contains(new TabLabel(rdpId, "SSH", 2, "", "Wartung")),
+                "renaming one parallel slot leaves other slots and protocols intact");
+            var encrypted = File.ReadAllBytes(workspace.FilePath);
+            await Reject(() => Call("save-tab-label", tab with { contextId = "" }), "tab edit requires a context");
+            await Reject(() => Call("save-tab-label", tab with { contextId = "other" }), "tab edit rejects a stale context");
+            await Reject(() => Call("save-tab-label", tab with { id = "quick" }), "unsaved targets cannot retain labels");
+            await Reject(() => Call("save-tab-label", tab with { protocol = "other" }), "tab protocol must be supported");
+            await Reject(() => Call("save-tab-label", tab with { slot = 0 }), "tab slots are one-based");
+            await Reject(() => Call("save-tab-label", tab with { slot = 257 }), "tab slots have an upper bound");
+            await Reject(() => Call("save-tab-label", tab with { alias = new string('a', 49) }), "tab name length is bounded");
+            await Reject(() => Call("save-tab-label", tab with { group = new string('g', 33) }), "tab group length is bounded");
+            await Reject(() => Call("save-tab-label", tab with { alias = "Bad\u202ename" }), "tab names reject direction overrides");
+            await Reject(() => Call("save-tab-label", tab with { group = "Bad\nname" }), "tab groups reject control characters");
+            await Reject(() => Call("save-tab-label", new { tab.id, tab.contextId, tab.protocol, tab.slot, alias = "" }),
+                "omitted fields cannot silently wipe tab preferences");
+            Check(File.ReadAllBytes(workspace.FilePath).SequenceEqual(encrypted) && !File.ReadAllText(workspace.FilePath).Contains(tab.alias),
+                "rejected label changes leave the encrypted vault unchanged");
+            await Call("archive-server", new { id = rdpId });
+            Check(Labels().Length == 0, "archiving a server hides its labels");
+            await Reject(() => Call("save-tab-label", tab), "archived servers cannot receive labels");
+            await Call("archive-server", new { id = rdpId });
+            Check(Labels().Length == 3, "restoring an archived server restores its labels");
+            await Call("save-tab-label", tab with { protocol = "SSH", alias = "", group = "" });
+            await Call("save-tab-label", tab with { protocol = "SSH", slot = 2, alias = "", group = "" });
             var target = new Server
             {
                 Name = "Desktop",
@@ -168,7 +211,9 @@ public static class WorkspaceFeatureTests
             await Reject(() => Call("save-server", new { server = new { target.Id, target.Name, target.Host, guacamoleUrl = "http://external.example.org/" } }),
                 "an invalid Guacamole edit is rejected before persistence");
             workspace.Lock();
+            await Reject(() => Call("save-tab-label", tab), "locked vault rejects tab edits");
             workspace.Unlock("feature-master-passphrase", false);
+            Check(Labels().Single() == first, "labels and individual resets survive an encrypted reopen");
             Check(workspace.Clone().Servers.Single(s => s.Id == target.Id).GuacamoleUrl == clientUrl
                 && !File.ReadAllText(workspace.FilePath).Contains("desktop.example.org"),
                 "the validated Guacamole link survives encrypted reopen");
@@ -284,6 +329,16 @@ public static class WorkspaceFeatureTests
             var backupKey = CryptoStore.Derive("backup-passphrase", backupEnvelope.Salt);
             var restored = CryptoStore.Decrypt(backupEnvelope, backupKey);
             CryptographicOperations.ZeroMemory(backupKey);
+            Check(restored.Settings.TabLabels is null && Labels().Single() == first,
+                "portable backups omit device-local tab labels without removing them");
+            await Call("save-tab-label", tab with { alias = "", group = "" });
+            Check(Labels().Length == 0 && workspace.Clone().Settings.TabLabels is null,
+                "clearing the last label removes its optional storage field");
+            var unicode = string.Concat(Enumerable.Repeat("🖥", 48));
+            await Call("save-tab-label", tab with { alias = unicode });
+            Check(Labels().Single().Alias == unicode, "Unicode scalar values have the same limits as the editor");
+            workspace.Change(d => d.Servers.RemoveAll(s => s.Id == rdpId));
+            Check(workspace.Clone().Settings.TabLabels is null, "permanent server removal prunes orphaned preferences");
             Check(restored.Servers.Single(s => s.Id == target.Id).GuacamoleUrl == clientUrl,
                 "complete backup preserves a Guacamole link");
             Check(

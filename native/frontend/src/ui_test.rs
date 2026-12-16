@@ -39,6 +39,10 @@ pub fn drive(app: &mut App, ctx: &egui::Context) {
             app.call("unlock", json!({"password":"ui-test-passphrase-only", "create":app.status["workspace"]["exists"] != true}));
         }
     }
+    if let Ok(view @ ("tabs-save" | "tabs-reopen")) = std::env::var("ITOP_UI_VIEW").as_deref() {
+        app.test_tab_labels(ctx, view == "tabs-reopen");
+        return;
+    }
     if std::env::var("ITOP_UI_VIEW").as_deref() == Ok("form-replies") {
         form_replies(app, ctx);
         return;
@@ -453,6 +457,10 @@ pub fn capture(app: &mut App, ctx: &egui::Context) {
     {
         return;
     }
+    let tabs_verified = ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("test-tabs-verified"))) == Some(true);
+    if matches!(std::env::var("ITOP_UI_VIEW").as_deref(), Ok("tabs-save" | "tabs-reopen")) && !tabs_verified {
+        return;
+    }
     let clipboard_mode = std::env::var_os("ITOP_UI_CLIPBOARD_TEST").is_some();
     if !clipboard_mode
         && std::env::var("ITOP_UI_VIEW").unwrap_or_default() != "locked"
@@ -483,7 +491,7 @@ pub fn capture(app: &mut App, ctx: &egui::Context) {
                 if let Ok(path) = std::env::var("ITOP_UI_REPORT") {
                     let visible_servers = app.search.server_list.as_ref().map(|list| list.matches.len());
                     let search_width = ctx.read_response(egui::Id::unique("server-search")).map(|r| r.rect.width());
-                    std::fs::write(path,json!({"vaultTotpVisible":ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("vault-totp-visible"))),"rdpVisible":ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("test-rdp-visible"))),"directorySearchWidth":search_width,"visibleServers":visible_servers,"currentDialog":ctx.data(|d| d.get_temp::<&'static str>(egui::Id::unique("test-current-dialog"))),"dialogFooterVisible":ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("test-dialog-footer-visible"))),"previewVisible":ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("test-preview-visible"))),"lockFormVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-lock-form-visible"))),"unlocked":app.unlocked,"workspacePickerVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-workspace-picker-visible"))),"section":app.section.as_str(),"hasSelectedServer":!app.selected.is_empty(),"servers":list(&app.snapshot,"servers").len(),"sidebarToolsVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-tools-visible"))),"sidebarSearchVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-search-visible"))),"sidebarSelectionVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-selection-visible"))),"appInfoVisible":ctx.data(|d|d.get_temp::<bool>(egui::Id::unique("test-app-info-visible"))),"publisherLinkKeyboardFocus":ctx.data(|d|d.get_temp::<bool>(egui::Id::unique("test-publisher-link-focus")))}).to_string()).unwrap();
+                    std::fs::write(path,json!({"tabLabelsVerified":tabs_verified,"vaultTotpVisible":ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("vault-totp-visible"))),"rdpVisible":ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("test-rdp-visible"))),"directorySearchWidth":search_width,"visibleServers":visible_servers,"currentDialog":ctx.data(|d| d.get_temp::<&'static str>(egui::Id::unique("test-current-dialog"))),"dialogFooterVisible":ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("test-dialog-footer-visible"))),"previewVisible":ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("test-preview-visible"))),"lockFormVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-lock-form-visible"))),"unlocked":app.unlocked,"workspacePickerVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-workspace-picker-visible"))),"section":app.section.as_str(),"hasSelectedServer":!app.selected.is_empty(),"servers":list(&app.snapshot,"servers").len(),"sidebarToolsVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-tools-visible"))),"sidebarSearchVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-search-visible"))),"sidebarSelectionVisible":ctx.data(|data|data.get_temp::<bool>(egui::Id::unique("test-sidebar-selection-visible"))),"appInfoVisible":ctx.data(|d|d.get_temp::<bool>(egui::Id::unique("test-app-info-visible"))),"publisherLinkKeyboardFocus":ctx.data(|d|d.get_temp::<bool>(egui::Id::unique("test-publisher-link-focus")))}).to_string()).unwrap();
                 }
             }
             let ctx = ctx.clone();

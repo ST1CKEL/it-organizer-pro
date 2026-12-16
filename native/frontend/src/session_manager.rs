@@ -21,6 +21,7 @@ struct Tab {
     connected: bool,
     name: String,
     tab_id: u64,
+    temporary: bool,
     labels: Labels,
     number: usize,
 }
@@ -343,6 +344,7 @@ impl App {
                 connected,
                 request: None,
                 tab_id: 0,
+                temporary: false,
                 labels: Labels::default(),
                 name: String::new(),
                 number: 0,
@@ -353,6 +355,7 @@ impl App {
                 session: desktop.session.clone(),
                 request: Some(desktop.request),
                 tab_id: desktop.tab_id,
+                temporary: self.rdp.quick_server(&desktop.server).is_some(),
                 labels: Labels::default(),
                 connected: !desktop.session.is_empty(),
                 name: String::new(),
@@ -414,6 +417,7 @@ impl App {
     fn session_actions_enabled(&self) -> bool {
         self.unlocked
             && !self.has_dialog()
+            && !self.busy.contains("save-tab-label")
             && !self.commands.open
             && !self.rdp.tabs.iter().any(|t| t.is_recording())
     }
@@ -674,6 +678,45 @@ impl App {
         }
     }
 
+    fn finish_tab_edit(&mut self, mut manager: Manager) {
+        self.sessions.active_tab = None;
+        if !manager.direct {
+            manager.editor = None;
+            manager.cursor = None;
+            manager.focus = true;
+            self.sessions.manager = Some(manager);
+        }
+    }
+
+    pub(crate) fn tab_labels_saved(&mut self, mut value: Value) {
+        self.sessions.read_tab_labels(&mut value);
+        if self
+            .sessions
+            .manager
+            .as_ref()
+            .and_then(|m| m.editor.as_ref())
+            .is_some_and(|e| e.saving)
+            && let Some(manager) = self.sessions.manager.take()
+        {
+            self.finish_tab_edit(manager);
+        }
+    }
+
+    pub(crate) fn tab_save_failed(&mut self, message: &str) -> bool {
+        if let Some(editor) = self
+            .sessions
+            .manager
+            .as_mut()
+            .and_then(|m| m.editor.as_mut())
+            && editor.saving
+        {
+            editor.saving = false;
+            editor.error = format!("Speichern fehlgeschlagen. {message}");
+            return true;
+        }
+        false
+    }
+
     pub(crate) fn manage_sessions(&mut self, ctx: &egui::Context) {
         let Some(mut manager) = self.sessions.manager.take() else {
             return;
@@ -686,7 +729,7 @@ impl App {
             return;
         }
         let current = tabs.iter().position(|t| t.selected(self));
-        let action = manager.show(ctx, &tabs, current, &self.busy);
+        let action = manager.show(ctx, &tabs, current, &self.busy, &self.sessions.layout);
         match action {
             Action::Switch(index) => self.switch_tab(&tabs[index]),
             Action::Confirm => {
@@ -712,14 +755,14 @@ impl App {
                 self.sessions.manager = Some(manager);
             }
             Action::Save => {
-                if let Some(editor) = manager.editor.take() {
-                    editor.save(&mut self.sessions.layout);
-                    self.sessions.active_tab = None;
-                }
-                if !manager.direct {
-                    manager.cursor = None;
-                    manager.focus = true;
+                if let Some(editor) = manager.editor.as_mut()
+                    && let Some(args) =
+                        editor.save(&mut self.sessions.layout, &self.snapshot["context"])
+                {
                     self.sessions.manager = Some(manager);
+                    self.call("save-tab-label", args);
+                } else {
+                    self.finish_tab_edit(manager);
                 }
             }
             Action::Review(scope) => {
@@ -784,6 +827,7 @@ impl Manager {
         tabs: &[Tab],
         current: Option<usize>,
         busy: &HashSet<String>,
+        layout: &Layout,
     ) -> Action {
         let response = design::modal(ctx, "sessions").show(ctx, |ui| {
             ui.set_width(design::dialog_width(
@@ -793,14 +837,16 @@ impl Manager {
             ui.spacing_mut().interact_size.y = 31.;
             let height = (ctx.content_rect().height() - 315.).clamp(70., 390.);
             if let Some(edit) = self.editor.as_mut() {
-                edit.show(ui, tabs)
+                edit.show(ui, tabs, layout)
             } else if let Some(plan) = &self.plan {
                 plan.confirm_ui(ui, height, tabs, busy)
             } else {
                 self.list_ui(ui, height, tabs, current, busy)
             }
         });
-        if response.should_close() {
+        if self.editor.as_ref().is_some_and(|e| e.saving) {
+            Action::None
+        } else if response.should_close() {
             if self.plan.is_some() || self.editor.is_some() {
                 Action::Back
             } else {
@@ -1107,6 +1153,7 @@ mod tests {
             server: "internal-id".into(),
             name: "Büro München".into(),
             tab_id: 10,
+            temporary: false,
             labels: Labels::default(),
             number: 1,
             connected: !session.is_empty(),
@@ -1194,6 +1241,106 @@ mod tests {
         }
         tabs[1].connected = false;
         assert!(plan.reason(&tabs, &HashSet::new()).is_some());
+    }
+
+    #[test]
+    fn parallel_slots_survive_reordering_and_reuse_only_the_free_slot() {
+        let ctx = egui::Context::default();
+        let mut sessions = Sessions::default();
+        let mut saved = json!({"tabLabels":[
+            {"id":"internal-id","protocol":"SSH","slot":1,"alias":"Logs","group":"West"},
+            {"id":"internal-id","protocol":"SSH","slot":2,"alias":"Shell","group":"Ost"},
+            {"id":"internal-id","protocol":"VNC","slot":1,"alias":"Konsole","group":"Nord"}
+        ]});
+        sessions.read_tab_labels(&mut saved);
+        let mut tabs = [tab(Section::Ssh, "first"), tab(Section::Ssh, "second")];
+        sessions.layout.sync(&mut tabs);
+        assert_eq!(tabs[0].session, "second"); // Ost sorts ahead of West.
+        assert_eq!(tabs[0].visible_name(), "Shell");
+        assert_eq!(tabs[1].visible_name(), "Logs");
+        let ctx_info = json!({"id":"team-id"});
+        let args = Editor::new(&ctx, &tabs[0])
+            .save(&mut sessions.layout, &ctx_info)
+            .unwrap();
+        assert_eq!(
+            args,
+            json!({"contextId":"team-id", "id":"internal-id",
+            "protocol":"SSH", "slot":2, "alias":"Shell","group":"Ost"})
+        );
+        sessions.layout.sync(&mut tabs[..1]);
+        assert_eq!(tabs[0].visible_name(), "Shell");
+        assert_eq!(
+            Editor::groups(&tabs[..1], &sessions.layout)
+                .into_iter()
+                .collect::<Vec<_>>(),
+            ["Nord", "Ost", "West"]
+        );
+        tabs[1] = tab(Section::Ssh, "replacement");
+        sessions.layout.sync(&mut tabs);
+        assert_eq!(tabs[1].session, "replacement");
+        assert_eq!(tabs[1].visible_name(), "Logs");
+        assert_eq!(tabs[0].visible_name(), "Shell");
+        let mut other = tab(Section::Ssh, "other");
+        other.server = "other-id".into();
+        let mut fresh = [tab(Section::Vnc, "vnc"), tab(Section::Ssh, "new"), other];
+        sessions.layout.sync(&mut fresh);
+        assert_eq!(fresh[0].visible_name(), "Konsole");
+        assert_eq!(fresh[1].visible_name(), "Logs");
+        assert_eq!(fresh[2].visible_name(), "Büro München");
+    }
+
+    #[test]
+    fn only_confirmed_labels_apply_and_older_snapshots_do_not_undo_them() {
+        let ctx = egui::Context::default();
+        let mut sessions = Sessions::default();
+        let mut tabs = [tab(Section::Rdp, "worker")];
+        sessions.layout.sync(&mut tabs);
+        sessions.layout.labels(&tabs[0].key()).unwrap().pinned = true;
+        let mut draft = tabs[0].clone();
+        draft.labels.alias = "  Mein   Desktop ".into();
+        let args = Editor::new(&ctx, &draft)
+            .save(&mut sessions.layout, &Value::Null)
+            .unwrap();
+        assert_eq!(args["contextId"], "local");
+        assert_eq!(args["alias"], "Mein Desktop");
+        assert!(sessions.rdp_alias("internal-id").is_none());
+        sessions.read_tab_labels(&mut json!({"tabLabelsRevision":3, "tabLabels":[args]}));
+        sessions.read_tab_labels(&mut json!({"tabLabelsRevision":2, "tabLabels":[]}));
+        assert_eq!(sessions.rdp_alias("internal-id"), Some("Mein Desktop"));
+        sessions.layout.sync(&mut tabs);
+        assert!(tabs[0].labels.pinned);
+        sessions.layout.sync(&mut []);
+        tabs[0].tab_id += 1;
+        sessions.layout.sync(&mut tabs);
+        assert!(!tabs[0].labels.pinned);
+        assert_eq!(tabs[0].visible_name(), "Mein Desktop");
+        sessions.read_tab_labels(&mut json!({"tabLabelsRevision":4, "tabLabels":[]}));
+        assert!(sessions.rdp_alias("internal-id").is_none());
+    }
+
+    #[test]
+    fn quick_desktops_never_read_or_write_saved_labels() {
+        let ctx = egui::Context::default();
+        let mut sessions = Sessions::default();
+        let mut tabs = [tab(Section::Rdp, "quick")];
+        tabs[0].temporary = true;
+        let mut saved = json!({"tabLabels":[
+            {"id":"internal-id","protocol":"RDP","slot":1,"alias":"Desktop","group":"West"}
+        ]});
+        sessions.read_tab_labels(&mut saved);
+        sessions.layout.sync(&mut tabs);
+        assert!(tabs[0].labels.alias.is_empty());
+        tabs[0].labels.alias = "Einmal".into();
+        assert!(
+            Editor::new(&ctx, &tabs[0])
+                .save(&mut sessions.layout, &Value::Null)
+                .is_none()
+        );
+        sessions.read_tab_labels(&mut json!({"tabLabels":[]}));
+        assert_eq!(sessions.rdp_alias("internal-id"), Some("Einmal"));
+        tabs[0].tab_id += 1;
+        sessions.layout.sync(&mut tabs);
+        assert!(tabs[0].labels.alias.is_empty());
     }
 
     #[test]
@@ -1299,12 +1446,12 @@ mod tests {
         let mut layout = Layout::default();
         let mut tabs = [tab(Section::Rdp, "a")];
         layout.sync(&mut tabs);
-        let editor = Editor::new(&ctx, &tabs[0]);
+        let mut editor = Editor::new(&ctx, &tabs[0]);
         tabs[0].tab_id += 1;
         layout.sync(&mut tabs);
         let key = tabs[0].key();
         layout.labels(&key).unwrap().alias = "Neue Sitzung".into();
-        editor.save(&mut layout);
+        assert!(editor.save(&mut layout, &Value::Null).is_none());
         assert_eq!(layout.labels(&key).unwrap().alias, "Neue Sitzung");
     }
 
@@ -1425,7 +1572,10 @@ mod tests {
                     ..Default::default()
                 };
                 let mut output = ctx.run_ui(input, |_| {
-                    assert!(manager.show(&ctx, &tabs, Some(0), &HashSet::new()) == Action::None);
+                    assert!(
+                        manager.show(&ctx, &tabs, Some(0), &HashSet::new(), &Layout::default())
+                            == Action::None
+                    );
                 });
                 output.textures_delta.clear();
             }

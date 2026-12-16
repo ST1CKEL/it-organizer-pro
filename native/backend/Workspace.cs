@@ -365,11 +365,43 @@ public sealed partial class Workspace : IDisposable
             return true;
         });
 
+    TabLabel[] VisibleTabLabels(WorkspaceData d)
+    {
+        if (d.Settings.TabLabels is not { } labels || selectedTeam != null && Profile(selectedTeam.Profile).Revoked)
+            return [];
+        var visible = d.Servers.Where(s => !s.Archived).Select(s => s.Id).ToHashSet();
+        return labels.Where(l => visible.Contains(l.Id)).ToArray();
+    }
+
+    internal object SaveTabLabel(string contextId, TabLabel label)
+    {
+        lock (gate)
+        {
+            DemandReadableTeam();
+            if (contextId != (selectedTeam?.Profile.ToString("N") ?? "local"))
+                throw new InvalidOperationException("Arbeitsbereich gewechselt. Tab erneut auswählen.");
+            label.Check();
+            label = label with { Alias = label.Alias.Trim(), Group = label.Group.Trim() };
+            if (!data!.Servers.Any(s => s.Id == label.Id && !s.Archived))
+                throw new InvalidDataException("Der Server ist nicht gespeichert oder wurde archiviert.");
+
+            // A private preference never requires a team editing lease or a network write.
+            var draft = Json.Clone(data);
+            var labels = draft.Settings.TabLabels ??= [];
+            labels.RemoveAll(l => l.Id == label.Id && l.Protocol == label.Protocol && l.Slot == label.Slot);
+            if (label.Alias.Length > 0 || label.Group.Length > 0) labels.Add(label);
+            SavePersonal(draft);
+            return new { tabLabels = VisibleTabLabels(draft), tabLabelsRevision = catalogRevision };
+        }
+    }
+
     public object Snapshot() =>
         Read(d => new
         {
             rdpAvailable = Rdp.Available,
             recent = Visits(),
+            tabLabels = VisibleTabLabels(d),
+            tabLabelsRevision = catalogRevision,
             context = Context(),
             servers = d.Servers,
             keys = d.Keys,

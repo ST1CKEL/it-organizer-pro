@@ -50,6 +50,8 @@ static partial class NativeTeamTests
             await VerifyHistory(address, servicePath, root, helper, master, Check);
             const string portal = "https://desktop.example.org/guacamole/#/client/MQBjAG15c3Fs";
             var serverId = (await alice.Call("save-server", new { server = new Server { Name = "Shared fixture", Host = "192.0.2.45", User = "deploy", GuacamoleUrl = portal } })).GetString()!;
+            var tab = new { contextId = "local", id = serverId, protocol = "SSH", slot = 1, alias = "local-tab-marker", group = "private-group" };
+            await alice.Call("save-tab-label", tab);
             await alice.Call("generate-key", new { name = "Shared fixture key", serverId });
             const string syntheticSeed = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
             await alice.Call("save-credential", new { credential = new Credential { Name = "Shared login", ServerId = serverId,
@@ -67,6 +69,15 @@ static partial class NativeTeamTests
             var rootStorage = Storage(alice.Workspace, master);
             Check(rootStorage.Teams.Count == 1 && rootStorage.Teams[0].Identity.Contains("AGE-SECRET-KEY-1"), "identity and member token persist only inside encrypted local root");
             var privateIdentity = rootStorage.Teams[0].Identity; var memberToken = rootStorage.Teams[0].Token;
+            var bounded = rootStorage.Teams[0].BackupSettings!.TabLabels = Enumerable.Range(1, 10_000)
+                .Select(i => new TabLabel($"server-{i}", "SSH", 1, "Shell", "")).ToList();
+            rootStorage.Check();
+            bounded.Add(new TabLabel(serverId, "SSH", 1, "Extra", ""));
+            try { rootStorage.Check(); throw new Exception("Oversized team profile accepted"); }
+            catch (InvalidDataException e) when (e.Message.Contains("Tabzuordnungen"))
+            {
+                Check(true, "device store validates the 10,000 tab label limit on each team profile");
+            }
             Check(!File.ReadAllText(alice.Workspace.FilePath).Contains(privateIdentity) && !File.ReadAllText(alice.Workspace.FilePath).Contains(memberToken), "local root does not expose team credentials");
             await alice.Call("team-create", new { profileId = aId, address, name = "Shared test workspace", memberName = "Alice", bootstrap = File.ReadAllText(Path.Combine(servicePath, "bootstrap.token")), shareLocal = true, confirmed = true });
             await alice.Call("team-select", new { id = aId });
@@ -82,6 +93,10 @@ static partial class NativeTeamTests
             Check(plainText.Contains("shared-password-marker") && plainText.Contains("PRIVATE KEY"), "explicitly shared payload preserves passwords and private keys");
             Check(!plainText.Contains("personal-backup-passphrase-marker") && !plainText.Contains("personal-audit-marker")
                 && !plainText.Contains("hostPins") && !plainText.Contains(privateIdentity) && !plainText.Contains(memberToken), "shared projection excludes settings, host confirmations, audit and team credentials");
+            Check(!plainText.Contains("tabLabels") && !plainText.Contains(tab.alias)
+                && alice.Snapshot().GetProperty("tabLabels").GetArrayLength() == 0,
+                "team creation with the same server ID does not carry local tab labels");
+            await alice.Call("save-tab-label", tab with { contextId = aId, alias = "admin-tab" });
             var publicSnapshot = alice.Snapshot().GetRawText();
             Check(!publicSnapshot.Contains("shared-password-marker") && !publicSnapshot.Contains(privateIdentity) && !publicSnapshot.Contains(memberToken), "normal native snapshot omits all stored secrets");
             var b = await bob.Call("team-prepare", new { }); var bId = b.GetProperty("id").GetString()!;
@@ -93,6 +108,11 @@ static partial class NativeTeamTests
                 && SHA256.HashData(File.ReadAllBytes(bob.Workspace.FilePath)).SequenceEqual(beforePreview),"invitation preview exposes service address without token or persistence");
             await bob.Call("team-join", new { profileId = bId, invitation });
             await bob.Call("team-select", new { id = bId });
+            Check(bob.Snapshot().GetProperty("tabLabels").GetArrayLength() == 0, "joining a team does not inherit another member's labels");
+            var previousRevision = (await protocol.Get(created.TeamId, created.Token)).Revision;
+            await bob.Call("save-tab-label", tab with { contextId = bId, alias = "reader-tab" });
+            Check((await protocol.Get(created.TeamId, created.Token)).Revision == previousRevision,
+                "a reader saves a private tab label without advancing the service revision");
             Check(bob.Workspace.Clone().Servers.Single().GuacamoleUrl == portal,
                 "a fully shared server retains its Guacamole link on the second client");
             var sharedLogin = bob.Workspace.Clone().Credentials.Single();
@@ -104,6 +124,9 @@ static partial class NativeTeamTests
                 && bob.Workspace.Clone().PrivateKeys.Count == 1 && bob.Workspace.Clone().HostPins.Count == 0
                 && bob.Workspace.Clone().Audit.Count == 0 && bob.Workspace.Clone().Settings.BackupPassphrase.Length == 0, "second native client joins with associations intact and its own personal state");
             await VerifyBackupIsolation(bob, bId, root, master, Check);
+            Check(bob.Snapshot().GetProperty("tabLabels")[0].GetProperty("alias").GetString() == "reader-tab"
+                && alice.Snapshot().GetProperty("tabLabels")[0].GetProperty("alias").GetString() == "admin-tab",
+                "reopen, backup and profile switches preserve separate labels for two members");
             var changed = DataJson.Clone(bob.Workspace.Clone().Servers.Single()); changed.Purpose = "not allowed";
             await Reject(async () => { await bob.Edit("save-server", new { server = changed }); }, "ROLE_REQUIRED", "reader denied before native mutation");
             bob.Workspace.Change(d => { d.Settings.IdleMinutes = 20; d.Audit.Add(new(2, serverId, "Bob", "fixture", "bob-only-audit", "")); return true; });
@@ -279,6 +302,8 @@ static partial class NativeTeamTests
             Check(recovered.Servers.Single().Id == serverId && recovered.Credentials.Single().ServerId == serverId && recovered.PrivateKeys.Count == 1,
                 "shared backup preserves data and every tested association");
             var exportedText = DataJson.Write(recovered);
+            Check(!exportedText.Contains("tabLabels") && !exportedText.Contains("admin-tab"),
+                "team backup excludes private tab preferences");
             Check(!exportedText.Contains(privateIdentity) && !exportedText.Contains(memberToken) && !exportedText.Contains("teams"), "backup excludes team identities and automatic login");
             using (var restored = new Workspace(Path.Combine(root, "restored")))
             {
@@ -304,6 +329,7 @@ static partial class NativeTeamTests
             await alice.Edit("team-revoke-member", new { id = bobMember, confirmed = true });
             await Reject(async () => { await bob.Call("team-refresh", new { }); }, "ACCESS_DENIED", "revoked member is rejected during native refresh");
             Check(bob.Snapshot().GetProperty("context").GetProperty("connection").GetString() == "revoked" && bob.ContextChanges >= 2, "known revocation invalidates native session context");
+            Check(bob.Snapshot().GetProperty("tabLabels").GetArrayLength() == 0, "revoked profiles no longer expose labels");
             try { await bob.Call("reveal-credential", new { id = bob.Workspace.Clone().Credentials.Single().Id }); throw new Exception("Revoked read accepted"); }
             catch (InvalidOperationException exception) when (exception.Message.Contains("entzogen")) { Check(true, "known revocation blocks normal secret and connection access"); }
 
@@ -316,7 +342,11 @@ static partial class NativeTeamTests
                 finally { CryptographicOperations.ZeroMemory(oldKey); }
             }
             alice.Workspace.Lock(); alice.Workspace.Unlock("changed-team-master-passphrase", false);
+            Check(alice.Snapshot().GetProperty("tabLabels")[0].GetProperty("alias").GetString() == tab.alias,
+                "rekey preserves the local label independently from the team profile");
             await alice.Call("team-select", new { id = aId });
+            Check(alice.Snapshot().GetProperty("tabLabels")[0].GetProperty("alias").GetString() == "admin-tab",
+                "rekey and synchronization preserve the personal team label");
             Check(alice.Workspace.Clone().Credentials.Single().Secret == "clara-new-password-marker", "master-passphrase change preserves team identity and rekeys recovery files");
             await alice.Call("team-select", new { id = "local" });
             var localOnly = (await alice.Call("save-server", new { server = new Server { Name = "After local recovery point", Host = "192.0.2.121" } })).GetString();
@@ -430,9 +460,11 @@ static partial class NativeTeamTests
 
         // Old device-wide timestamps and filenames cannot distinguish local from team exports.
         var old = Storage(client.Workspace, master);
+        old.Local.Settings.TabLabels = [new TabLabel(old.Local.Servers.Single().Id, "SSH", 1, "Local", "")];
         old.Teams.Single().BackupSettings = null;
         old.MigrateBackupSettings();
         var migrated = old.Teams.Single().BackupSettings!;
+        check(migrated.TabLabels is null, "backup settings migration cannot copy local tab preferences to another profile");
         check(old.Local.Settings.LastBackupPath == "" && migrated.LastBackup == 0 && migrated.BackupDirectory == directory
             && migrated.BackupPassphrase == localPassword && !ReferenceEquals(migrated, old.Local.Settings),
             "legacy shared schedules get separate plans and ambiguous successes become due");

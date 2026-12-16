@@ -126,6 +126,7 @@ public sealed partial class Workspace
     void SavePersonal(WorkspaceData draft)
     {
         var next = Json.Clone(store!);
+        draft.Settings.KeepTabsFor(draft.Servers);
         var planChanged = draft.Settings.BackupDirectory != data!.Settings.BackupDirectory
             || draft.Settings.BackupPassphrase != data.Settings.BackupPassphrase;
         if (selectedTeam is null) next.Local = draft;
@@ -250,6 +251,7 @@ public sealed partial class Workspace
         var next = Json.Clone(store!); var profile = next.Teams.Single(p => p.Id == profileId);
         if (selectedTeam?.Profile == profileId && state.Revision < selectedTeam.State.Revision)
             throw new InvalidDataException("Der Dienst hat einen älteren Stand geliefert. Wiederherstellung ausdrücklich prüfen.");
+        profile.BackupSettings?.KeepTabsFor(content.Servers);
         profile.Name = state.Name; profile.MemberName = state.Members.Single(m => m.Id == profile.MemberId).Name;
         profile.Joined = true; profile.Revoked = false;
         if (clearPending && profile.Pending is { Kind: "invite" } invitation)

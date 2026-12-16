@@ -29,6 +29,14 @@ if (args.Contains("--tls-probe"))
 }
 
 var helper = args.Length > 0 ? Path.GetFullPath(args[0]) : throw new Exception("Pfad zum gebauten itop-team-crypto erforderlich.");
+// The service TLS probes below require OpenSSL's per-process trust settings.
+// The native client's workspace and sharing tests are portable.
+if (args is [_, "--native-only"])
+{
+    await NativeTeamTests.Run(helper);
+    ComparisonViewTests.Run();
+    return;
+}
 var root = Path.Combine(Path.GetTempPath(), "itop-team-test-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
 int passed = 0;

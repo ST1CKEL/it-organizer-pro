@@ -310,7 +310,7 @@ impl App {
             }
         }
     }
-    fn apply_snapshot(&mut self, value: Value) {
+    fn apply_snapshot(&mut self, mut value: Value) {
         if self.snapshot["context"]["id"].is_string()
             && self.snapshot["context"]["id"] != value["context"]["id"]
         {
@@ -320,6 +320,7 @@ impl App {
         self.search.server_list = None;
         self.home_index = None;
         self.commands.invalidate_index();
+        self.sessions.read_tab_labels(&mut value);
         self.snapshot = value;
         self.sync_rdp();
         self.teams.context_invalid = false;
@@ -470,6 +471,9 @@ impl App {
                             self.bridge = None;
                         }
                     }
+                    if reply.method == "save-tab-label" && self.tab_save_failed(&e) {
+                        continue;
+                    }
                     if reply.method == "rdp-io" {
                         self.remove_rdp(&reply.session);
                     }
@@ -488,6 +492,7 @@ impl App {
                     }
                 }
                 Ok(v) => match reply.method.as_str() {
+                    "save-tab-label" => self.tab_labels_saved(v),
                     "workspace-changed" => {
                         if self.teams.switching {
                             self.clear_clipboard();

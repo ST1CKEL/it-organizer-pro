@@ -105,6 +105,7 @@ public sealed class Api(Workspace workspace)
             {
                 device = new WorkspaceStore { Local = Json.Clone(entry.Data) };
                 var settings = device.Local.Settings;
+                settings.TabLabels = null;
                 settings.BackupDirectory = "";
                 settings.BackupPassphrase = "";
                 settings.LastBackup = 0;
@@ -699,6 +700,10 @@ public sealed class Api(Workspace workspace)
             case "clear-recent":
                 Workspace.ClearRecent();
                 return true;
+            case "save-tab-label":
+                return Workspace.SaveTabLabel(contextId, new TabLabel(
+                    S(a, "id"), S(a, "protocol"), a.GetProperty("slot").GetInt32(),
+                    D<string>(a, "alias"), D<string>(a, "group")));
             case "ssh-open":
                 return await Workspace.Connected(S(a, "id"), "SSH", Remote.OpenSsh(
                     S(a, "id"),

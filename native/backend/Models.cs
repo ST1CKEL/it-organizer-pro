@@ -186,6 +186,9 @@ public sealed record AuditEntry(
 
 public sealed class Settings
 {
+    // Per device and workspace, excluded from SharedPayload and portable backups.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<TabLabel>? TabLabels { get; set; }
     public int IdleMinutes { get; set; } = 15;
     public string BackupDirectory { get; set; } = "";
     public string BackupPassphrase { get; set; } = "";
@@ -195,6 +198,29 @@ public sealed class Settings
     public string LastBackupPath { get; set; } = "";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long LastAutomaticBackup { get; set; }
+
+    internal void KeepTabsFor(List<Server> servers)
+    {
+        if (TabLabels is null) return;
+        var ids = servers.Select(s => s.Id).ToHashSet();
+        TabLabels.RemoveAll(label => !ids.Contains(label.Id));
+        if (TabLabels.Count == 0) TabLabels = null;
+    }
+}
+
+public sealed record TabLabel(string Id, string Protocol, int Slot, string Alias, string Group)
+{
+    static bool Valid(string? text, int limit) =>
+        text is not null && text.EnumerateRunes().Count() <= limit
+        && !text.Any(c => char.IsControl(c) || c is >= '\u202a' and <= '\u202e' or >= '\u2066' and <= '\u2069');
+
+    internal void Check()
+    {
+        Validation.Text(Id, 100, "Serverkennung", true);
+        if (Protocol is not ("SSH" or "VNC" or "RDP") || Slot is < 1 or > 256
+            || !Valid(Alias, 48) || !Valid(Group, 32))
+            throw new InvalidDataException("Ungültige Tabzuordnung. Maximal 48 Zeichen für den Namen und 32 für die Gruppe.");
+    }
 }
 
 public static class Validation
@@ -471,6 +497,13 @@ public static class Validation
         }
         if (d.Attachments.Values.Sum(f => (long)f.Content.Length) > 20_000_000)
             throw new InvalidDataException("Anhänge dürfen zusammen höchstens 20 MB belegen.");
+        if (d.Settings.TabLabels is { } labels)
+        {
+            if (labels.Count > 10_000 || labels.Any(l => l is null)
+                || labels.DistinctBy(l => (l.Id, l.Protocol, l.Slot)).Count() != labels.Count)
+                throw new InvalidDataException("Ungültige, doppelte oder zu viele Tabzuordnungen.");
+            foreach (var label in labels) label.Check();
+        }
         if (
             d.Settings.IdleMinutes is < 1 or > 60
             || d.Settings.BackupHours is < 1 or > 720

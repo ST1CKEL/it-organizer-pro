@@ -73,6 +73,13 @@ jobs:
           python native/tests/network_test.py
           python native/tests/catalog_mcp_test.py
           python native/tests/read_mcp_test.py
+      - name: Team workspaces and private preferences
+        run: |
+          helper=native/migration/target/debug/itop-team-crypto
+          if [ "$RUNNER_OS" = "Windows" ]; then helper="$helper.exe"; fi
+          args=()
+          if [ "$RUNNER_OS" != "Linux" ]; then args+=(--native-only); fi
+          dotnet run --project native/team/tests/Organizer.Team.Tests.csproj -- "$helper" "${args[@]}"
       - name: Real terminal application checks
         if: runner.os == 'Linux'
         run: |
@@ -107,6 +114,16 @@ jobs:
           }
       - name: Packaged runtime smoke test
         run: python native/tests/release_smoke.py --platform '${{ matrix.platform }}' native/migration/native-legacy-test.age
+      - name: macOS package launch, native views and clipboard
+        if: runner.os == 'macOS'
+        run: |
+          package='native/output/${{ matrix.platform }}/IT-Organizer Pro.app/Contents/MacOS'
+          cargo build --locked --features ui-test --manifest-path native/frontend/Cargo.toml
+          python native/tests/gui_vm_test.py \
+            --frontend native/frontend/target/debug/it-organizer-native \
+            --backend "$package/Organizer.Backend" \
+            --packaged-frontend "$package/IT-Organizer-Pro" \
+            --output 'native/output/gui-${{ matrix.platform }}'
       - name: Export matching frontend sources for Linux
         if: runner.os == 'Linux'
         run: |

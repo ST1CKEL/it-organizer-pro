@@ -25,6 +25,7 @@ public sealed class WorkspaceStore
         foreach (var profile in legacy)
         {
             profile.BackupSettings = Json.Clone(Local.Settings);
+            profile.BackupSettings.TabLabels = null;
             profile.BackupSettings.LastBackup = 0;
             profile.BackupSettings.LastBackupPath = "";
             profile.BackupSettings.LastAutomaticBackup = 0;
