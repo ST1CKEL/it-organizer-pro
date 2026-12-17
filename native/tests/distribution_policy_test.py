@@ -2,11 +2,15 @@
 
 import hashlib
 import json
+import os
 import runpy
 import shutil
 import tempfile
 import unittest
+import zipfile
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import Mock, patch
 from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -85,6 +89,41 @@ class DistributionTests(unittest.TestCase):
         path.write_bytes(b'changed')
         with self.assertRaisesRegex(ValueError, 'differs'):
             install['verify_archive'](path, checksum)
+
+    def test_windows_ci_adds_the_verified_runtime_to_the_test_sdk(self):
+        install = runpy.run_path(str(ROOT / 'native/scripts/setup-dotnet-ci.py'))['install']
+        version = json.loads((ROOT / 'global.json').read_text())['sdk']['version']
+        env = {key: str(self.root / key) for key in ('GITHUB_PATH', 'GITHUB_ENV')}
+        env['RUNNER_TEMP'] = str(self.root)
+        fxr = 'host/fxr/10.0.16/hostfxr.dll'
+        runtime = 'shared/Microsoft.NETCore.App/10.0.16/coreclr.dll'
+
+        def download(command, check):
+            target = command[command.index('--output') + 1]
+            with zipfile.ZipFile(target, 'w') as archive:
+                archive.writestr('dotnet.exe', 'sdk' if 'sdk' in target.name else 'runtime')
+                if 'runtime' in target.name:
+                    archive.writestr(fxr, 'host')
+                    archive.writestr(runtime, 'runtime')
+
+        verify = Mock()
+        with (
+            patch.dict(os.environ, env),
+            patch('subprocess.run', side_effect=download),
+            patch('subprocess.check_output', return_value=version),
+            patch.dict(install.__globals__, verify_archive=verify),
+            redirect_stdout(None),
+        ):
+            install('win-x64')
+        self.assertEqual(
+            [call.args[0].name for call in verify.call_args_list],
+            [f'dotnet-sdk-{version}-win-x64.zip', 'dotnet-runtime-10.0.16-win-x64.zip'],
+        )
+        dest = self.root / 'itop-dotnet'
+        self.assertEqual((dest / 'dotnet.exe').read_text(), 'sdk')
+        self.assertTrue((dest / fxr).is_file())
+        self.assertTrue((dest / runtime).is_file())
+        self.assertIn(f'DOTNET_ROOT_X64={dest}', Path(env['GITHUB_ENV']).read_text(encoding='utf-8').splitlines())
 
     def test_cross_target_packs_are_reviewed(self):
         for rid in ('win-x64', 'osx-x64', 'osx-arm64', 'linux-x64'):

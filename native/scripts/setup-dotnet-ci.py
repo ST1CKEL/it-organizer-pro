@@ -28,8 +28,9 @@ def install(rid):
     temp = Path(os.environ['RUNNER_TEMP'])
     dest = temp / 'itop-dotnet'
     dest.mkdir()
-    with tempfile.TemporaryDirectory(dir=temp) as staging:
-        archive = Path(staging) / name
+    with tempfile.TemporaryDirectory(dir=temp) as folder:
+        staging = Path(folder)
+        archive = staging / name
         subprocess.run(
             ['curl', '--fail', '--silent', '--show-error', '--retry', '3', '--output', archive, url],
             check=True,
