@@ -1,5 +1,45 @@
 # Prüfstand – native Ausgaben
 
+## Windows 1.1.5 am 17. Dezember 2026
+
+Geprüft wurde das signierte [Windows-x64-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.5) mit [diesem App-Quellstand](https://github.com/ST1CKEL/it-organizer-pro/tree/ce39164c7629f914ef3d301dc5d81e5f252ab9e5). Das ZIP hat den SHA-256-Wert `ac2a5cef69ba325d8062d5aec1283ef78d7b89543b6d4d8ac9fa289ad3bb11bd`. Alle zwölf Programmdateien bestanden den Vergleich mit den unsignierten Originalen sowie die Prüfung der Authenticode-Signaturen und RFC-3161-Zeitstempel. Minisign bestätigte ZIP und Prüfsummen.
+
+### Aktualisierung und Bedienung
+
+Auf Windows 11 x64 (Build 26300, .NET 10.0.16) lud die veröffentlichte 1.1.4 über eine isolierte HTTPS-Nachbildung des KICO-Kanals das vollständige Update. Die App startete ohne gesonderten Assistenten am bisherigen Ort neu. Alle 23 Dateien stimmten mit dem signierten Paket überein. Der verschlüsselte Testtresor blieb bytegleich, die Profile blieben erhalten. Die nächste Suche meldete keine neuere Ausgabe (HTTP 204). Ping erschien auf dem Sperrbildschirm und reagierte auf der Startseite auf einen Klick.
+
+### Zertifikatsprüfung im Windows-Modul
+
+Der Backendtest mit simuliertem RDP-Prozess bestand unter Windows alle 55 Prüfungen, darunter die Kennung `CRL1` und die Zuordnung der Zertifikatsfehler zur betroffenen Gegenstelle. Eine separate Prüfung verwendete den echten signierten `itop-rdp.exe` aus dem aktualisierten Verzeichnis und lokale TLS-Gegenstellen mit kurzlebigen Testketten.
+
+| Prüfung | Beobachtung |
+| --- | --- |
+| 12 Varianten je Zielserver und Gateway | 24 von 24 erwarteten Ergebnissen. Die fünf positiven Kontrollen erreichten den nächsten Protokollschritt. Die Gegenstelle beendete dort den Test. |
+| Widerruf von Endzertifikat oder Zwischenzertifizierungsstelle | Beide Endpunkte blockierten vor weiteren Anwendungsdaten. Auch der korrekte Ziel-Fingerabdruck erlaubte keine Ausnahme. |
+| Fehlende oder abgelaufene Sperrliste auf je einer Kettenstufe | Die Meldung zum unbekannten Sperrstatus unterschied Zielserver und Gateway. |
+| Abgelaufenes, selbst signiertes oder namensfalsches Endzertifikat | Abweisung mit dem erwarteten Fehlercode für jeden Endpunkt. |
+| Ziel-Fingerabdruck abweichend | Am Ziel abgewiesen. Das Gateway wertete den Ziel-Fingerabdruck nicht als eigenen aus. |
+
+Bei den 19 Negativkontrollen wurden nach dem TLS-Aufbau keine Anwendungsdaten gesendet. Es gab keinen Abruf an den überwachten Sperrlistenadressen und keine ungeplante Direktverbindung am Gateway vorbei. Alle 22 temporären Laborwurzeln und 40 Sperrlisten des Tests wurden wieder entfernt. Diese lokalen TLS-Fälle prüfen die Entscheidung vor der Anmeldung. Sie belegen für sich allein keine vollständige Remotedesktop-Sitzung.
+
+### Anmeldungen am Windows-Server und am RD-Gateway
+
+Ein isolierter Windows-11-Client, ein Windows-Server mit NLA und ein weiterer Windows-Server mit der RD-Gateway-Rolle verwendeten eigene Testkonten und eine Test-CA. Die Gegenproben mit 1.1.4 liefen separat auf demselben Client. Die Zertifikate, Windows-Kettenprüfungen, tatsächlich geladenen RDP-Dateien, Netzwerkpfade und Ereignisse auf beiden Servern dienten als unabhängige Kontrollen.
+
+| Ausgangslage | Ergebnis mit 1.1.5 |
+| --- | --- |
+| Keine Sperrliste im Benutzerkontext | Direkt und über Gateway blockiert, jeweils mit und ohne korrekten Ziel-Fingerabdruck. Die Oberfläche benannte die Gegenstelle. Keine Anmeldung am Ziel und kein Gateway-Tunnel. |
+| Erste Sperrliste, alle Zertifikate gültig | Beide interaktiven Tabs lieferten den Windows-Desktop. Vom Client direkt nur TCP 3389, über das Gateway nur TCP 443. Eingaben erreichten den Server und pausierten bei „Nur ansehen“. Ein falscher Ziel-Fingerabdruck wurde abgewiesen. |
+| Zweite Sperrliste, Ziel widerrufen | Direkter Zugriff auch mit passendem Fingerabdruck blockiert. Das gültige Gateway öffnete den Tunnel für die Zielprüfung. Keine neue RDP-Authentifizierung am Ziel. Die veröffentlichte 1.1.4 erhielt mit und ohne passenden Fingerabdruck weiterhin ein Bild. |
+| Gültiges Ersatzzertifikat am Ziel | Altes Profil mit bisherigem Fingerabdruck abgewiesen. Neuer Fingerabdruck akzeptiert. Auch ohne gespeicherten Fingerabdruck waren beide Verbindungswege wieder möglich. |
+| Dritte Sperrliste, zusätzlich Gateway widerrufen | Zugang über das Gateway mit und ohne korrekten Ziel-Fingerabdruck blockiert. Keine neue Gateway-Freigabe, kein Tunnel und keine Anmeldung am Ziel. 1.1.4 lieferte auf demselben Weg noch ein Desktopbild. Der direkte Zugriff auf das gültige Ersatzzertifikat blieb mit 1.1.5 möglich. |
+
+**Beobachtung beim Trennen** – Nach einem unmittelbar nach dem ersten Bild beendeten erfolgreichen Backend-Test war der Clientprozess beendet. Ein Gateway-Kanal blieb serverseitig in `CLOSE_WAIT` und wurde nach 338 Sekunden für den Zertifikatswechsel administrativ getrennt. Bei den interaktiven Tests bestätigten die Windows-Ereignisse die reguläre Trennung. Auch der Tunnel zum widerrufenen Ziel wurde regulär geschlossen. Diese Messung prüft neue Verbindungen mit lokalen Sperrinformationen. Sie trifft keine Aussage über laufende Sitzungen nach einer späteren Sperrlistenänderung, Active Directory oder MFA.
+
+### Ergänzende lokale Prüfungen
+
+139 Rust-Frontendtests, die Backend- und Migrationsprüfungen, die Paket-, Signatur-, Grafik- und Lizenztests sowie zwei identische Builds des Windows-RDP-Moduls wurden erfolgreich abgeschlossen. Unter Fedora 45 bestanden mit dem Linux-Entwicklungshelfer alle 15 TLS-Fälle und zwei lokale NLA-Sitzungen mit einem und zwei angeforderten Monitoren. Die verbindliche Windows-Widerrufsprüfung betrifft den integrierten Windows-Client. Die stabilen Ausgaben für Linux und macOS wurden bei dieser Freigabe nicht ersetzt.
+
 ## Dauerhafte Tabnamen und Gruppen am 16. Dezember 2026
 
 Der Linux-Test von [`10cf076`](https://github.com/ST1CKEL/it-organizer-pro/commit/10cf076e7d017a8d56729088e2cb85523fb10a59) verwendete leere Testtresore und lokale Gegenstellen. Die [Bedienung](rdp/README.md#mehrere-sitzungen-verwalten) und die [manuellen Prüfschritte](MANUAL-ACCEPTANCE.md) beschreiben auch das Zurücksetzen.
