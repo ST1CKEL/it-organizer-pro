@@ -17,7 +17,9 @@ target=x86_64-pc-windows-gnu
 export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
 export RUSTFLAGS="-C link-arg=-Wl,--no-insert-timestamp -C link-arg=-static-libgcc --remap-path-prefix=$PWD=/src --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=${RUSTUP_HOME:-$HOME/.rustup}=/rustup --remap-path-prefix=$tmp=/build"
 for project in frontend migration; do
-    cargo build --locked --release --target "$target" --manifest-path "native/$project/Cargo.toml"
+    features=()
+    if [[ $project == frontend ]]; then features=(--features windows-runtime); fi
+    cargo build "${features[@]}" --locked --release --target "$target" --manifest-path "native/$project/Cargo.toml"
 done
 dotnet restore native/backend/Organizer.Backend.csproj --locked-mode
 dotnet publish native/backend/Organizer.Backend.csproj -c Release -r win-x64 --self-contained false \

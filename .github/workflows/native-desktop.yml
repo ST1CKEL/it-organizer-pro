@@ -65,6 +65,9 @@ jobs:
           cargo test --locked --manifest-path native/frontend/Cargo.toml
           ITOP_LEGACY_TEST_FIXTURE=native-legacy-test.age cargo test --locked --manifest-path native/migration/Cargo.toml
           cargo build --locked --manifest-path native/migration/Cargo.toml
+      - name: Windows release startup and recovery
+        if: runner.os == 'Windows'
+        run: cargo check --locked --features windows-runtime --manifest-path native/frontend/Cargo.toml
       - name: SSH, VNC and MCP loopback checks
         run: |
           python -m pip install -r native/tests/requirements.txt

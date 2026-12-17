@@ -12,16 +12,17 @@ use std::{
     thread,
 };
 use zeroize::Zeroize;
-#[cfg(all(windows, feature = "kico-112"))]
-#[path = "kico_start.rs"]
-pub(crate) mod kico_start;
-#[cfg(all(windows, feature = "kico-112"))]
-#[path = "kico_recovery.rs"]
+#[cfg(all(windows, feature = "windows-runtime"))]
+#[allow(dead_code)] // Only the update starter creates and confirms backups.
+#[path = "../../bootstrap/recovery.rs"]
 mod kico_recovery;
-#[cfg(all(windows, feature = "kico-112"))]
+#[cfg(all(windows, feature = "windows-runtime"))]
 #[path = "kico_runtime.rs"]
 mod kico_runtime;
-#[cfg(all(windows, feature = "kico-112"))]
+#[cfg(all(windows, feature = "windows-runtime"))]
+#[path = "kico_start.rs"]
+pub(crate) mod kico_start;
+#[cfg(all(windows, feature = "windows-runtime"))]
 #[path = "kico_upgrade.rs"]
 mod kico_upgrade;
 pub struct Reply {
@@ -41,14 +42,14 @@ impl Bridge {
     pub fn start(ctx: eframe::egui::Context) -> Result<Self, String> {
         Self::launch(
             ctx,
-            #[cfg(all(windows, feature = "kico-112"))]
+            #[cfg(all(windows, feature = "windows-runtime"))]
             &Arc::default(),
         )
     }
 
     fn launch(
         ctx: eframe::egui::Context,
-        #[cfg(all(windows, feature = "kico-112"))] progress: &Arc<kico_start::Progress>,
+        #[cfg(all(windows, feature = "windows-runtime"))] progress: &Arc<kico_start::Progress>,
     ) -> Result<Self, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let backend = std::env::var_os("ITOP_BACKEND")
@@ -61,7 +62,7 @@ impl Bridge {
                 })
             });
         let mut cmd = Command::new(&backend);
-        #[cfg(all(windows, feature = "kico-112"))]
+        #[cfg(all(windows, feature = "windows-runtime"))]
         let mut upgrade = kico_upgrade::prepare(&exe, &mut cmd, progress)?;
         #[cfg(windows)]
         {
@@ -76,7 +77,7 @@ impl Bridge {
             cmd.arg("--data-dir").arg(dir);
         }
         let mut child = cmd.spawn().map_err(|e| {
-            #[cfg(all(windows, feature = "kico-112"))]
+            #[cfg(all(windows, feature = "windows-runtime"))]
             upgrade.backend_stopped();
             format!(
                 "Backend {} konnte nicht gestartet werden: {e}",
@@ -87,7 +88,9 @@ impl Bridge {
         let output = child.stdout.take().unwrap();
         let (tx, requests) = mpsc::channel::<(String, Value, u64, Option<u64>)>();
         let (replies, rx) = mpsc::channel();
-        let map = Arc::new(Mutex::new(HashMap::<u64, (String, u64, String, Option<u64>)>::new()));
+        let map = Arc::new(Mutex::new(
+            HashMap::<u64, (String, u64, String, Option<u64>)>::new(),
+        ));
         let pending = map.clone();
         let errors = replies.clone();
         let notify = ctx.clone();
@@ -146,7 +149,7 @@ impl Bridge {
                 let mut line = match wire::read_frame(&mut reader, wire::MAX_FRAME_BYTES) {
                     Ok(Some(line)) => line,
                     result => {
-                        #[cfg(all(windows, feature = "kico-112"))]
+                        #[cfg(all(windows, feature = "windows-runtime"))]
                         upgrade.backend_stopped();
                         let text = if result.is_err() {
                             "Backend-Antwort ist ungültig oder zu groß. Bitte App neu starten; gespeicherte Daten bleiben erhalten."
@@ -180,24 +183,35 @@ impl Bridge {
                         continue;
                     }
                     let id = v["id"].as_u64().unwrap_or(0);
-                    if let Some((method, epoch, session, form_id)) = map.lock().unwrap().remove(&id) {
-                        #[cfg(all(windows, feature = "kico-112"))]
+                    if let Some((method, epoch, session, form_id)) = map.lock().unwrap().remove(&id)
+                    {
+                        #[cfg(all(windows, feature = "windows-runtime"))]
                         if method == "status" {
-                            if v["ok"] == true && v["result"]["workspace"]["version"] == "1.1.3" {
+                            if v["ok"] == true
+                                && v["result"]["workspace"]["version"] == env!("CARGO_PKG_VERSION")
+                            {
                                 upgrade.commit();
                             } else {
                                 upgrade.backend_stopped();
                             }
                         }
                         let mut pixels = zeroize::Zeroizing::new(Vec::new());
-                        if method == "rdp-io" && v["ok"] == true
+                        if method == "rdp-io"
+                            && v["ok"] == true
                             && wire::read_pixels(&mut reader, &v["result"], &mut pixels).is_err()
                         {
                             line.zeroize();
-                            let _ = replies.send(Reply {
-                                method: "fatal".into(), session, epoch, form_id, pixels,
-                                value: Err("Ungültige RDP-Bilddaten. Bitte App neu starten.".into()),
-                            });
+                            let _ =
+                                replies.send(Reply {
+                                    method: "fatal".into(),
+                                    session,
+                                    epoch,
+                                    form_id,
+                                    pixels,
+                                    value: Err(
+                                        "Ungültige RDP-Bilddaten. Bitte App neu starten.".into()
+                                    ),
+                                });
                             ctx.request_repaint();
                             break;
                         }

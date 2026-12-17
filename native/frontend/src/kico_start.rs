@@ -93,14 +93,14 @@ impl crate::App {
                         ui.add_space(10.0);
                         retry = crate::design::primary(ui, "Erneut versuchen").clicked();
                     } else if downloading {
-                        ui.heading("Update auf 1.1.3");
+                        ui.heading("Einrichtung von IT-Organizer Pro");
                         ui.label("Die App lädt die .NET-Laufzeit direkt von Microsoft.");
                         ui.add_space(10.0);
                         ui.add(egui::ProgressBar::new(received as f32 / total as f32)
                             .text(format!("{:.1} von {:.1} MB", received as f64 / 1e6, total as f64 / 1e6).replace('.', ",")));
                         ui.add_space(8.0);
                         if state.recovery_ready.load(Relaxed) {
-                            ui.label("Bei Abbruch öffnet sich die gesicherte Version 1.1.2. Beim nächsten Start von 1.1.3 kannst du es erneut versuchen.");
+                            ui.label("Bei Abbruch öffnet sich die gesicherte Version 1.1.3. Beim nächsten Start von 1.1.4 kannst du es erneut versuchen.");
                         } else {
                             ui.label("Nach dem Download prüft die App alle Dateien und startet automatisch.");
                         }

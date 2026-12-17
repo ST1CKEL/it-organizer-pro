@@ -183,6 +183,8 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--package', nargs=3, type=Path, metavar=('UNSIGNED', 'SIGNED', 'CERTIFICATE'))
     args = parser.parse_args()
+    if (ROOT / 'native/version.txt').read_text().strip() != '1.1.3':
+        parser.error('Use commit a6bbaa0cff9e320b1382837246a6ce3764db14db for this historical build.')
     files = read_original(args.original)
     if args.package:
         package(files, args.runtime, *args.package, args.output)

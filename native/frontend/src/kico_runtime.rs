@@ -1,4 +1,4 @@
-//! Private runtime for the Windows 1.1.2 update path. Nothing is installed
+//! Private runtime for the Windows x64 desktop. Nothing is installed
 //! system-wide and no third-party runtime is included in our download.
 use super::kico_start::Progress;
 use sha2::{Digest, Sha256, Sha512};
@@ -22,7 +22,7 @@ use std::{
 use windows::core::w;
 
 const RUNTIME: &str = "10.0.16-x64";
-const FILES: &str = include_str!(concat!(env!("ITOP_COMPAT_RESOURCES"), "/runtime.json"));
+const FILES: &str = include_str!("../../bootstrap/runtime-10.0.16.json");
 // dotnet-runtime-10.0.16-win-x64.zip in scripts/license-evidence.json.
 pub(super) const ZIP_LENGTH: usize = 36_983_775;
 const ZIP_SHA512: &str = "49d59abed15d08c1369a9b8b4441dc472ef95a915d38c0c1090d0b2d6b5fa9e430cf4e6a410629afeab54dac4b3b0d102ebcdc07ae3930f5954dcf8fe0c30858";
@@ -177,7 +177,7 @@ fn download(progress: &Progress) -> Result<Vec<u8>, &'static str> {
     // cookies, redirects and automatic authentication on this public request.
     unsafe {
         let session = Handle::open(WinHttpOpen(
-            w!("IT-Organizer Pro/1.1.3").as_ptr(),
+            w!("IT-Organizer Pro/1.1.4").as_ptr(),
             4,
             null(),
             null(),

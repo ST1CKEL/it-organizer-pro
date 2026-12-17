@@ -155,7 +155,7 @@ struct App {
     scan: Option<Value>,
     documents: documentation_ui::Documents,
     home_index: Option<home_ui::HomeIndex>,
-    #[cfg(all(windows, feature = "kico-112"))]
+    #[cfg(all(windows, feature = "windows-runtime"))]
     startup: Option<bridge::kico_start::Startup>,
 }
 impl App {
@@ -237,15 +237,15 @@ impl App {
             scan: None,
             documents: Default::default(),
             home_index: None,
-            #[cfg(all(windows, feature = "kico-112"))]
+            #[cfg(all(windows, feature = "windows-runtime"))]
             startup: None,
         };
         app.style(&cc.egui_ctx);
-        #[cfg(all(windows, feature = "kico-112"))]
+        #[cfg(all(windows, feature = "windows-runtime"))]
         {
             app.startup = Some(bridge::kico_start::Startup::new(cc.egui_ctx.clone()));
         }
-        #[cfg(not(all(windows, feature = "kico-112")))]
+        #[cfg(not(all(windows, feature = "windows-runtime")))]
         {
             match Bridge::start(cc.egui_ctx.clone()) {
                 Ok(b) => app.bridge = Some(b),
@@ -1382,7 +1382,7 @@ impl Drop for App {
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        #[cfg(all(windows, feature = "kico-112"))]
+        #[cfg(all(windows, feature = "windows-runtime"))]
         if self.starting(ui) {
             return;
         }
