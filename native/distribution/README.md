@@ -8,8 +8,8 @@
 
 ### Langsame Verbindungen und Abbruch
 
-- Die installierte 1.1.3 begrenzt den ersten Paketdownload auf fünf Minuten. Deshalb liefert KICO bei diesem Wechsel zuerst ein signiertes Startpaket von 583.247 Bytes. Sollte bereits das scheitern, das vollständige ZIP für die Neuinstallation verwenden.
-- Das Hauptpaket lädt anschließend ohne feste Gesamtdauer. Windows zeigt den Fortschritt an. Nach 90 Sekunden ohne Daten endet der Versuch. Bei Abbruch öffnet sich die geprüfte Sicherung von 1.1.3. Schließe diese und starte die App am bisherigen Ort, um den Download von vorn zu beginnen.
+- Die installierte 1.1.3 begrenzt den ersten Paketdownload auf fünf Minuten. Deshalb liefert KICO bei diesem Wechsel zuerst ein signiertes Startpaket von 583.319 Bytes. Sollte bereits das scheitern, das vollständige ZIP für die Neuinstallation verwenden.
+- Das Hauptpaket lädt anschließend ohne feste Gesamtdauer. Windows zeigt den Fortschritt an. Nach 90 Sekunden ohne Daten endet der Versuch. Bei Abbruch öffnet sich die geprüfte Sicherung von 1.1.3. Bei einem Fehler erscheint zuerst ein Hinweis. Mit **OK** öffnest du die Sicherung. Schließe diese und starte die App am bisherigen Ort, um den Download von vorn zu beginnen.
 - Ab 1.1.4 entfällt auch für den ersten Paketdownload die feste Gesamtdauer. Ankommende Daten erneuern die 90 Sekunden für den Empfang. Wachsende Bytezähler erneuern die Wartezeit von 150 Sekunden für den Updateprozess. Die Katalogprüfung hat weiterhin 25 Sekunden Zeit. Nur ein vollständig geprüftes Paket und ein unverändert entsperrter Arbeitsbereich erlauben die Installation.
 
 ### Pakete und Signaturen für 1.1.4
@@ -17,7 +17,7 @@
 | Paket | Bytes | SHA-256 |
 | --- | ---: | --- |
 | [Vollständiges Paket](https://download.kico-dev.de/it-organizer-pro/1.1.4/manual/SHA256SUMS) | 27.925.516 | `4533939186ef1ff29840c3bc7ad53832274c325a14d89514a4a890f105c1d3ae` |
-| [Startpaket für die App](https://download.kico-dev.de/it-organizer-pro/1.1.4/SHA256SUMS) | 583.247 | `492cdf79bd92b521097b824715c0409dc34968ebf68073d60db285c0be042e06` |
+| [Startpaket für die App](https://download.kico-dev.de/it-organizer-pro/1.1.4/SHA256SUMS) | 583.319 | `c07b3f06518e9441480adf3d4839334b1e64e96373cceee7b626033a1045ddb9` |
 
 Für eine manuelle Prüfung das vollständige ZIP und die zugehörige `.zip.minisig` zusammen herunterladen. In PowerShell mit [Minisign](https://jedisct1.github.io/minisign/) prüfen.
 

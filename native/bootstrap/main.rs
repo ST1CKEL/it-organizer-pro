@@ -48,7 +48,7 @@ fn alert(text: &str) {
             0,
             wide(text).as_ptr(),
             wide("IT-Organizer Pro – Update").as_ptr(),
-            0x30 | 0x10000 | 0x40000, // Foreground warning above the recovered app.
+            0x30 | 0x10000 | 0x40000, // Warning, foreground, topmost.
         );
     }
 }
@@ -337,10 +337,15 @@ fn run() -> Result<()> {
         install(&program, &hash, bytes)
     });
     if let Err(e) = result {
-        old.fallback()?;
+        // A newly launched recovery window can obscure even a topmost
+        // warning. Acknowledge actual failures before launching it. An
+        // explicit cancellation still returns to the old app immediately.
         if e.to_string() != "Download abgebrochen." {
-            return Err(format!("{e}\n\n1.1.3 wurde geöffnet. Für einen neuen Versuch 1.1.3 schließen und die App am bisherigen Ort starten.").into());
+            alert(&format!(
+                "{e}\n\nMit OK öffnest du die gesicherte Version 1.1.3. Für einen neuen Versuch schließe sie und starte die App am bisherigen Ort."
+            ));
         }
+        old.fallback()?;
     }
     Ok(())
 }
