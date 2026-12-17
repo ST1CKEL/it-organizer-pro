@@ -21,6 +21,11 @@ internal static class RdpTests
             output.Flush();
         }
         var firstLength = input.ReadInt32();
+        if (OperatingSystem.IsWindows())
+        {
+            if (firstLength != 0x314C5243) return; // CRL1
+            firstLength = input.ReadInt32();
+        }
         bool extended = firstLength == 0x32504452;
         if (extended)
         {
@@ -30,6 +35,11 @@ internal static class RdpTests
         }
         var fields = Enumerable.Range(0, 9)
             .Select(i => Encoding.UTF8.GetString(input.ReadBytes(i == 0 ? firstLength : input.ReadInt32()))).ToArray();
+        if (fields[0].StartsWith("certificate-", StringComparison.Ordinal))
+        {
+            Header(5, int.Parse(fields[0].Split('-', '.')[1]));
+            return;
+        }
         if (fields[0] == "desktop.example")
         {
             if (!fields.SequenceEqual(["desktop.example", "3389", @"DOMAIN\müller", "Test🔒", fields[4],
@@ -161,6 +171,28 @@ internal static class RdpTests
             await Reject(Open("gateway"), "HTTPS gateway cannot be opened as an RDP target");
             await Reject(Call("rdp-open", new { id = "one", username = "user", password = new string('ä', 32769) }), "UTF-8 byte limit");
             Check(made == 0, "invalid requests spawn no process");
+            foreach (var (code, endpoint, cause) in new[]
+            {
+                (5, "RD-Gateway", "nicht vertrauenswürdig"), (6, "RDP", "Fingerabdruck"),
+                (9, "RDP-Server", "nicht vertrauenswürdig"),
+                (10, "RDP-Server", "widerrufen"), (11, "RD-Gateway", "widerrufen"),
+                (12, "RDP-Server", "Sperrliste"), (13, "RD-Gateway", "Sperrliste"),
+                (14, "RDP-Server", "abgelaufen"), (15, "RD-Gateway", "abgelaufen"),
+                (16, "RDP-Server", "Name"), (17, "RD-Gateway", "Name")
+            })
+            {
+                int before = made;
+                try
+                {
+                    await Call("rdp-open", new { id = "quick-rdp-99", quick = true,
+                        host = $"certificate-{code}.example", port = 3389, username = "manual", password = "once" });
+                    throw new Exception($"Certificate failure {code} must not create a session or offer an override");
+                }
+                catch (InvalidOperationException ex) when (ex.Message.Contains(endpoint) && ex.Message.Contains(cause))
+                {
+                    Check(made == before + 1, $"terminal certificate error {code} identifies {endpoint} and {cause}");
+                }
+            }
             var layout = new { width = 1280, height = 720, monitors = 1, dynamic = true };
             var quick = new { id = "quick-rdp-1", host = "quick.example", port = 3389,
                 username = "manual", password = "once", quick = true, layout };

@@ -6,11 +6,15 @@
 
 [![IT-Organizer Pro im dunklen Modus mit Serververzeichnis, Zugängen und Wartungsnotiz. Alle Daten sind Beispiele.](pages/assets/serveransicht.webp)](pages/assets/serveransicht.webp)
 
-## Windows 1.1.4 mit integriertem RDP
+## Windows 1.1.5 mit integriertem RDP
 
-[Windows x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.4) · [Installation und Update von 1.1.3](native/README.md#windows-x64-mit-rdp--114)
+[Windows x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.5) · [Installation und Update von 1.1.4](native/README.md#windows-x64-mit-rdp--115)
 
-**In 1.1.3 aktualisieren** – Sichere deinen Arbeitsbereich und wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. Nach einem kleinen signierten Startpaket lädt die App rund 28 MB von KICO. Das neue Backend in 1.1.4 hebt bei künftigen Updates auch für den ersten Paketdownload die feste Gesamtdauer auf. [Langsame Verbindungen und Abbruch](native/distribution/README.md#windows-x64-mit-rdp--114)
+**Vor dem Update** – Für RDP im Tab müssen Windows aktuelle Sperrinformationen für den Server und gegebenenfalls das RD-Gateway vorliegen. Bei Widerruf oder unbekanntem Status stoppt die Anmeldung auch mit gespeichertem Fingerabdruck. [Zertifikate vorbereiten und Fehler beheben](native/rdp/README.md#zertifikate-und-rd-gateway)
+
+**In 1.1.4 aktualisieren** – Sichere deinen Arbeitsbereich, schließe Sitzungen und wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert das vollständige Paket direkt. Ältere Versionen bieten zuerst die nötigen Zwischenschritte an. [Update und Signaturen](native/distribution/README.md#windows-x64-mit-rdp--115)
+
+Auf dem Sperrbildschirm und der Startseite begleitet dich jetzt die Serverkatze Ping. Die Bewegungen kannst du in den Einstellungen reduzieren.
 
 Die App nutzt eine vorhandene [.NET 10 Runtime für Windows x64](https://dotnet.microsoft.com/de-de/download/dotnet/10.0) ab 10.0.16 innerhalb der 10.0-Reihe. Bei Bedarf lädt sie einmalig rund 37 MB direkt von Microsoft in das Benutzerprofil.
 

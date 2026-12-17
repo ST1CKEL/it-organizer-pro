@@ -35,12 +35,23 @@ pub(super) enum Density {
     Comfortable,
     Compact,
 }
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub(super) struct Preferences {
     pub theme: Theme,
     pub density: Density,
     pub reduce_motion: bool,
+    pub show_server_cat: bool,
+}
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            theme: Theme::System,
+            density: Density::Comfortable,
+            reduce_motion: false,
+            show_server_cat: true,
+        }
+    }
 }
 impl Preferences {
     pub fn load(directory: &Path) -> Self {
@@ -89,6 +100,7 @@ mod tests {
             theme: Theme::System,
             density: Density::Compact,
             reduce_motion: true,
+            show_server_cat: false,
         };
         preferences.save(&dir).unwrap();
         assert_eq!(Preferences::load(&dir), preferences);
@@ -109,5 +121,6 @@ mod tests {
         assert!(!preferences.theme.dark(None));
         assert_eq!(preferences.density, Density::Comfortable);
         assert!(!preferences.reduce_motion);
+        assert!(preferences.show_server_cat);
     }
 }

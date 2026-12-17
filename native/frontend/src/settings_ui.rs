@@ -125,6 +125,10 @@ impl App {
         ui.add_space(4.0);
         ui.separator();
         ui.checkbox(&mut self.preferences.reduce_motion, "Bewegung reduzieren");
+        ui.checkbox(
+            &mut self.preferences.show_server_cat,
+            "Serverkatze Ping anzeigen",
+        );
         if self.preferences != before {
             self.save_preferences(ui.ctx());
         }

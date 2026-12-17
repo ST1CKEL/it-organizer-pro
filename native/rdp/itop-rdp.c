@@ -46,7 +46,9 @@
 enum { HOST, PORT, USER, PASS, PIN, GW_HOST, GW_PORT, GW_USER, GW_PASS, FIELD_COUNT };
 enum { READY = 1, FRAME, UNCHANGED, CERTIFICATE, FAILURE, PATCH };
 enum { BAD_OPTIONS = 1, CONNECT_FAILED, DISCONNECTED, BAD_SIZE, BAD_GATEWAY_CERT,
-       PIN_MISMATCH, REDIRECT_DENIED, NETWORK_LOST };
+       PIN_MISMATCH, REDIRECT_DENIED, NETWORK_LOST, BAD_TARGET_CERT,
+       TARGET_REVOKED, GATEWAY_REVOKED, TARGET_STATUS_UNKNOWN, GATEWAY_STATUS_UNKNOWN,
+       TARGET_TIME_INVALID, GATEWAY_TIME_INVALID, TARGET_NAME_INVALID, GATEWAY_NAME_INVALID };
 enum { MAX_BYTES = 65536, MAX_AXIS = 8192, MAX_PIXELS = 4000000 };
 
 typedef struct {
@@ -270,6 +272,11 @@ static BOOL configure(Session *session, char fields[][MAX_BYTES + 1])
     UINT32 width = 1280, height = 720, monitors = 1, dynamic = 0;
     if (fread(len, 1, 4, stdin) != 4)
         return FALSE;
+#ifdef _WIN32
+    /* Even older clients get the same mandatory checks below. */
+    if (memcmp(len, "CRL1", 4) == 0 && fread(len, 1, 4, stdin) != 4)
+        return FALSE;
+#endif
     if (memcmp(len, "RDP2", 4) == 0) {
         BYTE options[8];
         if (fread(options, 1, 8, stdin) != 8 || fread(len, 1, 4, stdin) != 4)
@@ -347,10 +354,11 @@ static BOOL deny_redirect(freerdp *rdp)
 #ifdef _WIN32
 /* FreeRDP supplies the leaf first, then any issuers sent by the peer.
  * The memory store helps chain building only. Trust roots come from Windows. */
-static BOOL windows_trust(const char *pem, const char *host)
+static uint32_t windows_trust(const char *pem, const char *host, BOOL gateway)
 {
     static const char end[] = "-----END CERTIFICATE-----";
-    BOOL trusted = FALSE;
+    uint32_t error = gateway ? BAD_GATEWAY_CERT : BAD_TARGET_CERT;
+    const uint32_t unknown = gateway ? GATEWAY_STATUS_UNKNOWN : TARGET_STATUS_UNKNOWN;
     HCERTSTORE store = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, CERT_STORE_CREATE_NEW_FLAG, NULL);
     PCCERT_CONTEXT leaf = NULL;
     PCCERT_CHAIN_CONTEXT chain = NULL;
@@ -381,11 +389,37 @@ static BOOL windows_trust(const char *pem, const char *host)
     params.RequestedUsage.dwType = USAGE_MATCH_TYPE_AND;
     params.RequestedUsage.Usage.cUsageIdentifier = 1;
     params.RequestedUsage.Usage.rgpszUsageIdentifier = &usage;
-    /* No network lookups of certificate-supplied URLs or automatic root updates. */
-    DWORD flags = CERT_CHAIN_CACHE_ONLY_URL_RETRIEVAL | CERT_CHAIN_DISABLE_AUTH_ROOT_AUTO_UPDATE;
-    if (!leaf || !CertGetCertificateChain(NULL, leaf, NULL, store, &params, flags, NULL, &chain) ||
-        chain->TrustStatus.dwErrorStatus != CERT_TRUST_NO_ERROR)
+    /* URL retrieval and revocation retrieval have separate cache-only flags.
+     * Do not contact arbitrary URLs supplied by a peer before authentication. */
+    DWORD flags = CERT_CHAIN_CACHE_ONLY_URL_RETRIEVAL | CERT_CHAIN_DISABLE_AUTH_ROOT_AUTO_UPDATE |
+                  CERT_CHAIN_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT | CERT_CHAIN_REVOCATION_CHECK_CACHE_ONLY;
+    if (!leaf || !CertGetCertificateChain(NULL, leaf, NULL, store, &params, flags, NULL, &chain))
         goto cleanup;
+    DWORD status = chain->TrustStatus.dwErrorStatus;
+    if (status & CERT_TRUST_IS_REVOKED) {
+        error = gateway ? GATEWAY_REVOKED : TARGET_REVOKED;
+        goto cleanup;
+    }
+    if (status & CERT_TRUST_IS_NOT_TIME_VALID) {
+        error = gateway ? GATEWAY_TIME_INVALID : TARGET_TIME_INVALID;
+        goto cleanup;
+    }
+    const DWORD unavailable = CERT_TRUST_REVOCATION_STATUS_UNKNOWN | CERT_TRUST_IS_OFFLINE_REVOCATION;
+    if (status & ~unavailable)
+        goto cleanup;
+    /* A directly trusted leaf would itself be excluded as the root. */
+    if ((status & unavailable) || !chain->cChain || chain->rgpChain[0]->cElement < 2) {
+        error = unknown;
+        goto cleanup;
+    }
+    PCERT_SIMPLE_CHAIN path = chain->rgpChain[0];
+    for (DWORD i = 0; i + 1 < path->cElement; ++i) {
+        PCERT_REVOCATION_INFO info = path->rgpElement[i]->pRevocationInfo;
+        if (!info || info->dwRevocationResult != ERROR_SUCCESS) {
+            error = unknown;
+            goto cleanup;
+        }
+    }
 
     SSL_EXTRA_CERT_CHAIN_POLICY_PARA ssl = {0};
     ssl.cbSize = sizeof(ssl);
@@ -396,8 +430,12 @@ static BOOL windows_trust(const char *pem, const char *host)
     policy.pvExtraPolicyPara = &ssl;
     CERT_CHAIN_POLICY_STATUS result = {0};
     result.cbSize = sizeof(result);
-    trusted = CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &policy, &result) &&
-              result.dwError == 0;
+    if (CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &policy, &result)) {
+        if (result.dwError == 0)
+            error = 0;
+        else if (result.dwError == (DWORD)CERT_E_CN_NO_MATCH)
+            error = gateway ? GATEWAY_NAME_INVALID : TARGET_NAME_INVALID;
+    }
 cleanup:
     if (chain)
         CertFreeCertificateChain(chain);
@@ -406,7 +444,7 @@ cleanup:
     if (store)
         CertCloseStore(store, 0);
     free(name);
-    return trusted;
+    return error;
 }
 #endif
 
@@ -422,7 +460,12 @@ static int verify(freerdp *rdp, const BYTE *pem, size_t size, const char *host, 
     if ((flags & VERIFY_CERT_FLAG_REDIRECT) || !host || !expected || strcmp(host, expected) ||
         port != expected_port || (gateway && !session->use_gateway))
         return deny_redirect(rdp);
-    if (session->error || !size || !pem || size > 16 * 1024 * 1024)
+    BOOL *verified = gateway ? &session->gateway_verified : &session->verified;
+    *verified = FALSE;
+    if (session->error)
+        return 0;
+    session->error = gateway ? BAD_GATEWAY_CERT : BAD_TARGET_CERT;
+    if (!size || !pem || size > 16 * 1024 * 1024)
         return 0;
 
     char *copy = malloc(size + 1);
@@ -436,41 +479,40 @@ static int verify(freerdp *rdp, const BYTE *pem, size_t size, const char *host, 
         return 0;
     }
 
-    BOOL accept = FALSE;
-    if ((gateway || !session->pin[0]) &&
-        freerdp_certificate_matches_hostname(cert, expected, strlen(expected))) {
+    BOOL name_ok = freerdp_certificate_matches_hostname(cert, expected, strlen(expected));
+    BOOL pinned = !gateway && session->pin[0];
 #ifdef _WIN32
-        accept = windows_trust(copy, expected);
+    session->error = windows_trust(copy, expected, gateway);
+    if (!session->error && !name_ok)
+        session->error = gateway ? GATEWAY_NAME_INVALID : TARGET_NAME_INVALID;
+    /* A saved fingerprint can only narrow an otherwise valid Windows chain. */
+    BOOL check_hash = !session->error && pinned;
 #else
-        accept = freerdp_certificate_verify(cert, NULL);
+    if (!pinned && name_ok && freerdp_certificate_verify(cert, NULL))
+        session->error = 0;
+    BOOL check_hash = !gateway && session->error;
 #endif
-    }
     free(copy);
-    if (gateway) {
-        session->gateway_verified = accept;
-        if (!accept)
-            session->error = BAD_GATEWAY_CERT;
-    } else {
-        if (!accept) {
-            char *hash = freerdp_certificate_get_fingerprint_by_hash_ex(cert, "sha256", FALSE);
-            if (hash && strlen(hash) == 64) {
-                for (size_t i = 0; i < 64; ++i)
-                    hash[i] = (char)tolower((unsigned char)hash[i]);
-                if (session->pin[0]) {
-                    accept = strcmp(hash, session->pin) == 0;
-                    if (!accept)
-                        session->error = PIN_MISMATCH;
-                } else {
-                    memcpy(session->untrusted, hash, 65);
-                    session->error = CONNECT_FAILED;
-                }
+    if (check_hash) {
+        session->error = PIN_MISMATCH;
+        char *hash = freerdp_certificate_get_fingerprint_by_hash_ex(cert, "sha256", FALSE);
+        if (hash && strlen(hash) == 64) {
+            for (size_t i = 0; i < 64; ++i)
+                hash[i] = (char)tolower((unsigned char)hash[i]);
+            if (pinned)
+                session->error = strcmp(hash, session->pin) == 0 ? 0 : PIN_MISMATCH;
+#ifndef _WIN32
+            else {
+                memcpy(session->untrusted, hash, 65);
+                session->error = CONNECT_FAILED;
             }
-            free(hash);
+#endif
         }
-        session->verified = accept;
+        free(hash);
     }
     freerdp_certificate_free(cert);
-    return accept ? 2 : 0;
+    *verified = session->error == 0;
+    return *verified ? 2 : 0;
 }
 
 static BOOL valid_size(rdpContext *context)

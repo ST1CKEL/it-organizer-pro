@@ -102,7 +102,8 @@ impl App {
         let templates = self.snapshot["templates"].as_array().is_some_and(|t| !t.is_empty());
         let mut action = None;
         ui.set_max_width(ui.available_width().min(1200.0));
-        crate::branding::workspace_summary(ui, self.branding.workspace_art(ui), |ui| {
+        let art = self.branding.workspace_art(ui);
+        crate::branding::workspace_summary(ui, art, self.preferences.show_server_cat, |ui| {
             let (title, help, icon, button, target) = if archived {
                 ("Alle Server sind archiviert", "Im Archiv kannst du die bisherigen Einträge ansehen.",
                  Icon::Folder, "Archiv öffnen", Action::Search)
@@ -162,7 +163,8 @@ impl App {
         let width = ui.available_width().min(1200.0);
         ui.set_max_width(width);
         let today = text(&self.status, "today");
-        crate::branding::workspace_summary(ui, self.branding.workspace_art(ui), |ui| {
+        let art = self.branding.workspace_art(ui);
+        crate::branding::workspace_summary(ui, art, self.preferences.show_server_cat, |ui| {
             home_header(ui, index, editable, &mut action);
         });
         ui.add_space(12.0);

@@ -28,14 +28,15 @@ pub(super) fn drive(app: &mut App, ctx: &egui::Context) {
     if std::env::var("ITOP_UI_VIEW").unwrap_or_default() != "lock-keyboard" {
         return;
     }
+    let mut stage = STAGE.lock().unwrap();
     assert!(
-        app.error.is_empty(),
+        app.error.is_empty() || matches!(*stage, 9 | 10),
         "keyboard authentication failed: {}",
         app.error
     );
-    let mut stage = STAGE.lock().unwrap();
     match *stage {
         0 if app.status.get("workspace").is_some() && focus(ctx, "test-lock-password-id") => {
+            assert!(branding::LockGesture::Wave.started(ctx).is_none());
             *stage = 1
         }
         1 => {
@@ -63,6 +64,7 @@ pub(super) fn drive(app: &mut App, ctx: &egui::Context) {
             *stage = 5;
         }
         5 if app.unlocked => {
+            assert!(!branding::LockCat::welcoming(ctx));
             app.clear();
             app.call("lock", json!({}));
             app.call("status", json!({}));
@@ -73,27 +75,55 @@ pub(super) fn drive(app: &mut App, ctx: &egui::Context) {
             && app.status["workspace"]["exists"] == true
             && focus(ctx, "test-lock-password-id") =>
         {
+            assert_eq!(
+                branding::LockGesture::Wave.started(ctx).is_some(),
+                app.preferences.show_server_cat
+            );
             *stage = 7
         }
         7 => {
-            paste(ctx);
+            ctx.input_mut(|i| {
+                i.events
+                    .push(egui::Event::Paste("wrong-test-passphrase".into()))
+            });
             *stage = 8;
         }
         8 => {
-            assert_eq!(app.password, PASSWORD);
+            assert!(branding::LockGesture::Wave.started(ctx).is_none());
             enter(ctx);
             *stage = 9;
         }
-        9 if app.unlocked => {
+        9 if !app.busy.contains("unlock") => {
+            assert!(!app.unlocked && !app.error.is_empty() && app.password.is_empty());
+            assert!(!branding::LockCat::welcoming(ctx));
+            assert_eq!(
+                branding::LockGesture::Peek.started(ctx).is_some(),
+                app.preferences.show_server_cat
+            );
+            assert!(focus(ctx, "test-lock-password-id"));
+            paste(ctx);
+            *stage = 10;
+        }
+        10 => {
+            assert_eq!(app.password, PASSWORD);
+            assert!(branding::LockGesture::Peek.started(ctx).is_none());
+            enter(ctx);
+            *stage = 11;
+        }
+        11 if app.unlocked => {
             assert!(app.password.is_empty() && app.confirm.is_empty());
+            assert_eq!(
+                branding::LockCat::welcoming(ctx),
+                app.preferences.show_server_cat
+            );
             app.clear();
             app.call("lock", json!({}));
             std::fs::write(std::env::var("ITOP_UI_REPORT").unwrap(),json!({"nativePasswordEntry":true,"nativeConfirmationEntry":true,"enterCreatesWorkspace":true,"enterUnlocksWorkspace":true,"passphraseClearedAfterSubmit":true}).to_string()).unwrap();
             println!(
-                "PASS native lock screen: text entry, confirmation, Enter creation, Enter unlock and cleared form values"
+                "PASS native lock screen, confirmation, wrong passphrase, Ping, successful retry and cleared form values"
             );
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            *stage = 10;
+            *stage = 12;
         }
         _ => {}
     }

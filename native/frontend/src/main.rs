@@ -440,6 +440,12 @@ impl App {
             let owns_form = reply.method != "rdp-open" && self.form.as_ref().is_some_and(|form| reply.form_id == Some(form.id));
             match reply.value {
                 Err(e) => {
+                    // The backend reports the same failure for a wrong passphrase and a modified vault.
+                    if reply.method == "unlock" && self.preferences.show_server_cat
+                        && e == "Passphrase stimmt nicht oder die Datei wurde verändert."
+                    {
+                        branding::LockGesture::Peek.start(ctx);
+                    }
                     if matches!(reply.method.as_str(), "check-update" | "download-update" | "install-update")
                         && !e.contains("APP_LOCKED")
                     {
@@ -639,7 +645,14 @@ impl App {
                         self.call("status", json!({}));
                     }
                     "locked" => {
+                        // Manual locks already cleared the UI. Automatic locks arrive while open.
+                        let wave = self.preferences.show_server_cat
+                            && (self.unlocked || self.busy.contains("lock"))
+                            && !self.busy.contains("restore-backup");
                         self.clear();
+                        if wave {
+                            branding::LockGesture::Wave.start(ctx);
+                        }
                         self.call("status", json!({}));
                     }
                     "status" => {
@@ -661,6 +674,11 @@ impl App {
                         self.confirm.zeroize();
                         if matches!(reply.method.as_str(), "unlock" | "device-unlock") {
                             self.error.clear();
+                        }
+                        if reply.method == "unlock" && self.status["workspace"]["exists"] == true
+                            && self.preferences.show_server_cat
+                        {
+                            branding::LockCat::welcome(ctx);
                         }
                     }
                     "lock" | "restore-backup" => {

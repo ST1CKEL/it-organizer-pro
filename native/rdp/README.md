@@ -2,7 +2,7 @@
 
 [Bedienung](../README.md#remotedesktop-per-rdp) · [Prüfstand](../VALIDATION.md)
 
-Ein eigener Prozess pro Tab verwendet [FreeRDP und WinPR](https://github.com/FreeRDP/FreeRDP) 3.33 oder neuer innerhalb der Serie 3. Der geprüfte Stand ist 3.34.2. Das Backend startet nur den Helfer im eigenen Programmverzeichnis. Ohne Modul bleibt die externe Schnellverbindung verfügbar. Die stabile Updateprüfung hat weiterhin ihre feste Dateiliste. Pakete mit dem Modul sind Entwicklungsvorschauen und müssen separat entpackt werden.
+Ein eigener Prozess pro Tab verwendet [FreeRDP und WinPR](https://github.com/FreeRDP/FreeRDP) 3.33 oder neuer innerhalb der Serie 3. Der geprüfte Stand ist 3.34.2. Das Backend startet nur den Helfer im eigenen Programmverzeichnis. Ohne Modul bleibt die externe Schnellverbindung verfügbar. Das stabile Windows-Paket enthält das Modul. Externe Clients verwenden ihre eigenen Zertifikatsrichtlinien.
 
 ## Verbindung aufbauen
 
@@ -19,9 +19,20 @@ Eine aktive Schnellverbindung lässt sich über **Sitzung → Als Server speiche
 
 ### Zertifikate und RD-Gateway
 
-Alle internen Verbindungen benötigen Netzwerkauthentifizierung (NLA). Die App prüft die Vertrauenskette und den Hostnamen. Bei unbekanntem Zielzertifikat vor dem Fortfahren alle 64 Stellen des SHA-256-Fingerabdrucks unabhängig vergleichen, etwa mit der Serverkonsole. Bei einer Abweichung abbrechen.
+Interne Verbindungen benötigen Netzwerkauthentifizierung (NLA). **Ab Windows 1.1.5** prüft die App bei jedem neuen Verbindungsaufbau den Hostnamen, die Vertrauenskette, die Gültigkeit und den Widerrufsstatus des RDP-Servers und des gewählten RD-Gateways. Das Gateway wird vor seiner Anmeldung geprüft. Die Prüfung des Zielservers erfolgt im Tunnel vor der Anmeldung am Ziel. Die App weicht bei Fehlern auf keinem der beiden Wege automatisch auf eine andere Verbindung aus.
 
-Bei einem gespeicherten Server kannst du den geprüften Fingerabdruck im Profil bestätigen und erneut verbinden. Bei einer Schnellverbindung bestätigst du ihn einmalig und gibst das Passwort erneut ein. Die Abfrage verfällt nach fünf Minuten. Ein hinterlegter Fingerabdruck muss auch bei einem sonst vertrauenswürdigen Zertifikat exakt übereinstimmen. Bei einem Zertifikatswechsel den neuen Fingerabdruck unabhängig prüfen und anschließend das Profil aktualisieren.
+**Vorbereitung für die Administration** – Verwende für jeden Endpunkt ein gültiges Serverzertifikat mit passendem DNS-Namen und vertrauenswürdiger Zertifizierungsstelle. Stelle die Zwischenzertifikate und aktuelle, signierte Sperrinformationen im Windows-Kontext des angemeldeten Benutzers bereit. Berücksichtige alle Zertifikate bis auf die vertrauenswürdige Stammzertifizierungsstelle. Verteile neue Sperrlisten regelmäßig vor Ablauf und nach einem Widerruf. Die App ruft beim Verbinden keine vom Gegenüber angegebenen URLs ab. Ein Widerruf wird erkennbar, sobald aktualisierte Sperrinformationen vorliegen. Laufende Sitzungen werden nicht fortlaufend neu geprüft.
+
+| Meldung | Nächster Schritt |
+| --- | --- |
+| Widerrufen | Zugang gesperrt lassen. Betroffenes Zertifikat durch die Administration ersetzen lassen. |
+| Sperrstatus unbekannt | Aktuelle Sperrlisten für Server und Zwischenzertifizierungsstellen im Windows-Benutzerkontext bereitstellen. Direkt vertraute, selbst signierte Serverzertifikate durch überprüfbare Zertifikate ersetzen. |
+| Nicht vertrauenswürdig | Aussteller und vollständige Kette durch die Administration prüfen lassen. |
+| Abgelaufen oder noch nicht gültig | Systemzeit und Gültigkeit der Kette prüfen. |
+| Name stimmt nicht überein | Den im Zertifikat eingetragenen Servernamen verwenden. |
+| Fingerabdruck stimmt nicht überein | Bei einem geplanten Tausch alle 64 SHA-256-Stellen unabhängig vergleichen, etwa über die Serverkonsole. Erst dann das Profil ändern. |
+
+Ein gespeicherter Fingerabdruck ist unter Windows eine zusätzliche Einschränkung. Er hebt keine fehlgeschlagene Prüfung auf. In den separaten Linux- und macOS-Entwicklungsmodulen kann bei unbekanntem Zielzertifikat weiterhin die Abfrage zum unabhängigen Vergleich erscheinen. Die Bestätigung ist dort für ein Profil oder einmalig für eine Schnellverbindung möglich und die Abfrage verfällt nach fünf Minuten.
 
 Für einen Zugang über HTTPS unter **Verbindungen → RD-Gateway anlegen** einen Server mit der Rolle **RD-Gateway** anlegen. Beim Gateway ein eigenes Passwort hinterlegen. Dann am Zielserver im RDP-Profil dieses Gateway und seinen Zugang auswählen. Für das Gateway ist ein regulär vertrauenswürdiges Zertifikat erforderlich. Der Fingerabdruck des Zielservers gilt ausschließlich für das Ziel. Bei einem Gateway-Fehler bricht der Aufbau ab. Die App weicht dabei nicht auf eine Direktverbindung aus.
 
@@ -105,17 +116,17 @@ Der lokale Linux-Build erkennt die Entwicklungsdateien automatisch. `ITOP_RDP=1`
 
 Für die paketierbare Vorschau den [Windows-Nachbau](PROVENANCE.md#nachbau-auf-fedora-45-x64) verwenden. `native/rdp/build-windows.sh` prüft die Eingaben, baut OpenSSL 3.5.10 und FreeRDP/WinPR 3.34.2 mit Display Control und stellt den Helfer mit sechs DLLs und den Lizenztexten bereit. Die DLLs gemeinsam mit dem Helfer aktualisieren. Keine DLLs aus anderen installierten RDP-Programmen übernehmen.
 
-Die Windows-Zertifikatsprüfung nutzt den lokalen Vertrauensspeicher, die Serverauthentifizierung und die [SSL-Richtlinie der CryptoAPI](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certverifycertificatechainpolicy). Sie veranlasst keinen Onlineabruf zusätzlicher Zertifikate.
+Die Windows-Zertifikatsprüfung nutzt den lokalen Vertrauensspeicher, die Serverauthentifizierung und die [SSL-Richtlinie der CryptoAPI](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certverifycertificatechainpolicy). Die [Kettenprüfung](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certgetcertificatechain) kombiniert `CERT_CHAIN_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT` mit `CERT_CHAIN_REVOCATION_CHECK_CACHE_ONLY`. Die optionale Beschaffung weiterer Zertifikate bleibt ebenfalls auf den lokalen Speicher beschränkt.
 
 ## Sitzungsablauf
 
-Das verschlüsselte Profil enthält Referenzen auf getrennte Passwort-Einträge für Ziel und Gateway, einen optionalen SHA-256-Fingerabdruck und eine Bindung an die Endpunkte. Die Authentifizierung erfolgt per NLA. Ein vom Ziel präsentierter Fingerabdruck wird an den letzten Verbindungsversuch gebunden und kann nach einem unabhängigen Vergleich fünf Minuten lang bestätigt werden. Ein hinterlegter Fingerabdruck muss auch dann passen, wenn das Zertifikat sonst vertrauenswürdig ist. Für das Gateway ist eine gültige Vertrauenskette erforderlich.
+Das verschlüsselte Profil enthält Referenzen auf getrennte Passwort-Einträge für Ziel und Gateway, einen optionalen SHA-256-Fingerabdruck und eine Bindung an die Endpunkte. Die Authentifizierung erfolgt per NLA. Ein hinterlegter Fingerabdruck muss auch dann passen, wenn das Zertifikat sonst vertrauenswürdig ist. Für das Gateway ist eine gültige Vertrauenskette erforderlich.
 
 Der Prozess verwendet ausschließlich anonyme Standard-Ein- und Ausgabepipes. Er öffnet keinen lokalen Serverport. Aufrufe über MCP sind nicht vorgesehen. Alle Ganzzahlen sind Little Endian.
 
-- Die aktuelle App sendet zunächst die vier ASCII-Bytes `RDP2` und vier 16-Bit-Werte für Breite, Höhe, Monitoranzahl und Display Control. Ältere Clients dürfen diesen Vorspann weglassen. Dann werden nur vollständige Bilder übertragen. Es folgen neun UTF-8-Felder mit jeweils einer vorangestellten 32-Bit-Bytelänge und höchstens 65.536 Bytes. Die Reihenfolge ist Host, Dezimalport, Benutzer, Passwort, Fingerabdruck, Gateway-Host, Gateway-Port, Gateway-Benutzer und Gateway-Passwort.
+- Unter Windows sendet die App ab 1.1.5 zuerst `CRL1`. Ein älterer Helfer lehnt diese Kennung als unzulässige Feldlänge ab. Der neue Windows-Helfer prüft den Widerruf auch bei älteren Clients ohne diese Kennung. Der plattformübergreifende Vorspann umfasst die vier ASCII-Bytes `RDP2` und vier 16-Bit-Werte für Breite, Höhe, Monitoranzahl und Display Control. Ältere Clients dürfen diesen Vorspann weglassen. Dann werden nur vollständige Bilder übertragen. Es folgen neun UTF-8-Felder mit jeweils einer vorangestellten 32-Bit-Bytelänge und höchstens 65.536 Bytes. Die Reihenfolge ist Host, Dezimalport, Benutzer, Passwort, Fingerabdruck, Gateway-Host, Gateway-Port, Gateway-Benutzer und Gateway-Passwort.
 - Eingaben bestehen aus vier 16-Bit-Werten für Typ, Flags, X oder Tastencode und Y. Typ 0 fordert ein Bild an, 1 sendet Mausereignisse, 2 Scancodes, 3 UTF-16-Codeeinheiten und 4 trennt die Verbindung. Typ 5 fordert ein geändertes Layout mit Monitoranzahl, Breite und Höhe an. Typ 0 mit Flag 1 fordert ein ganzes Bild für den Beginn einer Aufnahme an.
-- Zu Verbindungsbeginn und auf jede Bildanforderung folgt ein Kopf aus drei 32-Bit-Werten. Typ 1 meldet die ausgehandelte Auflösung. Typ 2 liefert Breite, Höhe und RGBA-Pixel. Typ 3 signalisiert ein unverändertes Bild. Typ 4 liefert 64 Hexadezimalzeichen für den Zertifikatsvergleich. Typ 5 meldet einen numerischen Fehler. Typ 6 liefert einen geänderten Bildausschnitt. Die zwei Werte nach dem Typ enthalten die vier 16-Bit-Werte X, Y, Breite und Höhe, gefolgt von RGBA-Pixeln dieses Rechtecks. Die Obergrenze beträgt 4 Millionen Pixel und 8192 Pixel pro Achse.
+- Zu Verbindungsbeginn und auf jede Bildanforderung folgt ein Kopf aus drei 32-Bit-Werten. Typ 1 meldet die ausgehandelte Auflösung. Typ 2 liefert Breite, Höhe und RGBA-Pixel. Typ 3 signalisiert ein unverändertes Bild. Typ 4 liefert außerhalb von Windows 64 Hexadezimalzeichen für den Zertifikatsvergleich. Typ 5 meldet einen numerischen Fehler. Typ 6 liefert einen geänderten Bildausschnitt. Die zwei Werte nach dem Typ enthalten die vier 16-Bit-Werte X, Y, Breite und Höhe, gefolgt von RGBA-Pixeln dieses Rechtecks. Die Obergrenze beträgt 4 Millionen Pixel und 8192 Pixel pro Achse.
 
 Beim internen Aufruf `rdp-io` mit `binary: true` folgt auf die JSON-Antwort ein Block von exakt `payloadLength` Bytes. Die Oberfläche prüft Abmessungen und Grenzen und aktualisiert nur den betroffenen Texturbereich. Andere Antworten bleiben zeilenbasiertes JSON.
 

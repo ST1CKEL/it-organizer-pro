@@ -31,7 +31,7 @@ LINUX_SYSTEM = {'libc.so.6', 'libfreerdp-client3.so.3', 'libfreerdp3.so.3', 'lib
 # A matching hash does not waive the additional lifecycle, dependency or notices checks.
 OPENSSL_VERSION = '3.5.10'
 OPENSSL_SUPPORT_END = datetime.date(2030, 4, 8)
-WINDOWS_WORKER_HASH = 'a38a7e32ddc60597d6d6c5a4d67e115f34b6e4c25e51cb361a87c41de3e92b60'
+WINDOWS_WORKER_HASH = 'e11bd8b74db6f0e448e405e699cbe4f59a8ebd906b4bea0652a61b0e943d6774'
 WINDOWS_NOTICES_HASH = 'af5f1d946323215064a38e17ee6769d917ed1ec9d66067ca01fd748714ad3951'
 WINDOWS_DLL_HASHES = {
     'libcrypto-3-x64.dll': '22875fd51c4ad97c7f17c3325095d93e67fcb4688ccc58c9f84ad3a1be2d9092',

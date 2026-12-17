@@ -4,6 +4,7 @@ impl App {
     pub(super) fn lock_screen(&mut self, ui: &mut egui::Ui) {
         let bounds = ui.available_rect_before_wrap();
         let mut panel = bounds;
+        let mut cat = None;
         let split = bounds.width() >= 780.0 && bounds.height() >= 450.0
             && bounds.width() / bounds.height() >= 1.05;
         if split {
@@ -11,7 +12,7 @@ impl App {
             let mut art = bounds;
             art.set_width(width);
             panel.min.x = art.max.x;
-            self.branding.lock_background(ui, art);
+            cat = Some(self.branding.lock_background(ui, art));
             let inset = art.shrink((width * 0.07).clamp(22.0, 44.0));
             let mut brand = ui.new_child(egui::UiBuilder::new().max_rect(inset));
             brand.visuals_mut().override_text_color = Some(egui::Color32::WHITE);
@@ -38,7 +39,13 @@ impl App {
                     |ui| {
                         ui.set_width(width);
                         if !split {
-                            self.branding.product(ui);
+                            let title = self.branding.product(ui);
+                            let space = title
+                                .with_min_x(title.right() + 8.0)
+                                .with_max_x(ui.max_rect().right());
+                            if space.width() >= 60.0 {
+                                cat = Some(branding::LockCat::BesideTitle(space));
+                            }
                             ui.add_space(12.0);
                         }
                         if self.bridge.is_none() {
@@ -87,6 +94,13 @@ impl App {
                 ui.add_space(16.0);
             });
         });
+        // Draw after the form so typing, pasting and clearing take effect in this frame.
+        if self.preferences.show_server_cat && let Some(cat) = cat {
+            let cover = !self.password.is_empty()
+                || !self.confirm.is_empty()
+                || self.busy.contains("unlock");
+            cat.paint(ui, cover);
+        }
     }
     fn passphrase_form(&mut self, ui: &mut egui::Ui, exists: bool) {
         let busy = self.busy.contains("unlock") || self.busy.contains("device-unlock");

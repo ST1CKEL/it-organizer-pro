@@ -251,11 +251,16 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
         };
         if (fields[3].Length == 0 || fields.Any(f => f.Contains('\0') || Encoding.UTF8.GetByteCount(f) > MaxField))
             throw new InvalidDataException("RDP-Anmeldedaten fehlen oder sind ungültig.");
-        int offset = args.TryGetProperty("layout", out var layout) ? 12 : 0;
+        // Older Windows workers reject this marker as an oversized host field,
+        // so a mixed installation cannot silently skip the revocation policy.
+        int prefix = OperatingSystem.IsWindows() ? 4 : 0;
+        bool extended = args.TryGetProperty("layout", out var layout);
+        int offset = prefix + (extended ? 12 : 0);
         var bytes = new byte[offset + fields.Length * 4 + fields.Sum(Encoding.UTF8.GetByteCount)];
         try
         {
-            if (offset > 0) Layout(layout, bytes, true);
+            if (prefix != 0) "CRL1"u8.CopyTo(bytes);
+            if (extended) Layout(layout, bytes.AsSpan(prefix), true);
             foreach (var field in fields)
             {
                 var length = Encoding.UTF8.GetBytes(field, bytes.AsSpan(offset + 4));
@@ -277,12 +282,22 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
         if (kind == 5 && a != 8)
             throw new InvalidOperationException(a switch
             {
+                1 when OperatingSystem.IsWindows() => "RDP-Start fehlgeschlagen. Ziel, Anmeldedaten und Version des RDP-Moduls prüfen.",
                 1 => "RDP-Anmeldedaten oder Verbindungsziel prüfen.",
                 3 => "Die RDP-Sitzung wurde beendet.",
                 4 => "Die Auflösung der RDP-Sitzung wird nicht unterstützt.",
-                5 => "Das Zertifikat des RD-Gateways ist nicht vertrauenswürdig.",
+                5 => "Das Zertifikat des RD-Gateways ist nicht vertrauenswürdig. Zertifikatskette prüfen lassen.",
                 6 => "Das RDP-Zertifikat stimmt nicht mit dem bestätigten Fingerabdruck überein.",
                 7 => "Eine Umleitung auf einen anderen RDP-Server wurde abgelehnt.",
+                9 => "Das Zertifikat des RDP-Servers ist nicht vertrauenswürdig. Zertifikatskette prüfen lassen.",
+                10 => "Das Zertifikat des RDP-Servers oder seines Ausstellers wurde widerrufen. Zertifikat ersetzen lassen.",
+                11 => "Das Zertifikat des RD-Gateways oder seines Ausstellers wurde widerrufen. Zertifikat ersetzen lassen.",
+                12 => "Sperrstatus des RDP-Servers unbekannt. Aktuelle Sperrliste in Windows bereitstellen lassen.",
+                13 => "Sperrstatus des RD-Gateways unbekannt. Aktuelle Sperrliste in Windows bereitstellen lassen.",
+                14 => "Zertifikat des RDP-Servers ist abgelaufen oder noch nicht gültig. Systemzeit und Laufzeit prüfen.",
+                15 => "Zertifikat des RD-Gateways ist abgelaufen oder noch nicht gültig. Systemzeit und Laufzeit prüfen.",
+                16 => "Der Name des RDP-Servers passt nicht zum Zertifikat. Serveradresse prüfen.",
+                17 => "Der Name des RD-Gateways passt nicht zum Zertifikat. Gateway-Adresse prüfen.",
                 _ => "RDP-Verbindung fehlgeschlagen. Ziel, Gateway und Anmeldedaten prüfen.",
             });
         if (kind is 1 or 2 && (a is 0 or > 8192 || b is 0 or > 8192 || (ulong)a * b > 4_000_000))

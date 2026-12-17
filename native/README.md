@@ -4,17 +4,17 @@ C#/.NET 10 enthält die Daten- und Sicherheitslogik. Rust/egui stellt die native
 
 Für Linux x64, Windows x64 und macOS ab Version 15 (Apple Silicon und Intel) gibt es fertige Desktop-Pakete. Im Downloadkatalog stehen die stabilen Versionen je Plattform. Die Mac-Apps tragen eine Ad-hoc-Signatur und werden ohne Apple-Notarisierung angeboten. [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) · [Prüfsummen und Plattformtests](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/distribution/README.md)
 
-## Windows x64 mit RDP · 1.1.4
+## Windows x64 mit RDP · 1.1.5
 
-**In 1.1.3 aktualisieren** – Sichere deinen Arbeitsbereich unter **Einstellungen → Sicherungen** und beende offene Sitzungen. Wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. Nach dem Neustart kannst du deinen Arbeitsbereich wieder entsperren. Prüfe unter **App-Info**, ob 1.1.4 angezeigt wird. Bei älteren Versionen die angebotenen Zwischenschritte einzeln installieren und erneut nach Updates suchen.
+**Vor dem Update** – Windows braucht für interne RDP-Sitzungen aktuelle Sperrinformationen für beide Endpunkte und die ausstellenden Zwischenzertifikate. Bei widerrufenen oder nicht prüfbaren Zertifikaten stoppt die App die Verbindung zum betroffenen Endpunkt. Auch ein gespeicherter Fingerabdruck erlaubt keine Ausnahme. [Voraussetzungen und Abhilfe](rdp/README.md#zertifikate-und-rd-gateway)
 
-Das signierte Startpaket ist kleiner als 1 MiB. Nur dafür gilt noch die Fünf-Minuten-Frist der installierten 1.1.3. Den anschließenden Download von rund 28 MB zeigt Windows mit Fortschritt und Abbruchmöglichkeit an. Solange Daten ankommen, läuft er ohne feste Gesamtdauer. Bei Abbruch öffnet sich die gesicherte 1.1.3. Schließe sie für einen neuen Versuch und starte die App am bisherigen Ort. Die Übertragung beginnt von vorn. Das neue Backend in 1.1.4 erlaubt auch für den ersten Paketdownload künftiger Updates beliebig lange Übertragungen mit Fortschritt.
+**In 1.1.4 aktualisieren** – Sichere deinen Arbeitsbereich unter **Einstellungen → Sicherungen** und beende offene Sitzungen. Wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert 1.1.5 ohne separaten Assistenten. Solange Daten ankommen, läuft der Paketdownload ohne feste Gesamtdauer. Prüfe nach dem Neustart unter **App-Info**, ob 1.1.5 angezeigt wird. Bei älteren Versionen die angebotenen Zwischenschritte einzeln installieren und erneut nach Updates suchen.
 
-**Neu installieren** – Lade das [vollständige Windows-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.4) herunter und entpacke es in einen leeren, beschreibbaren Ordner. Starte unter `windows-x64/IT-Organizer-Pro` die Datei `IT-Organizer-Pro.exe`. Lass alle Dateien zusammen. Das Paket enthält FreeRDP und WinPR 3.34.2 sowie OpenSSL 3.5.10 LTS. Per Doppelklick auf einen RDP-Server oder über **RDP-Schnellverbindung** öffnet sich die Sitzung in einem Tab.
+**Neu installieren** – Lade das [vollständige Windows-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.5) herunter und entpacke es in einen leeren, beschreibbaren Ordner. Starte unter `windows-x64/IT-Organizer-Pro` die Datei `IT-Organizer-Pro.exe`. Lass alle Dateien zusammen. Das Paket enthält FreeRDP und WinPR 3.34.2 sowie OpenSSL 3.5.10 LTS. Per Doppelklick auf einen RDP-Server oder über **RDP-Schnellverbindung** öffnet sich die Sitzung in einem Tab.
 
 Die App nutzt eine installierte [.NET 10 Runtime für Windows x64](https://dotnet.microsoft.com/de-de/download/dotnet/10.0) ab 10.0.16 innerhalb der 10.0-Reihe oder die geprüfte Laufzeit im Benutzerprofil. Fehlen beide, lädt sie einmalig rund 37 MB direkt von Microsoft. Bei gesperrtem Zugriff auf `builds.dotnet.microsoft.com` installiere die Laufzeit vorab.
 
-Der Herausgeber verwendet ein selbst ausgestelltes Authenticode-Zertifikat. Windows kann eine Warnung zum unbekannten Herausgeber anzeigen. Vor dem Ausführen die [Signaturhinweise und Prüfsummen](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.1.4/native/distribution/README.md) beachten. Bei abweichenden Werten abbrechen.
+Der Herausgeber verwendet ein selbst ausgestelltes Authenticode-Zertifikat. Windows kann eine Warnung zum unbekannten Herausgeber anzeigen. Vor dem Ausführen die [Signaturhinweise und Prüfsummen](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.1.5/native/distribution/README.md) beachten. Bei abweichenden Werten abbrechen.
 
 ## Weitere Plattformen und bisherige Prüfstände
 
@@ -29,6 +29,18 @@ Auf `main` behebt der Quellstand `0be07a5` einen Verbindungsabbruch bei der MCP-
 ## Bedienung
 
 **Für den täglichen Betrieb** findest du hier die Anleitungen für [Passwortmanager, TOTP und Import](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/PASSWORTMANAGER.md), [Teamgruppen und MCP](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/TEAM-MCP.md) sowie [RDP, Ansichten und Aufnahme](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/rdp/README.md).
+
+**Serverkatze Ping** winkt dir auf dem Sperrbildschirm zweimal zum Abschied, wenn du den Arbeitsbereich sperrst oder die automatische Sperre greift. Mit **Bewegung reduzieren** hebt sie kurz eine Pfote und hält sie still.
+
+Wenn Ping wach ist, folgt sie dem Mauszeiger im Fenster mit den Augen. Kommst du ihr zu nahe, schnappt sie einmal mit der linken oder rechten Pfote nach dem Zeiger. Bewegst du ihn weg und wieder zu ihr, versucht sie es erneut. Verlässt der Zeiger das Fenster, schaut sie wieder geradeaus.
+
+Nach einer Minute ohne Eingabe schläft Ping auf dem Sperrbildschirm ein. Über ihrem Kopf erscheinen drei kleine Z. Bewegst du die Maus im Fenster oder drückst eine Taste, wacht sie auf, gähnt und streckt die Vorderpfoten aus. Mit **Bewegung reduzieren** schaut Ping geradeaus, lässt die Pfoten unten und wechselt direkt zwischen Schlafen und Wachsein.
+
+Sobald du deine Passphrase eingibst, einfügst oder wiederholst, hält sich Ping die Augen zu. Bei einer falschen Passphrase oder einer veränderten Tresordatei blinzelt sie kurz zwischen den Pfoten hervor. Sobald du erneut tippst, hält sie sich die Augen wieder zu.
+
+Entsperrst du deinen Arbeitsbereich mit der richtigen Passphrase, begrüßt dich Ping auf der Startseite mit einem kleinen Freudensprung und einem Pixelherz. Mit **Bewegung reduzieren** lächelt sie im Sitzen und zeigt das Herz.
+
+Danach schläft Ping neben der Servergrafik. Klicke sie an oder wähle sie mit Tab aus und drücke die Leertaste. Ping fängt ein Datenpaket und antwortet mit einem Terminalwitz. Die App führt dabei keinen Befehl aus. Unter **Einstellungen → Darstellung** kannst du Ping auf beiden Bildschirmen ausblenden. Mit **Bewegung reduzieren** wechseln die Posen sofort und die Antwort erscheint ohne Animation.
 
 Ein Doppelklick im Serververzeichnis startet SSH oder RDP und führt bei fehlenden Angaben zur Einrichtung. Über den Rechtsklick öffnest du Verbindungen, Zugänge, Dokumentation und Wartung, kopierst eine Adresse oder änderst den Favoritenstatus. Ziehe einen Server auf einen anderen Kundenordner und bestätige den Wechsel. Dabei ändert sich die Sammlung im aktuellen Arbeitsbereich. Bereits angelegte Teamgruppen und explizite Passwortzuordnungen bleiben bestehen.
 
@@ -151,7 +163,7 @@ Die Vorschau installiert keine systemweite Richtlinie automatisch. Ohne passende
 
 ## Remotedesktop per RDP
 
-Die RDP-Vorschau enthält ein eigenes Modul auf Basis von [FreeRDP](https://github.com/FreeRDP/FreeRDP). Unter Linux benötigt es die Systembibliotheken FreeRDP und WinPR der Serie 3 ab 3.33. Der Windows-Vorschau liegen die Bibliotheken bei. Im Quellcode beschreibt `native/rdp/README.md` den Bau des Moduls.
+Die Windows-Ausgabe enthält ein eigenes Modul auf Basis von [FreeRDP](https://github.com/FreeRDP/FreeRDP). Unter Linux benötigt es die Systembibliotheken FreeRDP und WinPR der Serie 3 ab 3.33. Dem Windows-Paket liegen die Bibliotheken bei. Im Quellcode beschreibt `native/rdp/README.md` den Bau des Moduls.
 
 Die [Sitzungsübersicht](rdp/README.md#mehrere-sitzungen-verwalten) führt die offenen SSH-, VNC- und RDP-Tabs zusammen. Per Rechtsklick kannst du Tabs anheften, benennen und gruppieren. Für gespeicherte Server bleiben Tabnamen und Gruppen nach dem Neustart auf diesem Gerät erhalten. Sie sind im lokalen Tresor verschlüsselt und erscheinen beim nächsten Verbinden wieder. **Strg+Umschalt+O** beziehungsweise **Cmd+Umschalt+O** öffnet die Suche nach Name, Gruppe oder Protokoll. Das Monitorsymbol neben einem Server führt zu seinen offenen Tabs. Im internen RDP-Tab findest du **Nur ansehen** und unter **Sitzung** die Tastenkombinationen und das [Bildschirmfoto](rdp/README.md#bildschirmfoto-speichern).
 
@@ -162,7 +174,7 @@ Die [Sitzungsübersicht](rdp/README.md#mehrere-sitzungen-verwalten) führt die o
 1. Wähle **Server hinzufügen** und das Protokoll **RDP**. Trage Adresse und Port getrennt ein. Der Standardport ist 3389.
 2. Unter **Verbindungen → Passwort hinzufügen** kannst du ein Windows-Konto mit Passwort speichern. Als Konto funktionieren auch `DOMÄNE\Benutzer` und `Benutzer@Domäne`. Schon gespeicherte Passwörter müssen dem Server zugeordnet sein.
 3. Wähle unter **Verbindungen → RDP-Profil bearbeiten → Serverzugang** den passenden Zugang und speichere. Ohne Zuordnung fragt der Organizer die Anmeldedaten bei jedem Verbindungsaufbau ab.
-4. Klicke **RDP verbinden**. Bei einem unbekannten Zertifikat vergleiche alle 64 Stellen des SHA-256-Fingerabdrucks über einen unabhängigen Weg, etwa an der Serverkonsole. Bei Übereinstimmung kannst du den Fingerabdruck speichern und erneut verbinden. Bei einer Abweichung brich ab. Ein geändertes Zertifikat muss nach Prüfung im RDP-Profil neu hinterlegt werden.
+4. Klicke **RDP verbinden**. Prüfe bei einer Zertifikatsmeldung den betroffenen Endpunkt und lasse die Ursache beheben. Bei einem Zertifikatswechsel den neuen SHA-256-Fingerabdruck unabhängig vergleichen, etwa mit der Serverkonsole. Einen im Profil hinterlegten Wert erst nach Prüfung aller 64 Stellen ändern.
 5. Klicke in den Desktop, um Maus und Tastatur zu verwenden. Für die Windows-Sicherheitsansicht gibt es **Strg+Alt+Entf**. Über die Serverliste öffnest du weitere Desktops. Über die Tableiste wechselst du zwischen Eintragsdetails und laufenden Sitzungen.
 
 Pro Server ist ein Tab möglich, insgesamt bis zu sechs RDP-Tabs. **Trennen** schließt die ausgewählte Verbindung. Tresorsperre, Wechsel des Arbeitsbereichs oder Beenden der App trennen alle internen Sitzungen. Programme in einer getrennten Windows-Sitzung können auf dem Ziel weiterlaufen. Zum Beenden dort abmelden.
@@ -173,7 +185,7 @@ Pro Server ist ein Tab möglich, insgesamt bis zu sechs RDP-Tabs. **Trennen** sc
 2. Speichere beim neuen Gateway unter **Gateway-Passwort hinzufügen** einen eigenen Zugang. Das Gateway steht als HTTPS-Server mit der Rolle `RD-Gateway` im Verzeichnis.
 3. Gehe zum Zielserver zurück. Wähle unter **Verbindungen → RDP-Profil bearbeiten** das Gateway und dessen Zugang. Speichere die Auswahl. Wiederhole diesen Schritt für weitere Server. **Direkt verbinden** entfernt die Gateway-Zuordnung.
 
-Das Gateway braucht ein gültiges Zertifikat für seinen Hostnamen. Die Windows-Vorschau verwendet die Windows-Vertrauenskette, Linux und macOS den von FreeRDP verwendeten CA-Speicher. Ein bestätigter Fingerabdruck gilt nur für den Zielserver. Fällt das Gateway aus, wird die Verbindung abgebrochen. Nach Änderungen von Zieladresse, Port oder zugehörigen Konten die Zuordnung vor der nächsten Verbindung kontrollieren. Vollständige Sicherungen enthalten die Profile. Beim Import einzelner Server erfolgt die Zuordnung neu.
+Das Gateway braucht ein gültiges Zertifikat für seinen Hostnamen. Windows prüft die Vertrauenskette und den Sperrstatus, Linux und macOS den von FreeRDP verwendeten CA-Speicher. Ein bestätigter Fingerabdruck gilt nur für den Zielserver. Fällt das Gateway aus, wird die Verbindung abgebrochen. Nach Änderungen von Zieladresse, Port oder zugehörigen Konten die Zuordnung vor der nächsten Verbindung kontrollieren. Vollständige Sicherungen enthalten die Profile. Beim Import einzelner Server erfolgt die Zuordnung neu.
 
 Die Vorschau benötigt Netzwerkauthentifizierung (NLA). Unter **Mit Optionen verbinden** wählst du Konto und Bildschirmaufteilung. Über **F11** schaltest du Vollbild um. **Teilen** zeigt zwei RDP-Tabs nebeneinander oder untereinander. Über **Anordnung** tauschst du die Seiten. Ein Klick auf die inaktive Seite wählt sie aus. **Einzeln** zeigt wieder einen Desktop. Zwei virtuelle Monitore erscheinen im selben Fenster. Die dynamische Anpassung setzt Serverunterstützung für Display Control voraus.
 

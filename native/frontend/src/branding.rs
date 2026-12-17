@@ -1,5 +1,8 @@
 //! Product identity and the unchanged publisher mark have separate roles.
+mod ping;
+
 use eframe::egui::{self, Color32, RichText};
+pub(super) use ping::{LockCat, LockGesture};
 
 const PRODUCT_ICON: &[u8] = include_bytes!("../../../assets/app-icon/icon-256.png");
 const PUBLISHER_LOGO: &[u8] = include_bytes!("../../../assets/stickelbroeck-mark.png");
@@ -65,24 +68,24 @@ impl Branding {
         })
     }
 
-    pub fn lock_background(&mut self, ui: &egui::Ui, rect: egui::Rect) {
+    pub fn lock_background(&mut self, ui: &egui::Ui, rect: egui::Rect) -> LockCat {
         let art = self.workspace_art(ui);
         let scale = (rect.size() / art.size_vec2()).max_elem();
-        let uv = egui::Rect::from_center_size(
-            egui::pos2(0.5, 0.5),
-            rect.size() / (art.size_vec2() * scale),
-        );
+        let size = art.size_vec2() * scale;
+        let uv = egui::Rect::from_center_size(egui::pos2(0.5, 0.5), rect.size() / size);
         ui.painter().image(art.id(), rect, uv, Color32::WHITE);
+        LockCat::Server(egui::Rect::from_center_size(rect.center(), size))
     }
 
-    pub fn product(&self, ui: &mut egui::Ui) {
+    pub fn product(&self, ui: &mut egui::Ui) -> egui::Rect {
         ui.horizontal(|ui| {
             ui.add(egui::Image::new((
                 self.product.id(),
                 egui::Vec2::splat(36.0),
             )));
-            ui.label(RichText::new("IT-Organizer Pro").font(crate::design::bold(21.0)));
-        });
+            ui.label(RichText::new("IT-Organizer Pro").font(crate::design::bold(21.0))).rect
+        })
+        .inner
     }
 
     pub fn home_button(&self, ui: &mut egui::Ui) -> egui::Response {
@@ -133,6 +136,7 @@ impl Branding {
 pub(super) fn workspace_summary(
     ui: &mut egui::Ui,
     art: &egui::TextureHandle,
+    show_server_cat: bool,
     content: impl FnOnce(&mut egui::Ui),
 ) {
     let wide = ui.available_width() >= 470.0;
@@ -186,28 +190,35 @@ pub(super) fn workspace_summary(
         painter.add(fade);
         // Continue a few circuit traces through the unused space on wide windows.
         let span = edge - start;
+        let point = |x: f32, y: f32| egui::pos2(start + x * span, rect.top() + rect.height() * y);
+        let trace = |start_x, y, kink, end_y| {
+            let elbow = point(kink, y);
+            let end = point(1.0, end_y);
+            let turn_x = (elbow.x + (end.y - elbow.y).abs() * 1.8).min(end.x);
+            [point(start_x, y), elbow, egui::pos2(turn_x, end.y), end]
+        };
+        let middle = trace(0.08, 0.46, 0.36, 0.53);
+        let bottom = trace(0.17, 0.84, 0.62, 0.70);
         if span > 185.0 {
-            let point = |x: f32, y: f32| egui::pos2(start + x * span, rect.top() + rect.height() * y);
             let mint = crate::design::Palette::new(true).accent;
-            for (start_x, y, kink, end_y) in [
-                (0.48, 0.14, 0.61, 0.32),
-                (0.20, 0.25, 0.44, 0.39),
-                (0.08, 0.46, 0.36, 0.53),
-                (0.39, 0.73, 0.51, 0.61),
-                (0.17, 0.84, 0.62, 0.70),
+            for path in [
+                trace(0.48, 0.14, 0.61, 0.32),
+                trace(0.20, 0.25, 0.44, 0.39),
+                middle,
+                trace(0.39, 0.73, 0.51, 0.61),
+                bottom,
             ] {
-                let node = point(start_x, y);
-                let elbow = point(kink, y);
-                let end = point(1.0, end_y);
-                let turn_x = (elbow.x + (end.y - elbow.y).abs() * 1.8).min(end.x);
-                let turn = egui::pos2(turn_x, end.y);
+                let node = path[0];
                 painter.add(egui::Shape::line(
-                    vec![node, elbow, turn, end],
+                    path.to_vec(),
                     egui::Stroke::new(1.0, mint.gamma_multiply(0.20)),
                 ));
                 painter.circle_filled(node, 5.0, mint.gamma_multiply(0.06));
                 painter.circle_filled(node, 2.0, mint.gamma_multiply(0.62));
             }
+        }
+        if show_server_cat {
+            ping::show(ui, rect.with_min_x(start), bottom[0], middle);
         }
     }
     let border = Color32::from_rgb(36, 90, 62);

@@ -135,7 +135,11 @@ fn settings_form(server: &Value, snapshot: &Value) -> Form {
         .field("gatewayId","RD-Gateway",s(&p,"gatewayId"),Kind::Choice(gateways))
         .field("gatewayCredentialId","Gateway-Zugang",s(&p,"gatewayCredentialId"),Kind::Choice(vec![]))
         .field("fingerprint","SHA-256",s(&p,"fingerprint"),Kind::Text)
-        .hint("Optionaler Fingerabdruck des Serverzertifikats mit 64 Hexadezimalzeichen. Ohne Vorgabe gelten Zertifikatskette und Hostname.");
+        .hint(if cfg!(windows) {
+            "Optionaler SHA-256-Fingerabdruck mit 64 Hexadezimalzeichen. Windows prüft immer die Zertifikatskette, den Hostnamen und den Sperrstatus."
+        } else {
+            "Optionaler Fingerabdruck des Serverzertifikats mit 64 Hexadezimalzeichen. Ohne Vorgabe gelten Zertifikatskette und Hostname."
+        });
     form.rdp_gateways = snapshot["servers"]
         .as_array()
         .into_iter()
