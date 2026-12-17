@@ -32,11 +32,11 @@ LINUX_SYSTEM = {'libc.so.6', 'libfreerdp-client3.so.3', 'libfreerdp3.so.3', 'lib
 OPENSSL_VERSION = '3.5.10'
 OPENSSL_SUPPORT_END = datetime.date(2030, 4, 8)
 WINDOWS_WORKER_HASH = 'c46fe238aad11a1952921a52943f74aba089410a2bf3d2afb1418c1c1952dc72'
-WINDOWS_NOTICES_HASH = 'af5f1d946323215064a38e17ee6769d917ed1ec9d66067ca01fd748714ad3951'
+WINDOWS_NOTICES_HASH = '86bca493b5e33844e104f0a7f2030b87b51c03c17c498e3948d434a27461e327'
 WINDOWS_DLL_HASHES = {
     'libcrypto-3-x64.dll': '22875fd51c4ad97c7f17c3325095d93e67fcb4688ccc58c9f84ad3a1be2d9092',
     'libfreerdp-client3.dll': 'aa2f85884041f4d270be182e46b30ed9903c207a9f947971e1d7a543d5b28194',
-    'libfreerdp3.dll': '9131f166c1f7a556361958c012bdfcbfaa7c884b51fd4048070ada14877984c7',
+    'libfreerdp3.dll': '0073c6ae33e4f6886dc4badb03451cd9e308c040ae76af5468638208fcbafbbd',
     'libgcc_s_seh-1.dll': '45e7411dedbdc7237383e3fcb87a7361e487c8bd69608caeed2a22864286a55d',
     'libssl-3-x64.dll': '0b2c73807c89dda1cd681b5d87d592f17cb74345a159c829fc0fe6ecaeb54a17',
     'libwinpr3.dll': '526ac40f099571b99e9801303c85bbd13ecc0058ad921a2e3906c2734ecb5681',

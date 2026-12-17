@@ -22,10 +22,15 @@ grep -aE '^\[GNUPG:\] VALIDSIG .* B146647E45A7B33947AB226B2A2C87D161692D40$' "$T
 while read -r _ file; do
     [[ "$file" = *.rpm ]] || continue
     rpmkeys --checksig "$file"
-    rpm2cpio "$file" | (cd "$T/tool" && cpio -idmu --quiet)
+    # cpio may close a pipe at the archive trailer before rpm2cpio writes
+    # its final padding. Keep both error statuses meaningful under pipefail.
+    rpm2cpio "$file" > "$T/input.cpio"
+    (cd "$T/tool" && cpio -idmu --quiet < "$T/input.cpio")
+    rm "$T/input.cpio"
 done < "$here/windows-inputs.sha256"
 tar -xzf openssl-3.5.10.tar.gz -C "$T/verified"
 tar -xzf FreeRDP-3.34.2.tar.gz --strip-components=1 -C "$T/freerdp"
+patch --batch --fuzz=0 -p1 -d "$T/freerdp" < "$here/freerdp-3.34.2-rdg-close.patch"
 export PATH="$T/tool/usr/bin:$PATH" LD_LIBRARY_PATH="$T/tool/usr/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 SYS="$T/tool/usr/x86_64-w64-mingw32/sys-root/mingw"
 jobs=${JOBS:-6}
@@ -93,6 +98,7 @@ licenses="$T/tool/usr/share/licenses"
     printf '%s\n' 'IT-Organizer Pro | RDP for Windows x64' \
         'FreeRDP and WinPR 3.34.2 (Apache-2.0)' \
         'https://github.com/FreeRDP/FreeRDP/tree/f7bb5b712d625c4213db35ec2b3d2688cf971ff7'
+    printf '%s\n' 'IT-Organizer Pro modifies libfreerdp/core/gateway/rdg.c and http.c to close the RD Gateway channel before releasing HTTPS.'
     cat "$T/freerdp/LICENSE"
     printf '\n=== OpenSSL 3.5.10 (Apache-2.0) ===\nhttps://github.com/openssl/openssl/releases/tag/openssl-3.5.10\n'
     cat "$T/verified/openssl-3.5.10/LICENSE.txt"

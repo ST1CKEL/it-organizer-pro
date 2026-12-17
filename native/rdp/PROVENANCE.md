@@ -1,6 +1,6 @@
 # Herkunft und Weitergabe des RDP-Moduls
 
-Stand 17. Dezember 2026. Die MIT-Projektlizenz gilt für den eigenen Quellcode. Beigefügte Bibliotheken behalten ihre jeweiligen Lizenzen.
+Stand 18. Dezember 2026. Die MIT-Projektlizenz gilt für den eigenen Quellcode. Beigefügte Bibliotheken behalten ihre jeweiligen Lizenzen.
 
 ## Windows x64
 
@@ -14,13 +14,15 @@ Die Vorschau vom 15. Dezember mit OpenSSL 3.2.4 ist überholt. Für den neuen Bu
 
 Der Build übernimmt die Lizenztexte von OpenSSL, FreeRDP, MinGW-w64, Winpthreads und GCC in `RDP-NOTICES.txt`. Bei [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0#redistribution) einschlägige NOTICE-Angaben beibehalten und Änderungen an den Originaldateien kennzeichnen. Die GCC-Laufzeit wird mit `-static-libgcc` eingebunden. Für die [GCC Runtime Library Exception](https://www.gnu.org/licenses/gcc-exception-3.1-faq.html) den Build mit der dokumentierten Toolchain beibehalten. Es wird keine separate GCC-DLL verteilt. Falls eine spätere Variante wieder eine solche DLL enthält, auch die passenden Quellen prüfen und gemäß [GPLv3 § 6](https://www.gnu.org/licenses/gpl-3.0.html#section6) bereitstellen. Die DLLs für zlib und uriparser entfallen.
 
-Für 1.1.6 hat sich das Trennen im eigenen Helfer geändert. SHA-256 der unsignierten `itop-rdp.exe` ist `c46fe238aad11a1952921a52943f74aba089410a2bf3d2afb1418c1c1952dc72`. Bibliotheken, Lizenzhinweise und Widerrufsprüfung bleiben unverändert.
+Für 1.1.6 hat sich das Trennen im eigenen Helfer geändert. SHA-256 der unsignierten `itop-rdp.exe` ist `c46fe238aad11a1952921a52943f74aba089410a2bf3d2afb1418c1c1952dc72`. Die Widerrufsprüfung bleibt unverändert.
+
+Der Windows-Build wendet nach Prüfung der unveränderten Quellarchive den [FreeRDP-Patch](freerdp-3.34.2-rdg-close.patch) auf `libfreerdp/core/gateway/rdg.c` und `http.c` an. Die Änderungen an diesen Dateien stehen wie FreeRDP unter Apache-2.0. Der Patch ergänzt die clientseitige [Kanalschließung gemäß MS-TSGU 3.7.5.4](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-tsgu/5ea5a3d9-6838-4eb9-8a32-c9cc961dbf84) und erhält unvollständige Antworten beim Trennen. Die geänderten Dateien und die Paketbeilage vermerken die Anpassung. SHA-256 der unsignierten `libfreerdp3.dll` ist `0073c6ae33e4f6886dc4badb03451cd9e308c040ae76af5468638208fcbafbbd`, die der `RDP-NOTICES.txt` ist `86bca493b5e33844e104f0a7f2030b87b51c03c17c498e3948d434a27461e327`. Die übrigen fünf Bibliotheken entsprechen dem bisherigen Build.
 
 Für 1.1.5 ändert sich nur der eigene Helfer. Er verlangt über Windows CryptoAPI den Widerrufsstatus aller Zertifikate außer der Stammzertifizierungsstelle. SHA-256 der unsignierten `itop-rdp.exe` ist `e11bd8b74db6f0e448e405e699cbe4f59a8ebd906b4bea0652a61b0e943d6774`. Die sechs DLLs und die Hinweise behalten ihre geprüften Hashwerte. Die Signierung ändert die Hashwerte der Programmdateien im ZIP.
 
 ### Nachbau auf Fedora 45 x64
 
-Aus dem Projektverzeichnis in Bash ausführen. Benötigt werden Python 3.11 oder neuer, Bash, GNU Make, Perl mit den OpenSSL-Buildmodulen, GnuPG, RPM mit Fedora-Schlüsseln, rpm2cpio, cpio, tar, GNU Binutils, CMake und Ninja. Das Skript entpackt die festgelegte MinGW-Toolchain in ein temporäres Verzeichnis. Die Eingabedateien getrennt vom späteren App-Archiv aufbewahren.
+Aus dem Projektverzeichnis in Bash ausführen. Benötigt werden Python 3.11 oder neuer, Bash, GNU Make, Perl mit den OpenSSL-Buildmodulen, GnuPG, RPM mit Fedora-Schlüsseln, rpm2cpio, cpio, tar, GNU patch, GNU Binutils, CMake und Ninja. Das Skript entpackt die festgelegte MinGW-Toolchain in ein temporäres Verzeichnis. Die Eingabedateien getrennt vom späteren App-Archiv aufbewahren.
 
 ```bash
 set -euo pipefail
