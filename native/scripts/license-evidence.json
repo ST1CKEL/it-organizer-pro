@@ -8,7 +8,7 @@
   "review": {
     "toolchain": "Normalized UTF-8 SHA-256 of rustc 1.98.1 and .NET SDK 10.0.402 notices. Recheck after changes to these texts.",
     "windows": "The Windows .NET Library License is not MIT. This hash verifies the original terms, not permission for an unconditional binary release. See https://github.com/dotnet/core/blob/main/license-information-windows.md",
-    "scope": "Desktop and Linux team service dependency versions. Covers optional and target-specific lock entries and additional .NET 10.0.13 publish packages. No permission is inferred from filenames.",
+    "scope": "Desktop and Linux team service dependency versions. Covers optional and target-specific lock entries and additional .NET 10.0.13 and 10.0.16 publish packages. No permission is inferred from filenames.",
     "maintenance": "When updating a package, verify its archive hash, read its license and nested notices, choose an allowed branch, then record notice_digest(files) from the collector. No automatic approval.",
     "rust": "Where standalone texts are omitted, use the Apache-2.0 option with the bundled standard text when offered. cookie-factory 0.3.3 and the objc2 family use upstream MIT attribution. Review Apple SDK conditions separately.",
     "cookie-factory@0.3.3": "https://github.com/rust-bakery/cookie-factory/blob/d36b805dbd7dd65f2df947235c5bcc573afe2c76/LICENSES/MIT.txt",
@@ -20,6 +20,9 @@
     "self_cell@1.3.0": "Apache-2.0 option selected. https://www.apache.org/licenses/LICENSE-2.0",
     "Unicode-3.0": "Retain the corresponding Unicode notice. https://www.unicode.org/license.txt",
     "BSL-1.0": "Boost Software License. https://www.boost.org/LICENSE_1_0.txt"
+  },
+  "windows_test_runtime": {
+    "dotnet-runtime-10.0.16-win-x64.zip": "49d59abed15d08c1369a9b8b4441dc472ef95a915d38c0c1090d0b2d6b5fa9e430cf4e6a410629afeab54dac4b3b0d102ebcdc07ae3930f5954dcf8fe0c30858"
   },
   "dotnet_sdk": {
     "10.0.402": {
@@ -590,21 +593,29 @@
   "nuget": {
     "bouncycastle.cryptography@2.7.0": ["U+12df8UEWHgBi04YVf/Lgi2dy3SItlIYvHjjEVa/BngCQIzDCDRBk50DDByCfDvSbe5pRNFr3b7UrVK2kMcLw==", "MIT", "MIT", "28272fb0c4e39adfdf83d36bcd978b40e4d10152be5c91397824f64aca4bda0b"],
     "microsoft.aspnetcore.app.runtime.linux-x64@10.0.13": ["xP4HiVsGHCzYBzJzkkkB+J+jj9lps4+85bIAfugj/266zbdUQPGLoZEu0yxZltNCy6tePoCiGnfkXuPWS4OgGg==", "MIT", "MIT", "a169bd31d5d176547c9abc4da292e827db0da85667c62c61479e9d123eb26799"],
+    "microsoft.aspnetcore.app.runtime.linux-x64@10.0.16": ["TpsYLTNOpbsbVbNVPKYJ3Eo3uRK8bfB9e4HP8R4uGmCeRzj1EfTP8Pn0aBTTI1ai4WTK/zBQtC+H5Og46UYBXA==", "MIT", "MIT", "a169bd31d5d176547c9abc4da292e827db0da85667c62c61479e9d123eb26799"],
     "microsoft.aspnetcore.app.runtime.osx-arm64@10.0.13": ["qCQ1V9n5RVLr6hiOh3dPIOZKodw6rkd9brWYvQleQ1Y40Z/61rbB0ymcJJXo/nxNcgJ0Sgu2lpInnEInkOMnOw==", "MIT", "MIT", "a169bd31d5d176547c9abc4da292e827db0da85667c62c61479e9d123eb26799"],
     "microsoft.aspnetcore.app.runtime.osx-x64@10.0.13": ["oa08HxNnUdN1dC25TI5i4OrkkPa8RcaDGStyYBxxUeinP44oPr+E/YiFPNc5xxzIkYFd/RdWpjy1KXj/3+Tehg==", "MIT", "MIT", "a169bd31d5d176547c9abc4da292e827db0da85667c62c61479e9d123eb26799"],
     "microsoft.aspnetcore.app.runtime.win-x64@10.0.13": ["CRuiRA3jwMrbgBvhuzmDIFMUu0gW4MuAbpDPR6WI+AyobCnCnI5ItEaf525hhlrN83zaZTNh3fRSRiVd2pgziA==", "MIT", "MIT", "a169bd31d5d176547c9abc4da292e827db0da85667c62c61479e9d123eb26799"],
+    "microsoft.aspnetcore.app.runtime.win-x64@10.0.16": ["NLxXwj8/keXZFufdOjj73TIj4Cz13TBuDu/O9hfKwGPhhx0spqloxScGToFvc80iW5ZBSFG2j6ZIqpEK7Nma1w==", "MIT", "MIT", "a169bd31d5d176547c9abc4da292e827db0da85667c62c61479e9d123eb26799"],
     "microsoft.extensions.dependencyinjection.abstractions@8.0.2": ["3iE7UF7MQkCv1cxzCahz+Y/guQbTqieyxyaWKhrRO91itI9cOKO76OHeQDahqG4MmW5umr3CcCvGmK92lWNlbg==", "MIT", "MIT", "733089434812f19946811246ae8eecd7dc3913a83f977e9317ae3e1a93ce14c9"],
     "microsoft.extensions.logging.abstractions@8.0.3": ["dL0QGToTxggRLMYY4ZYX5AMwBb+byQBd/5dMiZE07Nv73o6I5Are3C7eQTh7K2+A4ct0PVISSr7TZANbiNb2yQ==", "MIT", "MIT", "733089434812f19946811246ae8eecd7dc3913a83f977e9317ae3e1a93ce14c9"],
     "microsoft.net.illink.tasks@10.0.13": ["40yrBMsLEcjixBR4G+FiUaBPvxXIPSKJ2OgSrbOZcmSDBda4Sb0k7BWrfDpIvn3IvvDzwOL/tEPa6gDQfh6aRw==", "MIT", "MIT", "5e76cd266c50489ca71e18bbeb41fde3e5169853bdb06d9e942c5925ddc27c61"],
+    "microsoft.net.illink.tasks@10.0.16": ["Q9Ipt6b/cL2Kf6bxu432xjUUccvzBcsUq/4Ki8a+ZcDvs2Vz4U4jmVzt/iOKfFooEXmiLS4NQPgp/GmOny8y/Q==", "MIT", "MIT", "d93ab9fb9a8b24db4e356b5b6741285f78f8c751edca9aca135d31b25e2ed524"],
     "microsoft.netcore.app.host.linux-x64@10.0.13": ["yRzU/U4laycDlPVHbwl/kSB8nYQyO57wAnHZMH/TDwhRfsSOkjr4zUKSzCc8NcUEqh7Lh1IPjOEah5ejH+QvLg==", "MIT", "MIT", "671915d675057842f248566ba180ce24099d398978db7a9dafb82bb95a76453b"],
+    "microsoft.netcore.app.host.linux-x64@10.0.16": ["+zcCO+hWQE3xkvBVl8RFSZOj1UKRCZlnlQrRrjfsVYbfrjvK86OzcHh2OMRY9tEj893O99lZ8wZ76bigkBE/mQ==", "MIT", "MIT", "134f213ed1db553ebdcc26a27294602c6c391fa56f93dc19dd6aac7910103d50"],
     "microsoft.netcore.app.host.osx-arm64@10.0.13": ["RG43x5nG1wY1VFvgVnpgfbt5WD5Re0rtPNnQ84n4vEsbEhsofpd27Tn/NgNhhDmsjYiXu0WRKGrMSImtNubibQ==", "MIT", "MIT", "671915d675057842f248566ba180ce24099d398978db7a9dafb82bb95a76453b"],
     "microsoft.netcore.app.host.osx-x64@10.0.13": ["GnaepeJ8GSH0aXKioa7FW37ql8mc1YkSNiSF2OdgshvdoruJhUKRtNq89+pdQhj/LfeKkT2Huk8NAvWccvL0nw==", "MIT", "MIT", "671915d675057842f248566ba180ce24099d398978db7a9dafb82bb95a76453b"],
     "microsoft.netcore.app.host.win-x64@10.0.13": ["YS/jLcFw5rw1QEFBKxLby2z5zG5k59yMmRmLJDpwXFJCjvp+a62841Ozi8JE/wYexIOrLvZweY/S1vuTv6/TaQ==", "MIT", "MIT", "671915d675057842f248566ba180ce24099d398978db7a9dafb82bb95a76453b"],
+    "microsoft.netcore.app.host.win-x64@10.0.16": ["F69vWEYXVdU9Lt308G6Vdkq41k6epoOozP1UPlLNFVNmgIKxg4MkkdSNDfY7sWSGZeCQbtwzJbDnGKLUe6JDHw==", "MIT", "MIT", "134f213ed1db553ebdcc26a27294602c6c391fa56f93dc19dd6aac7910103d50"],
     "microsoft.netcore.app.runtime.linux-x64@10.0.13": ["KCl9De4zp5IMkuoRJWSbbNxoXL9FLj4RkFH5B6l6/xAMjFoqb9UScbxiTqwI01k0dkvIedPC0czxnG0ohkH+vQ==", "MIT", "MIT", "671915d675057842f248566ba180ce24099d398978db7a9dafb82bb95a76453b"],
+    "microsoft.netcore.app.runtime.linux-x64@10.0.16": ["3syINan1HKExE5mbPRnds9dC38vMgZgntwspDiAd0w0z7tjxleLY+qQ9KSde/bviK+RzwKTDH/aG8JRy1W0XzA==", "MIT", "MIT", "134f213ed1db553ebdcc26a27294602c6c391fa56f93dc19dd6aac7910103d50"],
     "microsoft.netcore.app.runtime.osx-arm64@10.0.13": ["Xnti7uLhZJw6Snpaj6S1QPYnSNxpgF01JiM509C/xzawJImAOfNTGM0GttZVNWJDUIwWTS6BVRP1gUdGgvC3FQ==", "MIT", "MIT", "671915d675057842f248566ba180ce24099d398978db7a9dafb82bb95a76453b"],
     "microsoft.netcore.app.runtime.osx-x64@10.0.13": ["QISh+XcGwbH7HV+CVE2RqA0GPAWwOW1wIseJUAUn0gmaFh5pMFzmLkYTVPKZwVnOBZRQ+uUOZtW20oNZX+UqNw==", "MIT", "MIT", "671915d675057842f248566ba180ce24099d398978db7a9dafb82bb95a76453b"],
     "microsoft.netcore.app.runtime.win-x64@10.0.13": ["AtNgFBRln5IDZonHHqMN5M/AigeXGWWOf3TB2nDE415hqiYiTPNyaFObfZBC6jXx8JlGZCIpQ6CEM0G+zf6NHQ==", "MIT", "MIT", "671915d675057842f248566ba180ce24099d398978db7a9dafb82bb95a76453b"],
+    "microsoft.netcore.app.runtime.win-x64@10.0.16": ["WtGHIv6W+EzhrYGCJbbIricSp/67LL28w/sX9GdPx39i39+kuRESaRaJAhBu/2KtOQxF0S7uWDI3KEuaTPlmcA==", "MIT", "MIT", "134f213ed1db553ebdcc26a27294602c6c391fa56f93dc19dd6aac7910103d50"],
     "microsoft.windowsdesktop.app.runtime.win-x64@10.0.13": ["xouaR618eD6SeEht2zW16YFBGtRGF6+qTs8nNSLqmBzrBl5di/tf9A1WwDYjGxqQln27Gds0I+WZ8DR2IUePCg==", "MIT", "MIT", "2d69b6ab72c3e8813a4e13c95d379d058efb96eb19502fc450f1a8ca5de1973a"],
+    "microsoft.windowsdesktop.app.runtime.win-x64@10.0.16": ["eqQ7EBZmLiOzrxvFZYFP+VU9rscAKP1vRd2cmW9XcCRlupQp6QI+sbYOiP/cCM/Q9DqKfEAS6ZwNIhHUHQAbrw==", "MIT", "MIT", "2d69b6ab72c3e8813a4e13c95d379d058efb96eb19502fc450f1a8ca5de1973a"],
     "ssh.net@2026.0.0": ["Yu9dirPq8l3oaat0+OQ7K0nUf5MmYltpia5UGqsApTG4zTPvBC1cxbNnC3NERij26dUST0A3Ef1QdHSn5ArbWQ==", "MIT", "MIT", "b47879422bd0181f8b3a6380d57e1e43e3691a510c8e75bc30a43be0f625e512"]
   }
 }

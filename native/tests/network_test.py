@@ -182,7 +182,11 @@ with tempfile.TemporaryDirectory(prefix='itop-network-') as directory:
         mcp = Rpc([str(BACKEND), '--mcp', grant['profile']])
         try:
             init = mcp.request('initialize', {'protocolVersion': '2025-06-18'}, True)
-            version = (ROOT / 'native/linux-version.txt').read_text().strip() if sys.platform == 'linux' else '1.1.0'
+            version = (
+                (ROOT / 'native' / ('linux-version.txt' if sys.platform == 'linux' else 'version.txt'))
+                .read_text()
+                .strip()
+            )
             check(
                 init['result']['serverInfo']['version'] == rpc.call('status')['workspace']['version'] == version,
                 'MCP initialize via same-user named pipe reports the current native version',

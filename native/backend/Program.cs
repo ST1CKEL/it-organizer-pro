@@ -3,6 +3,12 @@ using System.Text;
 using System.Text.Json;
 using Organizer;
 
+if (OperatingSystem.IsWindows() && args.Length == 0 && WindowsRdpTransition.IsAssistant(Environment.ProcessPath))
+{
+    Environment.ExitCode = WindowsRdpTransition.RunAssistant();
+    return;
+}
+
 if (OperatingSystem.IsWindows() && LegacyUpdateLauncher.IsRequested(args))
 {
     Environment.ExitCode = await LegacyUpdateLauncher.Run();
@@ -19,6 +25,11 @@ if (OperatingSystem.IsLinux() && LinuxUpdateInstaller.IsTransition(args))
 Console.InputEncoding = new UTF8Encoding(false);
 Console.OutputEncoding = new UTF8Encoding(false);
 
+if (OperatingSystem.IsWindows() && args is ["--install-windows-update", var frontend, var zip, var signature])
+{
+    Environment.ExitCode = await WindowsRdpTransition.Run(frontend, zip, signature);
+    return;
+}
 if (args is ["--update-worker"])
 {
     Environment.ExitCode = await DesktopUpdateWorker.RunWorker();

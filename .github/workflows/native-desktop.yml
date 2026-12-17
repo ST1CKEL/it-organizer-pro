@@ -54,6 +54,7 @@ jobs:
       - name: Packaging regression checks
         run: |
           python native/tests/package_ci_test.py
+          python native/tests/windows_bundle_test.py
           python native/tests/version_test.py
       - name: Backend checks
         run: dotnet run --project native/tests/Organizer.Tests.csproj
@@ -92,10 +93,14 @@ jobs:
             sudo apt-get install -y --no-upgrade "${missing[@]}"
           fi
           python native/tests/tui_test.py
-      - name: Build self-contained binaries
+      - name: Build desktop binaries
         run: |
           dotnet restore native/backend/Organizer.Backend.csproj --locked-mode
-          dotnet publish native/backend/Organizer.Backend.csproj -c Release -r "$RUNTIME_ID" --self-contained true -p:NuGetLockFilePath=obj/publish.lock.json -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o native/output/publish
+          options=(--self-contained true -p:EnableCompressionInSingleFile=true)
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            options=(--self-contained false -p:RuntimeFrameworkVersion=10.0.16 -p:DebugType=None -p:DebugSymbols=false)
+          fi
+          dotnet publish native/backend/Organizer.Backend.csproj -c Release -r "$RUNTIME_ID" "${options[@]}" -p:NuGetLockFilePath=obj/publish.lock.json -p:PublishSingleFile=true -o native/output/publish
           if [ "$RUNNER_OS" = "Windows" ]; then
             export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=+crt-static"
             cargo build --locked --release --target x86_64-pc-windows-msvc --manifest-path native/frontend/Cargo.toml

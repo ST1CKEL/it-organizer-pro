@@ -1,11 +1,12 @@
 """Regression tests for the package checks. No system libraries or binaries are executed."""
 
+import datetime
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from check_distribution import WINDOWS_DLL_HASHES, audit, digest
+from check_distribution import OPENSSL_SUPPORT_END, OPENSSL_VERSION, WINDOWS_DLL_HASHES, audit, digest
 
 
 class DistributionTests(unittest.TestCase):
@@ -33,10 +34,12 @@ class DistributionTests(unittest.TestCase):
     def test_windows_dependency_closure_and_license_notices(self):
         worker = self.stage('itop-rdp.exe', 'libfreerdp3.dll', 'libwinpr3.dll')
         self.stage('libfreerdp3.dll', 'libwinpr3.dll')
-        self.stage('libwinpr3.dll', 'kernel32.dll', 'libwinpthread-1.dll')
+        self.stage('libwinpr3.dll', 'kernel32.dll', 'libwinpthread-1.dll', 'libssl-3-x64.dll')
+        self.stage('libssl-3-x64.dll', 'libcrypto-3-x64.dll')
+        self.stage('libcrypto-3-x64.dll').write_bytes(f'OpenSSL {OPENSSL_VERSION} release'.encode())
         notices = self.root / 'RDP-NOTICES.txt'
         notices.write_text(
-            'FreeRDP and WinPR 3.34.2\nApache License\n2. Grant of Copyright License.\n'
+            f'OpenSSL {OPENSSL_VERSION}\nFreeRDP and WinPR 3.34.2\nApache License\n2. Grant of Copyright License.\n'
             '3. Grant of Patent License.\n4. Redistribution.\n'
             '9. Accepting Warranty or Additional Liability.\nEND OF TERMS AND CONDITIONS\n'
         )
@@ -50,6 +53,8 @@ class DistributionTests(unittest.TestCase):
         self.addCleanup(approved.stop)
         with notices.open('a') as f:
             f.write(Path(__file__).with_name('winpthreads-14.0.0-COPYING.txt').read_text())
+        self.enterContext(patch('check_distribution.WINDOWS_WORKER_HASH', digest(worker)))
+        self.enterContext(patch('check_distribution.WINDOWS_NOTICES_HASH', digest(notices)))
         self.assertEqual(audit(worker)['problems'], [])
         self.stage('libfreerdp3.dll', 'libwinpr3.dll').write_bytes(b'other version')
         self.assertIn('version from RDP-NOTICES.txt', audit(worker)['problems'][0])
@@ -57,7 +62,31 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(audit(worker)['problems'], ['Unreviewed Windows DLL checksum: libfreerdp3.dll'])
         self.stage('libfreerdp3.dll', 'libwinpr3.dll')
         self.stage('liburiparser-1.dll')
-        self.assertIn('No import', audit(worker)['problems'][0])
+        self.assertIn('Unexpected library', audit(worker)['problems'][0])
+
+    def test_require_matched_openssl_libraries_and_reviewed_files(self):
+        worker = self.stage('itop-rdp.exe', 'libfreerdp3.dll', 'libwinpr3.dll')
+        self.stage('libfreerdp3.dll', 'libcrypto-3-x64.dll', 'libssl-3-x64.dll')
+        self.stage('libwinpr3.dll')
+        self.stage('libssl-3-x64.dll', 'kernel32.dll')
+        self.stage('libcrypto-3-x64.dll').write_bytes(f'OpenSSL {OPENSSL_VERSION} release'.encode())
+        problems = audit(worker)['problems']
+        self.assertIn('Expected libssl-3-x64.dll linked to libcrypto-3-x64.dll', problems)
+        self.assertIn('Unreviewed Windows DLL checksum: libssl-3-x64.dll', problems)
+        self.assertIn('Unreviewed Windows RDP worker checksum', problems)
+        self.assertIn('Unreviewed RDP-NOTICES.txt checksum', problems)
+        (self.root / 'libcrypto-3-x64.dll').unlink()
+        self.assertIn('Missing libcrypto-3-x64.dll', audit(worker)['problems'])
+
+    def test_block_release_at_openssl_support_deadline(self):
+        worker = self.stage('itop-rdp.exe', 'libfreerdp3.dll', 'libwinpr3.dll')
+        self.stage('libcrypto-3-x64.dll').write_bytes(f'OpenSSL {OPENSSL_VERSION} release'.encode())
+        deadline = datetime.datetime.combine(OPENSSL_SUPPORT_END, datetime.time.min, datetime.UTC)
+        with patch('check_distribution.datetime.datetime') as clock:
+            clock.now.return_value = deadline
+            self.assertTrue(any('support deadline' in item for item in audit(worker)['problems']))
+            clock.now.return_value = deadline - datetime.timedelta(seconds=1)
+            self.assertFalse(any('support deadline' in item for item in audit(worker)['problems']))
 
     def test_reject_outdated_openssl_and_unmatched_gcc_source(self):
         worker = self.stage('itop-rdp.exe', 'libfreerdp3.dll', 'libwinpr3.dll')

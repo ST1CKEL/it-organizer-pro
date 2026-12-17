@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[2]
 artwork = runpy.run_path(str(ROOT / 'scripts/check-artwork.py'))
@@ -103,6 +104,26 @@ class DistributionTests(unittest.TestCase):
                 )
             )
             licenses['check_project_assets'](path)
+
+    def test_windows_publish_runtime_override_is_reviewed(self):
+        project = ElementTree.parse(ROOT / 'native/backend/Organizer.Backend.csproj')
+        version = project.findtext('.//RuntimeFrameworkVersion')
+        self.assertEqual(version, '10.0.16')
+        packs = ['Microsoft.NET.ILLink.Tasks', 'Microsoft.WindowsDesktop.App.Runtime.win-x64']
+        for rid in ('win-x64', 'linux-x64'):
+            packs.extend(
+                [
+                    'Microsoft.NETCore.App.Runtime.' + rid,
+                    'Microsoft.AspNetCore.App.Runtime.' + rid,
+                    'Microsoft.NETCore.App.Host.' + rid,
+                ]
+            )
+        downloads = [{'name': name, 'version': f'[{version}, {version}]'} for name in packs]
+        path = self.root / 'project.assets.json'
+        path.write_text(
+            json.dumps({'libraries': {}, 'project': {'frameworks': {'net10.0': {'downloadDependencies': downloads}}}})
+        )
+        licenses['check_project_assets'](path)
 
 
 if __name__ == '__main__':

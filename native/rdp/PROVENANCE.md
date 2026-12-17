@@ -1,67 +1,57 @@
-# RDP-Modul vor der Weitergabe prüfen
+# Herkunft und Weitergabe des RDP-Moduls
 
-Die folgenden Angaben beziehen sich ausschließlich auf das RDP-Modul der lokalen Linux- und Windows-Vorschau vom 15. Dezember 2026. **Die geprüfte Windows-ZIP vor einer Veröffentlichung neu bauen.** Die MIT-Projektlizenz gilt für den eigenen Quellcode. Die mitgelieferten Bibliotheken behalten ihre jeweiligen Lizenzen.
+Stand 17. Dezember 2026. Die MIT-Projektlizenz gilt für den eigenen Quellcode. Beigefügte Bibliotheken behalten ihre jeweiligen Lizenzen.
 
-## Geprüfter Stand
+## Windows x64
 
-| Paket | SHA-256 des Archivs |
+Die Vorschau vom 15. Dezember mit OpenSSL 3.2.4 ist überholt. Für den neuen Build werden OpenSSL, WinPR, FreeRDP und der Helfer gemeinsam aus dem Quellcode gebaut. Das Modul besteht aus `itop-rdp.exe`, sechs DLLs und `RDP-NOTICES.txt`.
+
+| Dateien | Herkunft und Hinweise |
 | --- | --- |
-| IT-Organizer-Pro-1.1.0-windows-x64-suite-vorschau.zip | `b29614d4f9472b228f4aa21d2a03e74b99c9b2c5a0a8b654e5319d6f15d3edb7` |
-| IT-Organizer-Pro-1.1.2-linux-x64-suite-vorschau.tar.gz | `cc14abb4bea96eddd9f3980492a6e217ad230dc1e7e73c737499a966400f1f81` |
+| `libcrypto-3-x64.dll`, `libssl-3-x64.dll` | [OpenSSL 3.5.10](https://openssl-library.org/source/) vom 1. Dezember 2026, Apache-2.0. Das [Supportende der LTS-Reihe 3.5](https://openssl-library.org/roadmap/) ist der 8. April 2030. Vor jeder Freigabe [Sicherheitshinweise](https://openssl-library.org/news/vulnerabilities-3.5/) und aktuelle Patches prüfen. |
+| `libfreerdp3.dll`, `libfreerdp-client3.dll`, `libwinpr3.dll` | [FreeRDP und WinPR 3.34.2](https://github.com/FreeRDP/FreeRDP/tree/f7bb5b712d625c4213db35ec2b3d2688cf971ff7), Apache-2.0. Display Control ist aktiv. Smartcard-Emulation, uriparser und die Android-Komponente cpufeatures sind nicht enthalten. |
+| `libwinpthread-1.dll` | Fedora 45, `mingw64-winpthreads-14.0.0-3.fc45.noarch`. Die [MIT- und Lockless-BSD-Hinweise](https://github.com/mingw-w64/mingw-w64/blob/v14.0.0/mingw-w64-libraries/winpthreads/COPYING) liegen zusätzlich im Quellbaum. |
 
-Beide Archive nennen den Basiscommit `3a1c307f71eac8251917b9e780b0ec6306293c17`. Der Linux-Build meldet lokale Änderungen, im Windows-Build fehlt diese Angabe. Der Basiscommit allein genügt daher nicht zum Nachbau. Für die Veröffentlichung den vollständigen Quellstand inklusive `native/rdp/` taggen und aus einer sauberen Arbeitskopie bauen. Zu jedem Build Quellrevisionen, Compiler, CMake-Optionen, Paketversionen, Prüfsummen und Testprotokoll aufbewahren. Vor der Weitergabe absolute Buildpfade und lokale Daten aus den Metadaten entfernen.
+Der Build übernimmt die Lizenztexte von OpenSSL, FreeRDP, MinGW-w64, Winpthreads und GCC in `RDP-NOTICES.txt`. Bei [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0#redistribution) einschlägige NOTICE-Angaben beibehalten und Änderungen an den Originaldateien kennzeichnen. Die GCC-Laufzeit wird mit `-static-libgcc` eingebunden. Für die [GCC Runtime Library Exception](https://www.gnu.org/licenses/gcc-exception-3.1-faq.html) den Build mit der dokumentierten Toolchain beibehalten. Es wird keine separate GCC-DLL verteilt. Falls eine spätere Variante wieder eine solche DLL enthält, auch die passenden Quellen prüfen und gemäß [GPLv3 § 6](https://www.gnu.org/licenses/gpl-3.0.html#section6) bereitstellen. Die DLLs für zlib und uriparser entfallen.
 
-### Linux x64
+### Nachbau auf Fedora 45 x64
 
-`itop-rdp` benötigt laut ELF-Importen `libfreerdp-client3.so.3`, `libfreerdp3.so.3`, `libwinpr3.so.3` und `libc.so.6`. Es gibt keine mitgelieferten Shared Objects und keinen eingebetteten Suchpfad. Die Distribution stellt die Bibliotheken bereit. Für den geprüften Build wurden FreeRDP und WinPR 3.34.2 verwendet. Bei künftig gebündelten oder statisch eingebundenen Komponenten die Lizenzprüfung erneut durchführen.
-
-### Windows x64
-
-Das ZIP enthält neun DLLs. Die sechs DLLs außerhalb von FreeRDP und WinPR wurden bytegenau mit signaturgeprüften Fedora-45-Paketen verglichen. Die drei selbst übersetzten DLLs enthalten die Versionszeichenfolge 3.34.2. Ihr Bezug auf die unveränderten Quellen stammt aus der Buildbeschreibung. Ein bitidentischer Nachbau wurde nicht geprüft.
-
-| Datei | Herkunft | Maßnahme |
-| --- | --- | --- |
-| `libfreerdp3.dll`, `libfreerdp-client3.dll`, `libwinpr3.dll` | [FreeRDP 3.34.2](https://github.com/FreeRDP/FreeRDP/tree/f7bb5b712d625c4213db35ec2b3d2688cf971ff7), MinGW-w64 | Apache-2.0 mitliefern. Die Android-spezifische cpufeatures-Komponente wird in diesem Build nicht verwendet. |
-| `libcrypto-3-x64.dll`, `libssl-3-x64.dll` | `mingw64-openssl-3.2.4-5.fc45.noarch` | Apache-2.0 ist enthalten. Die [Upstream-Unterstützung](https://www.openssl-library.org/roadmap/) für 3.2 endete am 23.11.2025. Eine gepflegte Version, z. B. den aktuellen 3.5-LTS-Patchstand, neu bauen, Versionshinweise aktualisieren und die Verbindungen erneut testen. |
-| `libgcc_s_seh-1.dll` | `mingw64-libgcc-16.2.1-3.fc45.x86_64` | GPL und GCC Runtime Library Exception sind enthalten. Bei separater DLL die passenden Quellen bereitstellen, siehe unten. |
-| `libwinpthread-1.dll` | `mingw64-winpthreads-14.0.0-3.fc45.noarch` | Das RPM enthält im allgemeinen COPYING den ZPL-Text. Die fehlenden [MIT- und Lockless-BSD-Hinweise](https://github.com/mingw-w64/mingw-w64/blob/v14.0.0/mingw-w64-libraries/winpthreads/COPYING) zusätzlich übernehmen. |
-| `liburiparser-1.dll` | `mingw64-uriparser-1.0.3-1.fc45.noarch` | BSD-3-Clause ist enthalten. Im geprüften Build steht `WITH_URIPARSER=OFF`, keine Bibliothek importiert die DLL. Beim Neubau weglassen und die Funktionen erneut prüfen. |
-| `zlib1.dll` | `mingw64-zlib-1.3.2-2.fc45.noarch` | Der [zlib-Hinweis](https://www.zlib.net/zlib_license.html) ist enthalten. |
-
-Die Lizenztexte von `mingw64-crt-14.0.0-3.fc45.noarch` sind ebenfalls enthalten. Für jede neue Version die passenden Originaltexte sammeln. Bei [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0#redistribution) auch einschlägige NOTICE-Angaben berücksichtigen und geänderte Dateien kennzeichnen.
-
-**Bindung an die geprüften Dateien.** Für jede beigelegte Windows-DLL prüft `check_distribution.py` zusätzlich den SHA-256-Wert aus `WINDOWS_DLL_HASHES`. Diese Zuordnung identifiziert die untersuchten Dateien. Auch eine bekannte Datei kann an einer anderen Bedingung wie dem OpenSSL-Support scheitern. Bei einem Neubau zuerst Herkunft, konkrete Lizenztexte, Version und Quellbezug dokumentieren. Erst anschließend die betreffenden Prüfsummen ändern und die Tests mit dem tatsächlichen Paket wiederholen.
-
-## Windows-Build vorbereiten
-
-Bei separat mitgeliefertem libgcc die [GCC-FAQ](https://www.gnu.org/licenses/gcc-exception-3.1-faq.html) und [GPLv3 § 6](https://www.gnu.org/licenses/gpl-3.0.html#section6) beachten. Die Ausnahme für kompilierte Programme entbindet bei separater Weitergabe der Laufzeitbibliothek nicht von der Quellbereitstellung. Für die geprüfte DLL enthält das folgende signierte Fedora-Quellpaket den Quelltext, Patches und das Buildrezept. Das passende Paket als eigenen kostenlosen Download direkt neben dem Windows-Archiv anbieten und den Zugang sicherstellen. Bei einer anderen DLL zuerst den tatsächlichen Ursprung und die dazugehörigen Quellen prüfen und das Hashpaar in `check_distribution.py` aktualisieren.
+Aus dem Projektverzeichnis in Bash ausführen. Benötigt werden Python 3.11 oder neuer, Bash, GNU Make, Perl mit den OpenSSL-Buildmodulen, GnuPG, RPM mit Fedora-Schlüsseln, rpm2cpio, cpio, tar, GNU Binutils, CMake und Ninja. Das Skript entpackt die festgelegte MinGW-Toolchain in ein temporäres Verzeichnis. Die Eingabedateien getrennt vom späteren App-Archiv aufbewahren.
 
 ```bash
-dnf --repo=fedora-source --repo=updates-source download mingw-gcc-16.2.1-3.fc45.src
-rpmkeys --checksig mingw-gcc-16.2.1-3.fc45.src.rpm
-sha256sum mingw-gcc-16.2.1-3.fc45.src.rpm
+set -euo pipefail
+inputs=$(mktemp -d)
+curl -fLsS https://codeload.github.com/FreeRDP/FreeRDP/tar.gz/f7bb5b712d625c4213db35ec2b3d2688cf971ff7 \
+    -o "$inputs/FreeRDP-3.34.2.tar.gz"
+for file in openssl-3.5.10.tar.gz{,.asc}; do
+    curl -fLsS "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/$file" -o "$inputs/$file"
+done
+curl -fLsS https://openssl-library.org/source/pubkeys.asc -o "$inputs/pubkeys.asc"
+mapfile -t rpms < <(awk '/\.rpm$/ {sub(/\.rpm$/, "", $2); print $2}' native/rdp/windows-inputs.sha256)
+dnf --repo=fedora --repo=updates download --destdir "$inputs" "${rpms[@]}"
+bash native/rdp/build-windows.sh "$inputs" native/output/rdp-windows
 ```
 
-Der geprüfte SHA-256-Wert des Quellpakets lautet `5fad5e76958d738ebcf1d8e2f0bffbf2236b67227a0a29324c758723b633be4d`. Die Verfügbarkeit in den Fedora-Spiegeln kann sich ändern.
+`windows-inputs.sha256` legt Quellarchive und RPMs fest. Der OpenSSL-Release muss zusätzlich eine gültige Signatur mit dem Hauptschlüssel `B146647E45A7B33947AB226B2A2C87D161692D40` oder einem zugehörigen Signaturunterschlüssel besitzen. Für FreeRDP gelten der festgelegte Commit und die Archivprüfsumme. Die RPMs müssen die Fedora-Signaturprüfung bestehen. Wenn ein Archiv im laufenden Paketbestand fehlt, die exakte Version aus dem Archiv der Distribution verwenden.
 
-## Prüfung im Build
-
-Im **frischen** Windows-Ausgabeordner neben `itop-rdp.exe` die passenden vollständigen Lizenztexte mit Quell- und Versionsangaben wie `FreeRDP and WinPR 3.34.2` und der tatsächlichen OpenSSL-Version zu `RDP-NOTICES.txt` zusammenstellen. Für Winpthreads 14.0.0 den hier abgelegten Originaltext zusätzlich einfügen. `OUT` bezeichnet unten den jeweiligen Ordner mit den fertigen Programmdateien. Die Befehle laufen vom Projektstamm mit Bash, Python 3.11+ und GNU objdump mit PE- und ELF-Unterstützung.
+### Paketprüfung und Freigabe
 
 ```bash
-set -e
-printf '\n=== Winpthreads 14.0.0 ===\n' >> "$OUT/RDP-NOTICES.txt"
-cat native/rdp/winpthreads-14.0.0-COPYING.txt >> "$OUT/RDP-NOTICES.txt"
-python3 native/rdp/check_distribution.py "$OUT/itop-rdp.exe" \
-    --libgcc-source mingw-gcc-16.2.1-3.fc45.src.rpm > "$OUT/RDP-BUILD.json"
+python3 native/rdp/check_distribution.py native/output/rdp-windows/itop-rdp.exe
+rustup target add x86_64-pc-windows-gnu
+bash native/scripts/build-windows-rdp.sh native/output/rdp-windows native/output/rdp-candidate
 ```
 
-Für Linux genügt im Build mit RDP-Modul folgender Befehl.
+Der zweite Schritt baut den Stand von `HEAD` in einem frischen Verzeichnis. Dazu müssen die oben geprüfte MinGW-Toolchain einschließlich `x86_64-w64-mingw32-gcc` und `windres` im Suchpfad, Rust 1.98.1 und das in `global.json` festgelegte .NET SDK verfügbar sein. Die Rust-Programme des Releases nutzen das GNU-Ziel. Die MinGW- und GCC-Hinweise in `RDP-NOTICES.txt` gelten auch für diese Programme.
+
+Der Paketbau prüft die regulären Importe, die SHA-256-Werte des unsignierten Helfers, der Bibliotheken und der Lizenzdatei sowie OpenSSL-Version und Supportfrist. Bei Fehlern den Bericht unter `problems` auswerten. Prüfsummen erst nach erneuter Quellen-, Lizenz- und Buildprüfung anpassen. Das ZIP enthält `RDP-BUILD.json`. Die statische Prüfung kann nachgeladene oder statisch eingebundene Komponenten nicht vollständig erkennen. Die extrahierte App in einer Windows-VM mit synthetischen Testdaten prüfen, einschließlich NLA, Zertifikatsablehnung, Bild, Eingaben und Sitzungsende.
+
+Seit 1.1.3 verwenden Windows-Pakete eine separat installierte .NET-Laufzeit. Der [Paketprüfer](../scripts/check-windows-bundle.py) prüft den Programmstarter, die enthaltenen Dateien und den Laufzeitverweis am veröffentlichten Backend. Für den Wechsel von 1.1.2, Signaturen und den Test des Update-Assistenten siehe [Verteilung](../distribution/README.md).
+
+## Linux x64
+
+Die Vorschau vom 15. Dezember 2026 (`IT-Organizer-Pro-1.1.2-linux-x64-suite-vorschau.tar.gz`, SHA-256 `cc14abb4bea96eddd9f3980492a6e217ad230dc1e7e73c737499a966400f1f81`) verwendet FreeRDP und WinPR 3.34.2. Die Distribution stellt `libfreerdp-client3.so.3`, `libfreerdp3.so.3`, `libwinpr3.so.3` und `libc.so.6` bereit. Der geprüfte Helfer hat keinen eingebetteten Suchpfad. `native/scripts/build-linux.sh` und `native/scripts/package-ci.py` prüfen das Modul vor dem Archivieren. Bei künftig gebündelten oder statisch eingebundenen Komponenten die Lizenzprüfung erneut durchführen.
 
 ```bash
 python3 native/rdp/check_distribution.py "$OUT/itop-rdp" > "$OUT/RDP-BUILD.json"
 ```
-
-Bei einem Fehler den Paketbau anhalten und im Bericht unter `problems` nachsehen. Die Prüfung erstellt ein SHA-256-Inventar, verfolgt reguläre Importe und kontrolliert ausgewählte Hinweise der geprüften Versionen. Sie erkennt weder alle Laufzeitimporte noch statisch eingebundenen Fremdcode und ersetzt keine vollständige Lizenz- oder Sicherheitsprüfung. Die Windows-Vorschau ohne Anpassungen löst vier Befunde aus. Ein Probelauf mit ergänzten Hinweisen, passendem Quellpaket und ohne die ungenutzte DLL meldete nur noch den veralteten OpenSSL-Stand.
-
-`native/scripts/package-ci.py` führt diese Prüfung für eingebettetes RDP unter Windows und Linux vor dem Erstellen des ZIP aus. Für eine mitgelieferte GCC-DLL den Parameter `--rdp-libgcc-source` mit dem passenden Quellarchiv übergeben. Das Skript protokolliert dessen Prüfsumme. Die Bereitstellung des separaten Downloads gehört zur Veröffentlichung. Auch `native/scripts/build-linux.sh` prüft den RDP-Helfer vor dem Archivieren.

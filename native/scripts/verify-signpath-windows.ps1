@@ -1,9 +1,19 @@
 param([Parameter(Mandatory)][string]$Directory)
 
 $ErrorActionPreference = 'Stop'
-$programs = @(Get-ChildItem -LiteralPath $Directory -Filter '*.exe' -File)
-if ($programs.Count -ne 5) {
-    throw 'Expected all five Windows programs.'
+$programs = @(Get-ChildItem -LiteralPath $Directory -Force -File)
+$expected = @(
+    'IT-Organizer-Pro.exe', 'Organizer.Backend.exe', 'itop-legacy-import.exe',
+    'itop-key-export.exe', 'itop-team-crypto.exe'
+)
+if ($programs.Name -ccontains 'itop-rdp.exe') {
+    $expected += @(
+        'itop-rdp.exe', 'libfreerdp3.dll', 'libfreerdp-client3.dll', 'libwinpr3.dll',
+        'libcrypto-3-x64.dll', 'libssl-3-x64.dll', 'libwinpthread-1.dll'
+    )
+}
+if ($programs.Count -ne $expected.Count -or (Compare-Object $expected $programs.Name -CaseSensitive)) {
+    throw 'Unexpected Windows signing inventory or incomplete RDP module.'
 }
 foreach ($program in $programs) {
     $signature = Get-AuthenticodeSignature -LiteralPath $program.FullName

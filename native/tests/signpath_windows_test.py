@@ -4,9 +4,11 @@ import runpy
 import struct
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree
 
 script = Path(__file__).resolve().parents[1] / 'scripts' / 'finish-signpath-windows.py'
-verify_same_program = runpy.run_path(str(script))['verify_same_program']
+checks = runpy.run_path(str(script))
+verify_same_program = checks['verify_same_program']
 
 
 def example_pair(payload):
@@ -30,6 +32,28 @@ def example_pair(payload):
 
 
 class SignPathTests(unittest.TestCase):
+    def test_artifact_definitions_select_only_the_expected_pe_files(self):
+        ns = {'': 'http://signpath.io/artifact-configuration/v1'}
+        for suffix, groups in (
+            ('', [checks['EXECUTABLES']]),
+            ('-rdp', [checks['EXECUTABLES'], checks['RDP_BINARIES']]),
+        ):
+            with self.subTest(suffix=suffix):
+                xml = script.parents[1] / 'distribution' / f'signpath-windows{suffix}.xml'
+                root = ElementTree.parse(xml)
+                self.assertEqual(root.find('parameters/parameter', ns).attrib, {'name': 'version', 'required': 'true'})
+                inner = root.find('zip-file/zip-file', ns)
+                self.assertEqual(inner.get('path'), 'windows-x64.zip')
+                self.assertEqual(len(inner), len(groups))
+                for pe, expected in zip(inner.findall('pe-file-set', ns), groups, strict=True):
+                    self.assertCountEqual([element.get('path') for element in pe.findall('include', ns)], expected)
+                    self.assertEqual(len(pe.findall('for-each/authenticode-sign', ns)), 1)
+                    if expected == checks['EXECUTABLES']:
+                        self.assertEqual(pe.get('product-name'), 'IT-Organizer Pro')
+                        self.assertEqual(pe.get('product-version'), '${version}')
+                    else:
+                        self.assertNotIn('product-version', pe.attrib)
+
     def test_signed_layout_for_all_alignment_cases(self):
         for extra in range(8):
             with self.subTest(extra=extra):

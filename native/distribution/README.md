@@ -1,5 +1,38 @@
 # Verteilung und Updates
 
+## Windows x64 mit RDP · 1.1.3
+
+Die [Windows-Ausgabe auf GitHub](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.3) enthält den RDP-Client, FreeRDP und WinPR 3.34.2 sowie OpenSSL 3.5.10 LTS. Für den Start wird die **[.NET 10 Runtime für Windows x64](https://dotnet.microsoft.com/de-de/download/dotnet/10.0)** ab 10.0.16 innerhalb der 10.0-Reihe benötigt. Wähle bei Microsoft unter „.NET Runtime“ den x64-Installer. Ein SDK ist nicht erforderlich.
+
+**Neu installieren** — Das ZIP in einen leeren, beschreibbaren Ordner entpacken. Unter `windows-x64/IT-Organizer-Pro` die Datei `IT-Organizer-Pro.exe` starten. Alle Dateien zusammenlassen. Per Doppelklick auf einen RDP-Server oder über **RDP-Schnellverbindung** öffnet sich die Sitzung in einem Tab.
+
+**Von der offiziellen Windows-Version 1.1.2 wechseln**
+
+1. Unter **Einstellungen → Sicherungen** eine verschlüsselte Komplettsicherung anlegen und die bisherige App schließen.
+2. Von der [Release-Seite](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.3) diese drei Dateien mit ihren Originalnamen gemeinsam in einen separaten Ordner laden. Das ZIP bleibt geschlossen.
+   - `IT-Organizer-Pro-1.1.3-windows-x86_64.zip`
+   - `IT-Organizer-Pro-1.1.3-windows-x86_64.zip.minisig`
+   - `IT-Organizer-Update-1.1.3.exe`
+3. Den Update-Assistenten starten, die bisherige `IT-Organizer-Pro.exe` auswählen und das Update bestätigen. Der Assistent prüft die alte Installation, die Signatur und alle Paketdateien. Er startet anschließend die aktualisierte App. Bei einem fehlgeschlagenen Austausch versucht er, die ursprünglichen Dateien wiederherzustellen.
+4. Den Arbeitsbereich wie gewohnt entsperren. Bei einer älteren Ausgabe oder einem veränderten Programmordner die neue Ausgabe separat installieren. Keine DLLs aus früheren Vorschauen übernehmen.
+
+Die bisherige 1.1.2 akzeptiert über ihr internes Update ausschließlich Pakete ohne RDP. Der Assistent überbrückt diesen Wechsel. Der separate KICO-Updatekanal bleibt unverändert.
+
+Der Herausgeber verwendet ein selbst ausgestelltes Authenticode-Zertifikat. Windows kann eine Warnung zum unbekannten Herausgeber anzeigen. Vor dem Ausführen die [Signaturhinweise](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.1.3/native/distribution/README.md) und die Prüfsummen beachten. Bei abweichenden Werten abbrechen.
+
+### Signaturen prüfen
+
+Alle sechs EXE-Dateien und sechs DLLs des GitHub-Pakets sowie der bytegleiche, separat benannte Backend-Assistent werden mit dem vorhandenen Herausgeberzertifikat von Martin Stickelbroeck signiert und mit RFC-3161-Zeitstempeln versehen. Der SHA-256-Fingerabdruck des DER-Zertifikats ist `9975d603f4b1dd1acea832c643bbf4b5f5dc9e8db695f10cdc49bd181b6cc611`. Das Zertifikat nicht als vertrauenswürdige Stammzertifizierungsstelle installieren.
+
+Aus dem Downloadordner lassen sich in PowerShell die Werte mit den veröffentlichten SHA-256-Prüfsummen vergleichen. Mit [Minisign](https://jedisct1.github.io/minisign/) lässt sich die Signatur des gesamten ZIPs unabhängig vom Assistenten prüfen.
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\IT-Organizer-Update-1.1.3.exe, .\IT-Organizer-Pro-1.1.3-windows-x86_64.zip
+minisign -VH -P RWSbjDZ6jskBvBmclv/BfBliaeYlXm2ViIplpmVO3lNQVMfSMEs7gZSg -m IT-Organizer-Pro-1.1.3-windows-x86_64.zip
+```
+
+Der signierte Kommentar muss `it-organizer-pro 1.1.3 windows x86_64` lauten. Die Paketdatei `RDP-BUILD.json` enthält die SHA-256-Werte der signierten Moduldateien und die Referenzwerte der ursprünglichen Builds. Der bisherige Windows-Workflow mit 14 Dateien dient als Kontrollbuild. Für die Ausgabe mit 23 Dateien den [RDP-Bauablauf](../rdp/PROVENANCE.md) verwenden. Die gesonderte SignPath-Konfiguration ist `native/distribution/signpath-windows-rdp.xml`.
+
 ## Stabile Downloads
 
 Wähle das Paket für dein Betriebssystem und deine Prozessorarchitektur im [KICO-Downloadkatalog](https://kico-dev.de/#it-organizer-pro). Der Update-Dienst nennt für jede Plattform die Version, die Archivadresse, die Dateigröße und den SHA-256-Wert. Dieselben Daten verwendet die Updateprüfung in der App.
@@ -99,7 +132,7 @@ secret-tool lookup application it-organizer-pro purpose windows-authenticode cer
     --timestamp-url https://timestamp.sectigo.com
 ```
 
-Das Skript prüft alle fünf Programme gegen den ursprünglichen PE-Inhalt, den festgelegten Zertifikatfingerabdruck und das Vertrauen in den RFC-3161-Zeitstempel. Windows behandelt das Herausgeberzertifikat auf Geräten mit den Standardeinstellungen als unbekannt. Das öffentliche DER-Zertifikat und die Prüfsummen stehen beim Direktdownload. Für ein höher versioniertes KICO-Update anschließend das fertige Archiv mit dem separaten KICO-Herausgeberschlüssel signieren.
+Das Skript prüft alle fünf oder zwölf Windows-Programmdateien gegen den ursprünglichen PE-Inhalt, den festgelegten Zertifikatfingerabdruck und das Vertrauen in den RFC-3161-Zeitstempel. Windows behandelt das Herausgeberzertifikat auf Geräten mit den Standardeinstellungen als unbekannt. Das öffentliche DER-Zertifikat und die Prüfsummen stehen beim Direktdownload. Für ein höher versioniertes KICO-Update anschließend das fertige Archiv mit dem separaten KICO-Herausgeberschlüssel signieren.
 
 ## Website-Downloads
 

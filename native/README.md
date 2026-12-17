@@ -4,11 +4,31 @@ C#/.NET 10 enthält die Daten- und Sicherheitslogik. Rust/egui stellt die native
 
 Für Linux x64, Windows x64 und macOS ab Version 15 (Apple Silicon und Intel) gibt es fertige Desktop-Pakete. Im Downloadkatalog stehen die stabilen Versionen je Plattform. Die Mac-Apps tragen eine Ad-hoc-Signatur und werden ohne Apple-Notarisierung angeboten. [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) · [Prüfsummen und Plattformtests](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/distribution/README.md)
 
-## Projektstand vom 15. Dezember 2026
+## Windows x64 mit RDP · 1.1.3
+
+Die [Windows-Ausgabe auf GitHub](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.3) enthält den RDP-Client, FreeRDP und WinPR 3.34.2 sowie OpenSSL 3.5.10 LTS. Für den Start wird die **[.NET 10 Runtime für Windows x64](https://dotnet.microsoft.com/de-de/download/dotnet/10.0)** ab 10.0.16 innerhalb der 10.0-Reihe benötigt. Wähle bei Microsoft unter „.NET Runtime“ den x64-Installer. Ein SDK ist nicht erforderlich.
+
+**Neu installieren** — Das ZIP in einen leeren, beschreibbaren Ordner entpacken. Unter `windows-x64/IT-Organizer-Pro` die Datei `IT-Organizer-Pro.exe` starten. Alle Dateien zusammenlassen. Per Doppelklick auf einen RDP-Server oder über **RDP-Schnellverbindung** öffnet sich die Sitzung in einem Tab.
+
+**Von der offiziellen Windows-Version 1.1.2 wechseln**
+
+1. Unter **Einstellungen → Sicherungen** eine verschlüsselte Komplettsicherung anlegen und die bisherige App schließen.
+2. Von der [Release-Seite](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.3) diese drei Dateien mit ihren Originalnamen gemeinsam in einen separaten Ordner laden. Das ZIP bleibt geschlossen.
+   - `IT-Organizer-Pro-1.1.3-windows-x86_64.zip`
+   - `IT-Organizer-Pro-1.1.3-windows-x86_64.zip.minisig`
+   - `IT-Organizer-Update-1.1.3.exe`
+3. Den Update-Assistenten starten, die bisherige `IT-Organizer-Pro.exe` auswählen und das Update bestätigen. Der Assistent prüft die alte Installation, die Signatur und alle Paketdateien. Er startet anschließend die aktualisierte App. Bei einem fehlgeschlagenen Austausch versucht er, die ursprünglichen Dateien wiederherzustellen.
+4. Den Arbeitsbereich wie gewohnt entsperren. Bei einer älteren Ausgabe oder einem veränderten Programmordner die neue Ausgabe separat installieren. Keine DLLs aus früheren Vorschauen übernehmen.
+
+Die bisherige 1.1.2 akzeptiert über ihr internes Update ausschließlich Pakete ohne RDP. Der Assistent überbrückt diesen Wechsel. Der separate KICO-Updatekanal bleibt unverändert.
+
+Der Herausgeber verwendet ein selbst ausgestelltes Authenticode-Zertifikat. Windows kann eine Warnung zum unbekannten Herausgeber anzeigen. Vor dem Ausführen die [Signaturhinweise](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.1.3/native/distribution/README.md) und die Prüfsummen beachten. Bei abweichenden Werten abbrechen.
+
+## Weitere Plattformen und bisherige Prüfstände
 
 Die native App verbindet die dunkelgrüne Navigation mit weißen Inhaltsflächen im hellen Modus und Anthrazit im dunklen Modus. Anmeldung und Startseite teilen sich das Servermotiv. Auf der Startseite erreichst du Favoriten, Termine und Werkzeuge direkt. Serverübersicht und Einstellungen passen die Anordnung der Karten an die Fensterbreite an. [Gestaltung und Bedienung](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/DESIGN-2026.md#aktuelle-arbeitsfläche)
 
-Parallele Sitzungen, SFTP, Systementsperrung, Tresorprüfungen, Gruppen und die neuen MCP-Leserechte gehören zur Entwicklungsvorschau. Vor dem ersten Öffnen eines bestehenden Tresors eine verschlüsselte Sicherung erstellen. Ältere Programmstände können neue Felder ablehnen. Der ältere macOS-Prüfstand vom 13. Dezember umfasste 66 Frontend-Tests und 72 Oberflächenszenarien. Die stabilen Downloads bleiben unverändert. [Prüfbericht](VALIDATION.md)
+Vor dem ersten Öffnen eines bestehenden Tresors eine verschlüsselte Sicherung erstellen. Ältere Programmstände können neue Felder ablehnen. Der ältere macOS-Prüfstand vom 13. Dezember umfasste 66 Frontend-Tests und 72 Oberflächenszenarien. Die stabilen Downloads bleiben unverändert. [Prüfbericht](VALIDATION.md)
 
 Am 10. Dezember 2026 lieferte der stabile Updatekanal **1.1.2 für Linux und Windows** sowie **1.1.0 für macOS auf Apple Silicon und Intel**. In den dokumentierten Updatetests unter Fedora 45 und Windows 11 ließ sich der verschlüsselte Arbeitsbereich nach dem Neustart mit der bisherigen Passphrase öffnen. [Paketdaten und Updatetests](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/distribution/README.md)
 
@@ -253,7 +273,7 @@ Unter **Einstellungen → App-Info → Nach Updates suchen** prüft die native A
 
 Bei einer neueren Version zeigt die App die Versionsnummer und die Release-Hinweise. Vor der Installation prüft sie Paketgröße, SHA-256 und die Minisign-Signatur mit dem eingebetteten Veröffentlichungsschlüssel. Die Signatur bindet das Archiv an Produkt, Version und Zielplattform.
 
-**Windows und Linux x64 ab 1.1.2.** Offene Änderungen speichern und **Update installieren und neu starten** wählen. Die App schließt die laufenden Sitzungen. Der Updater ersetzt die Paketdateien im vorhandenen Programmordner und startet die App mit demselben Arbeitsbereich neu. Der Programmordner muss für den angemeldeten Benutzer beschreibbar sein.
+**Windows und Linux x64 ab 1.1.2.** Für den Wechsel auf die Windows-RDP-Ausgabe 1.1.3 zuerst den oben beschriebenen Assistenten verwenden. Offene Änderungen speichern und **Update installieren und neu starten** wählen. Die App schließt die laufenden Sitzungen. Der Updater ersetzt die Paketdateien im vorhandenen Programmordner und startet die App mit demselben Arbeitsbereich neu. Der Programmordner muss für den angemeldeten Benutzer beschreibbar sein.
 
 **Einmaliger Wechsel von Windows 1.1.1 auf 1.1.2.** Version 1.1.1 öffnen, offene Änderungen speichern und den signierten Update-Assistenten starten. Den angezeigten Programmpfad bestätigen. Der Assistent lädt und prüft das Release aus dem stabilen Kanal. [Update-Assistent für 1.1.1](https://download.kico-dev.de/it-organizer-pro/1.1.2/IT-Organizer-Update-1.1.2.exe)
 

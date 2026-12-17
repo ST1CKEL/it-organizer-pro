@@ -1,4 +1,4 @@
-name: Windows release candidate
+name: Windows control build (without RDP)
 on:
   workflow_dispatch:
 

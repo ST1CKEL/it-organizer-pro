@@ -122,10 +122,11 @@ internal static class WindowsUpdateInstaller
         throw new IOException("Die neue Version konnte ihren Arbeitsbereich beim Start nicht öffnen.");
     }
 
-    internal static async Task Install(string frontend, byte[] zip, string from, string to, Func<Task> closeOldApp)
+    internal static async Task Install(string frontend, byte[] zip, string from, string to, Func<Task> closeOldApp,
+        string? transitionInstaller = null)
     {
         using var transaction = new WindowsUpdatePackage(frontend, from);
-        transaction.Stage(zip, to);
+        transaction.Stage(zip, to, transitionInstaller);
         await closeOldApp();
         // Another process might have updated this directory during the download.
         CheckVersion(frontend, from);

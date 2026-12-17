@@ -6,7 +6,13 @@
 
 [![IT-Organizer Pro im dunklen Modus mit Serververzeichnis, Zugängen und Wartungsnotiz. Alle Daten sind Beispiele.](pages/assets/serveransicht.webp)](pages/assets/serveransicht.webp)
 
-## Entwicklungsvorschau
+## Windows 1.1.3 mit integriertem RDP
+
+[Windows x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.3) · [Installation und Update von 1.1.2](native/README.md#windows-x64-mit-rdp--113)
+
+Die GitHub-Ausgabe bringt RDP-Tabs mit gespeicherten Namen und Gruppen mit. Sie benötigt die separat installierte [.NET 10 Runtime für Windows x64](https://dotnet.microsoft.com/de-de/download/dotnet/10.0) ab 10.0.16. Der signierte Update-Assistent übernimmt die offizielle Version 1.1.2 im bisherigen Ordner.
+
+## Funktionsübersicht
 
 Der Quellstand auf `main` enthält Funktionen, die in den [stabilen Downloads](native/distribution/README.md) noch fehlen können. Sichere einen vorhandenen Arbeitsbereich vor dem ersten Start der Vorschau.
 
@@ -20,7 +26,7 @@ Der Quellstand auf `main` enthält Funktionen, die in den [stabilen Downloads](n
 
 ## Installieren und starten
 
-Wähle im [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) das Paket für dein System. Die .NET-Laufzeit ist enthalten. [Paketversionen, Prüfsummen und Signaturen](native/distribution/README.md) · [Projektwebsite](https://st1ckel.github.io/it-organizer-pro/)
+Wähle im [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) das Paket für dein System. Bei den bisherigen Katalogpaketen ist die .NET-Laufzeit enthalten. Für die GitHub-Ausgabe 1.1.3 unter Windows folgt die Installation der Anleitung oben. [Paketversionen, Prüfsummen und Signaturen](native/distribution/README.md) · [Projektwebsite](https://st1ckel.github.io/it-organizer-pro/)
 
 | System | Installation |
 | --- | --- |

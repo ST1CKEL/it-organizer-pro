@@ -1,9 +1,7 @@
-"""Sign the five programs in an existing Windows ZIP with a publisher-owned certificate."""
+"""Sign the application and optional RDP binaries in a Windows ZIP with a publisher-owned certificate."""
 
 import argparse
 import hashlib
-import json
-import os
 import re
 import runpy
 import ssl
@@ -74,7 +72,7 @@ def verify_signature(tool, signed, certificate, fingerprint, roots):
 def password_input(path):
     if str(path) == '-':
         # osslsigncode reads up to 4095 bytes per invocation. Keep one bounded copy
-        # for the five private stdin pipes, including the optional line ending.
+        # for each private stdin pipe, including the optional line ending.
         password = sys.stdin.buffer.read(4096)
         if len(password) > 4095 or not password.rstrip(b'\r\n') or b'\x00' in password:
             raise ValueError('Expected a non-empty signing password of at most 4095 bytes on stdin')
@@ -90,49 +88,42 @@ def sign_release(args):
     subprocess_options = password_input(args.pass_file)
     args.output.parent.mkdir(exist_ok=True, parents=True)
     with zipfile.ZipFile(args.unsigned) as original, tempfile.TemporaryDirectory(dir=args.output.parent) as tmp:
-        checks['inventory'](original)
+        files = checks['inventory'](original)
         status = checks['build_status'](original)
+        report = checks['checked_rdp_report'](original, files)
         stage = Path(tmp)
         roots = timestamp_roots(args.tsa_ca_file, stage)
         status['publisherSignature'] = 'Authenticode, self-signed publisher certificate, RFC 3161 timestamped'
         status['publisherCertificateSha256'] = fingerprint
-        result = stage / 'release.zip'
-        with zipfile.ZipFile(result, 'x') as finished:
-            for entry in original.infolist():
-                data = original.read(entry)
-                if entry.filename in checks['EXECUTABLES']:
-                    unsigned = stage / 'input.exe'
-                    signed = stage / Path(entry.filename).name
-                    unsigned.write_bytes(data)
-                    subprocess.run(
-                        [
-                            args.osslsigncode,
-                            'sign',
-                            '-pkcs12',
-                            args.pkcs12,
-                            '-readpass',
-                            args.pass_file,
-                            '-h',
-                            'sha256',
-                            '-ts',
-                            args.timestamp_url,
-                            '-in',
-                            unsigned,
-                            '-out',
-                            signed,
-                        ],
-                        check=True,
-                        **subprocess_options,
-                    )
-                    signed_data = signed.read_bytes()
-                    checks['verify_same_program'](entry.filename, data, signed_data)
-                    verify_signature(args.osslsigncode, signed, args.certificate, fingerprint, roots)
-                    data = signed_data
-                elif entry.filename == checks['STATUS']:
-                    data = (json.dumps(status, indent=2) + '\n').encode()
-                finished.writestr(entry, data)
-            finished.comment = original.comment
-        os.link(result, args.output)
+        for name in sorted(files & checks['ALL_BINARIES']):
+            data = original.read(name)
+            unsigned = stage / ('input' + Path(name).suffix)
+            signed = stage / Path(name).name
+            unsigned.write_bytes(data)
+            subprocess.run(
+                [
+                    args.osslsigncode,
+                    'sign',
+                    '-pkcs12',
+                    args.pkcs12,
+                    '-readpass',
+                    args.pass_file,
+                    '-h',
+                    'sha256',
+                    '-ts',
+                    args.timestamp_url,
+                    '-in',
+                    unsigned,
+                    '-out',
+                    signed,
+                ],
+                check=True,
+                **subprocess_options,
+            )
+            signed_data = signed.read_bytes()
+            checks['verify_same_program'](name, data, signed_data)
+            verify_signature(args.osslsigncode, signed, args.certificate, fingerprint, roots)
+        checks['write_release'](original, stage, args.output, status, report)
 
 
 def main():

@@ -463,7 +463,7 @@ def cached_version(nuget, runtime, cli, sdk):
     return selected
 
 
-def dotnet_notices(backend, nuget, rid):
+def dotnet_notices(backend, nuget, rid, *, external_windows_runtime=False):
     lock = json.loads((backend / 'packages.lock.json').read_text(encoding='utf-8'))
     packages = {
         (name, meta['resolved'])
@@ -486,6 +486,21 @@ def dotnet_notices(backend, nuget, rid):
     source = pathlib.Path(override) if override else backend / 'obj/project.assets.json'
     assets = json.loads(source.read_text(encoding='utf-8-sig')) if override or source.is_file() else {}
     versions = runtime_versions(assets, runtime)
+    if external_windows_runtime:
+        # The SDK may restore runtime packs even for framework-dependent bundles.
+        # Check all restored packages, then report only the apphost and managed dependencies.
+        check_project_assets(source)
+        host = 'Microsoft.NETCore.App.Host.win-x64'
+        if rid != 'win-x64' or runtime_versions(assets, host) != {'10.0.16'}:
+            raise ValueError('Expected the verified Windows apphost from the current publish')
+        packages.update(resolved_packages(assets, rid))
+        packages.add((host, '10.0.16'))
+        notices = [nuget_notice(nuget / name.lower() / version, name, version) for name, version in sorted(packages)]
+        return [
+            'Windows x64: framework-dependent .NET 10 application. The .NET runtime is installed separately.\n'
+            'https://github.com/dotnet/core/blob/main/license-information-windows.md',
+            *notices,
+        ]
     if not versions and override:
         raise ValueError(f'{runtime}: not in ITOP_PUBLISH_ASSETS')
     if versions:
@@ -512,7 +527,7 @@ def dotnet_notices(backend, nuget, rid):
     return sections
 
 
-def desktop_notices(output, nuget):
+def desktop_notices(output, nuget, windows_target=None):
     platform = output.parent.parent.name
     if platform == 'IT-Organizer-Pro':
         platform = 'linux-x64'
@@ -522,13 +537,17 @@ def desktop_notices(output, nuget):
         else:
             platform = 'windows-x64' if os.name == 'nt' else 'linux-x64'
     target, rid = TARGETS[platform]
+    if windows_target:
+        if platform != 'windows-x64':
+            raise ValueError('Expected Windows output for the Windows target')
+        target = windows_target
     cargo = pathlib.Path(os.environ.get('CARGO_HOME', pathlib.Path.home() / '.cargo'))
     sections = [
         f'IT-Organizer Pro: third-party license notices ({platform})\nDesktop dependencies including build tools.'
     ]
     sections.extend(rust_notices(rust_graph(ROOT / 'native', target), cargo))
     sections.append(rust_library())
-    sections.extend(dotnet_notices(ROOT / 'native/backend', nuget, rid))
+    sections.extend(dotnet_notices(ROOT / 'native/backend', nuget, rid, external_windows_runtime=bool(windows_target)))
     return sections
 
 
@@ -560,7 +579,7 @@ def preflight():
     return check_locks(ROOT / 'native')
 
 
-def collect(output, team_linux=False):
+def collect(output, team_linux=False, windows_target=None):
     nuget = pathlib.Path(os.environ.get('NUGET_PACKAGES', pathlib.Path.home() / '.nuget/packages'))
     if team_linux:
         # The service build stages the SDK notices separately. Check them if
@@ -571,7 +590,7 @@ def collect(output, team_linux=False):
                 verified_toolchain_text(staged, name)
         sections = team_notices(ROOT / 'native/team/service', nuget)
     else:
-        sections = desktop_notices(output, nuget)
+        sections = desktop_notices(output, nuget, windows_target)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text('\n\n'.join(sections) + '\n', encoding='utf-8')
 
@@ -585,6 +604,7 @@ if __name__ == '__main__':
         help='Check desktop and team locks against evidence, offline and without build caches',
     )
     parser.add_argument('--team-linux', action='store_true', help='Collect the self-contained Linux team service only')
+    parser.add_argument('--windows-target', choices=['x86_64-pc-windows-gnu', 'x86_64-pc-windows-msvc'])
     parser.add_argument('--assets', type=pathlib.Path, help='Also verify a restored .NET project.assets.json')
     args = parser.parse_args()
     try:
@@ -600,7 +620,7 @@ if __name__ == '__main__':
         elif args.output:
             # Also check after restore, which may have added runtime-only entries.
             preflight()
-            collect(args.output, args.team_linux)
+            collect(args.output, args.team_linux, args.windows_target)
         else:
             parser.error('specify an output file or --check-locks')
     except (ValueError, KeyError, OSError, ET.ParseError, subprocess.CalledProcessError) as error:

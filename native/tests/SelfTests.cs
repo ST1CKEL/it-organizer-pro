@@ -49,9 +49,8 @@ public static class SelfTests
             var status = JsonSerializer.SerializeToElement(await Call("status", new { }), Json.Options);
             Check(
                 status.GetProperty("workspace").GetProperty("version").GetString() == Updates.Current
-                    && Updates.Current == (OperatingSystem.IsLinux()
-                        ? File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "linux-version.txt")).Trim()
-                        : "1.1.0"),
+                    && Updates.Current == File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+                        OperatingSystem.IsLinux() ? "linux-version.txt" : "version.txt")).Trim(),
                 "workspace status and update comparison report the current platform release"
             );
             Check(

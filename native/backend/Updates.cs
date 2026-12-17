@@ -152,6 +152,11 @@ public sealed class Updates
     public static void Verify(byte[] bytes, string signature, string publicKey = PublicKey) =>
         VerifyContent(bytes, AuthenticateSignature(signature, publicKey));
 
+    // The local hand-off uses a raw .minisig sidecar and the same trusted comment
+    // and public key as the online offer. Never take a key from the download.
+    internal static void VerifyLocalRelease(byte[] zip, byte[] minisig, string version) =>
+        VerifyContent(zip, ReleaseSignature(Convert.ToBase64String(minisig), version, PublicKey));
+
     static SignedDigest ReleaseSignature(string encoded, string version, string key)
     {
         if (encoded.Length is 0 or > 16000)

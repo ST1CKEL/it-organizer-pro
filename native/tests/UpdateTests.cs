@@ -47,6 +47,12 @@ internal static class UpdateTests
         var sha256 = Convert.ToHexString(SHA256.HashData(bytes));
         var identity = $"it-organizer-pro {version} {os} {arch}";
         var originalSignature = Sign(key, keyId, bytes, identity);
+        try
+        {
+            Updates.VerifyLocalRelease(bytes, Convert.FromBase64String(originalSignature), version);
+            throw new Exception("Local update trusted a test issuer instead of the built-in release key");
+        }
+        catch (InvalidDataException) { }
         Func<HttpResponseMessage> Offer(string address, string signature, string offered = version) =>
             () => JsonResponse(new { version = offered, url = address, signature, notes = "Test" });
         Func<HttpResponseMessage> Catalog(string address, string hash) => () => JsonResponse(new {

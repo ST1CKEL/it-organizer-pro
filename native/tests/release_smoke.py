@@ -1,4 +1,4 @@
-"""Exercise a self-contained native package without DOTNET_ROOT or an installed runtime."""
+"""Exercise packaged desktop binaries with the platform runtime configuration."""
 
 import argparse
 import json
@@ -22,7 +22,8 @@ else:
     backend = args.output_root / args.platform / 'IT-Organizer-Pro/Organizer.Backend'
 backend = backend.resolve()
 env = dict(os.environ)
-env.pop('DOTNET_ROOT', None)
+if not args.platform.startswith('windows'):
+    env.pop('DOTNET_ROOT', None)
 env['DOTNET_MULTILEVEL_LOOKUP'] = '0'
 
 
@@ -126,6 +127,6 @@ with tempfile.TemporaryDirectory(prefix='itop-package-test-') as temp:
             ]
         call('lock')
 print(
-    'PASS self-contained release: startup, encrypted team identity/helper, keys, backup, lock/reopen, clean shutdown'
+    'PASS packaged release: startup, encrypted team identity/helper, keys, backup, lock/reopen, clean shutdown'
     + ('; legacy fixture imported' if args.legacy_fixture else '; no legacy fixture supplied')
 )

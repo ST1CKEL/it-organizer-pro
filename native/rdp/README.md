@@ -81,7 +81,7 @@ Die App zeichnet nur die Bildfläche des gewählten Remotedesktops ohne Ton auf,
 
 ## Bauen
 
-Vor der Weitergabe die Hinweise in `native/rdp/PROVENANCE.md` im Quellbaum beachten. Dort sind die tatsächlich geprüften Bibliotheken, die fehlenden Lizenztexte der lokalen Windows-Vorschau, die Quellen für die GCC-Laufzeit und die Befehle zur Paketprüfung dokumentiert.
+Vor der Weitergabe die Hinweise in `native/rdp/PROVENANCE.md` im Quellbaum beachten. Dort sind die tatsächlich geprüften Bibliotheken, die Lizenztexte der Windows-Vorschau, die festgelegten Quellarchive und die Befehle zur Paketprüfung dokumentiert.
 
 Zum Übersetzen werden ein C-Compiler, Python 3, pkg-config und die Entwicklungsdateien beider Bibliotheken benötigt. Die Befehle laufen ab dem Projektstamm. Für dynamische Auflösungswechsel erkennt das Buildskript zusätzlich `freerdp-client3` ab 3.33.0 mit eingebauten Kanälen `drdynvc` und `disp`. Der Helfer lädt nur den Kanal für die Bildschirmsteuerung. Builds ohne diese Erweiterung unterstützen die Startauflösung, lokale Skalierung und die anfängliche Mehrmonitoranforderung.
 
@@ -103,17 +103,9 @@ Der lokale Linux-Build erkennt die Entwicklungsdateien automatisch. `ITOP_RDP=1`
 
 ### Windows x64
 
-In einer MinGW-w64-Umgebung mit Bash kann der Helfer direkt in das frische Veröffentlichungsverzeichnis des Backends gebaut werden.
+Für die paketierbare Vorschau den [Windows-Nachbau](PROVENANCE.md#nachbau-auf-fedora-45-x64) verwenden. `native/rdp/build-windows.sh` prüft die Eingaben, baut OpenSSL 3.5.10 und FreeRDP/WinPR 3.34.2 mit Display Control und stellt den Helfer mit sechs DLLs und den Lizenztexten bereit. Die DLLs gemeinsam mit dem Helfer aktualisieren. Keine DLLs aus anderen installierten RDP-Programmen übernehmen.
 
-```bash
-bash native/rdp/build.sh native/output/publish
-```
-
-Die benötigten DLLs dieser Toolchain und ihre Lizenztexte vor dem Aufruf von `native/scripts/package-ci.py windows-x64` ins Veröffentlichungsverzeichnis kopieren. Keine DLLs aus anderen installierten RDP-Programmen übernehmen. Die getestete Vorschau verwendet die selbst übersetzten FreeRDP- und WinPR-Bibliotheken mit den MinGW-64-Laufzeiten aus Fedora 45. Die genauen Namen der Bibliotheken hängen vom Toolchain-Build ab.
-
-Die minimale Testkonfiguration ohne dynamischen Auflösungswechsel für FreeRDP 3.34.2 verwendet die CMake-Optionen `WITH_CLIENT=OFF`, `WITH_CLIENT_COMMON=OFF`, `WITH_SERVER=OFF`, `WITH_CHANNELS=OFF`, `WITH_FFMPEG=OFF`, `WITH_AAD=OFF`, `WITH_JSON_DISABLED=ON`, `WITH_KRB5=OFF`, `WITH_SHADOW=OFF` und `USE_UNWIND=OFF`. Der Compiler setzte `__STDC_NO_THREADS__=1`. Für den Helfer wurden die Importbibliotheken `freerdp3`, `winpr3`, `ws2_32` und `crypt32` gelinkt. Die Windows-Zertifikatsprüfung nutzt den lokalen Vertrauensspeicher, die Serverauthentifizierung und die [SSL-Richtlinie der CryptoAPI](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certverifycertificatechainpolicy). Sie veranlasst keinen Onlineabruf zusätzlicher Zertifikate.
-
-Ein Windows-Build mit Display Control benötigt zusätzlich die Importbibliothek und DLL von `freerdp-client3`. Dafür die FreeRDP-Optionen `WITH_CLIENT_COMMON`, `WITH_CHANNELS`, `WITH_CLIENT_CHANNELS`, `CHANNEL_DRDYNVC_CLIENT` und `CHANNEL_DISP_CLIENT` einschalten. Bei manueller Kompilierung des Helfers `-DITOP_RDP_DISP` und `-lfreerdp-client3` ergänzen.
+Die Windows-Zertifikatsprüfung nutzt den lokalen Vertrauensspeicher, die Serverauthentifizierung und die [SSL-Richtlinie der CryptoAPI](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certverifycertificatechainpolicy). Sie veranlasst keinen Onlineabruf zusätzlicher Zertifikate.
 
 ## Sitzungsablauf
 

@@ -44,6 +44,16 @@ impl App {
                         if self.bridge.is_none() {
                             ui.heading("Arbeitsbereich nicht erreichbar");
                             ui.colored_label(ui.visuals().error_fg_color, &self.error);
+                            #[cfg(windows)]
+                            {
+                                ui.add_space(8.0);
+                                ui.label("Prüfe, ob die .NET 10 Runtime für Windows x64 ab 10.0.16 installiert ist. Danach kannst du die Verbindung erneut versuchen.");
+                                ui.hyperlink_to(
+                                    ".NET 10 bei Microsoft herunterladen",
+                                    "https://dotnet.microsoft.com/de-de/download/dotnet/10.0",
+                                );
+                                ui.add_space(8.0);
+                            }
                             if design::primary(ui, "Erneut verbinden").clicked() {
                                 match Bridge::start(ui.ctx().clone()) {
                                     Ok(bridge) => {

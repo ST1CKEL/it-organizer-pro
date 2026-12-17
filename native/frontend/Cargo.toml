@@ -1,7 +1,7 @@
 [package]
 name = "it-organizer-native"
 license = "MIT"
-version = "1.1.0"
+version = "1.1.3"
 edition = "2024"
 rust-version = "1.95"
 build = "../scripts/windows-resources.rs"

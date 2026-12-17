@@ -1,9 +1,12 @@
 """Verify the returned Windows binaries and record Authenticode status in the final ZIP."""
 
 import argparse
+import datetime
+import hashlib
 import json
 import os
 import re
+import runpy
 import struct
 import subprocess
 import tempfile
@@ -11,30 +14,144 @@ import zipfile
 from pathlib import Path
 
 STATUS = 'windows-x64/build-status.json'
+BUILD = 'windows-x64/BUILD-INFO.json'
+PROGRAMS = 'windows-x64/IT-Organizer-Pro/'
 EXECUTABLES = {
-    'windows-x64/IT-Organizer-Pro/' + name + '.exe'
+    PROGRAMS + name + '.exe'
     for name in ('IT-Organizer-Pro', 'Organizer.Backend', 'itop-legacy-import', 'itop-key-export', 'itop-team-crypto')
 }
+BASE_FILES = EXECUTABLES | {
+    STATUS,
+    BUILD,
+    'windows-x64/LICENSE',
+    'windows-x64/LIESMICH.md',
+    'windows-x64/licenses/LICENSE',
+    'windows-x64/licenses/NotoEmoji-OFL.txt',
+    'windows-x64/licenses/SourceCodePro-LICENSE.md',
+    'windows-x64/licenses/THIRD-PARTY-NOTICES.txt',
+    'windows-x64/licenses/UnicodeFallback-OFL.txt',
+}
+RDP_REPORT = 'windows-x64/RDP-BUILD.json'
+RDP_NOTICES = PROGRAMS + 'RDP-NOTICES.txt'
+RDP_BINARIES = {
+    PROGRAMS + name
+    for name in (
+        'itop-rdp.exe',
+        'libcrypto-3-x64.dll',
+        'libssl-3-x64.dll',
+        'libfreerdp3.dll',
+        'libfreerdp-client3.dll',
+        'libwinpr3.dll',
+        'libwinpthread-1.dll',
+    )
+}
+RDP_FILES = BASE_FILES | RDP_BINARIES | {RDP_REPORT, RDP_NOTICES}
+ALL_BINARIES = EXECUTABLES | RDP_BINARIES
+
+
+def read_metadata(archive, name):
+    def unique_keys(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError(f'Duplicate JSON key in {name}')
+        return result
+
+    if archive.getinfo(name).file_size > 65536:
+        raise ValueError(f'Oversized Windows metadata: {name}')
+    data = json.loads(archive.read(name), object_pairs_hook=unique_keys)
+    if not isinstance(data, dict):
+        raise ValueError(f'Expected a JSON object in {name}')
+    return data
 
 
 def build_status(archive):
-    status = json.loads(archive.read(STATUS))
+    status = read_metadata(archive, STATUS)
+    build = read_metadata(archive, BUILD)
     if (
         status.get('platform') != 'windows-x64'
+        or build.get('platform') != 'windows-x64'
+        or build.get('completionScope') != 'stable-release-candidate'
+        or build.get('embeddedRdp', False) is not (RDP_REPORT in archive.namelist())
         or status.get('publisherSignature') != 'unsigned'
+        or not isinstance(status.get('version'), str)
         or not re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}', status.get('version', ''))
     ):
-        raise ValueError('Expected an unsigned Windows package with a three-part release version')
+        raise ValueError('Expected an unsigned Windows release candidate matching its package contents')
     return status
 
 
 def inventory(archive):
-    names = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
-    if len(set(names)) != len(names):
+    entries = archive.infolist()
+    names = {entry.filename for entry in entries}
+    if len(names) != len(entries):
         raise ValueError('Duplicate ZIP entry')
-    if {name for name in names if name.lower().endswith(('.exe', '.dll'))} != EXECUTABLES:
-        raise ValueError('Expected exactly the five packaged Windows programs')
-    return set(names)
+    if names not in (BASE_FILES, RDP_FILES):
+        raise ValueError('Unexpected Windows package inventory or incomplete RDP module')
+    if sum(entry.file_size for entry in entries) > 1024**3:
+        raise ValueError('Windows package is too large')
+    for entry in entries:
+        if (
+            entry.orig_filename != entry.filename
+            or entry.external_attr >> 16 & 0xF000 not in (0, 0x8000)
+            or entry.external_attr & 0x410  # Windows directory or reparse point
+            or not 0 < entry.file_size <= 512 * 1024**2
+        ):
+            raise ValueError(f'Invalid Windows package member: {entry.filename}')
+    return names
+
+
+def checked_rdp_report(archive, files):
+    if RDP_REPORT not in files:
+        return None
+    # Bind the actual candidate to the source review independently of the ZIP's own manifest.
+    policy = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'rdp/check_distribution.py'))
+    report = read_metadata(archive, RDP_REPORT)
+    notices = archive.read(RDP_NOTICES)
+    if (
+        report.get('platform') != 'windows-x64'
+        or report.get('problems') != []
+        or report.get('openssl') != policy['OPENSSL_VERSION']
+        or datetime.datetime.now(datetime.UTC).date() >= policy['OPENSSL_SUPPORT_END']
+        or not isinstance(report.get('files'), dict)
+        or set(report['files']) != {Path(name).name for name in RDP_BINARIES}
+        or report.get('noticesSha256') != policy['WINDOWS_NOTICES_HASH']
+        or hashlib.sha256(notices).hexdigest() != policy['WINDOWS_NOTICES_HASH']
+        or f"FreeRDP and WinPR {report.get('freerdp')} ".encode() not in notices
+    ):
+        raise ValueError('Unreviewed RDP manifest, OpenSSL version or notices')
+    pins = {**policy['WINDOWS_DLL_HASHES'], 'itop-rdp.exe': policy['WINDOWS_WORKER_HASH']}
+    for path in RDP_BINARIES:
+        name = Path(path).name
+        item = report['files'][name]
+        if (
+            not isinstance(item, dict)
+            or item.get('sha256') != pins[name]
+            or hashlib.sha256(archive.read(path)).hexdigest() != pins[name]
+        ):
+            raise ValueError(f'Unreviewed unsigned RDP binary: {name}')
+    return report
+
+
+def write_release(original, stage, output, status, report):
+    if report is not None:
+        for name, item in report['files'].items():
+            item['unsignedSha256'] = item['sha256']
+            item['sha256'] = hashlib.sha256((stage / name).read_bytes()).hexdigest()
+    result = stage / 'release.zip'
+    with zipfile.ZipFile(result, 'x') as finished:
+        for entry in original.infolist():
+            if entry.filename == STATUS:
+                data = (json.dumps(status, indent=2) + '\n').encode()
+            elif entry.filename == RDP_REPORT:
+                data = (json.dumps(report, indent=2) + '\n').encode()
+            elif entry.filename in ALL_BINARIES:
+                data = (stage / Path(entry.filename).name).read_bytes()
+            else:
+                data = original.read(entry)
+            finished.writestr(entry, data)
+        finished.comment = original.comment
+    # Publish only the complete ZIP without replacing a previous result.
+    os.link(result, output)
 
 
 def verify_same_program(name, original, signed):
@@ -78,10 +195,11 @@ def finalize(unsigned, returned, output):
         if inventory(signed) != files:
             raise ValueError('The signing service returned a different package inventory')
         status = build_status(original)
+        report = checked_rdp_report(original, files)
         with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
             stage = Path(tmp)
             for name in sorted(files):
-                if name in EXECUTABLES:
+                if name in ALL_BINARIES:
                     binary = signed.read(name)
                     verify_same_program(name, original.read(name), binary)
                     (stage / Path(name).name).write_bytes(binary)
@@ -90,16 +208,7 @@ def finalize(unsigned, returned, output):
             verifier = Path(__file__).with_name('verify-signpath-windows.ps1')
             subprocess.run(['pwsh', '-NoProfile', '-NonInteractive', '-File', str(verifier), str(stage)], check=True)
             status['publisherSignature'] = 'Authenticode, SignPath Foundation, timestamped'
-            result = stage / 'final.zip'
-            with zipfile.ZipFile(result, 'x', zipfile.ZIP_DEFLATED) as final:
-                for entry in original.infolist():
-                    if entry.filename == STATUS:
-                        data = (json.dumps(status, indent=2) + '\n').encode()
-                    else:
-                        data = signed.read(entry.filename) if entry.filename in EXECUTABLES else original.read(entry)
-                    final.writestr(entry, data)
-            # Make the complete, verified ZIP visible without replacing a previous result.
-            os.link(result, output)
+            write_release(original, stage, output, status, report)
 
 
 if __name__ == '__main__':
@@ -113,6 +222,7 @@ if __name__ == '__main__':
         if args.returned or args.output:
             parser.error('--version takes only the unsigned package path')
         with zipfile.ZipFile(args.unsigned) as archive:
+            checked_rdp_report(archive, inventory(archive))
             print('version=' + build_status(archive)['version'])
     else:
         if not (args.returned and args.output):

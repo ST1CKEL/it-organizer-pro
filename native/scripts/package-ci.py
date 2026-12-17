@@ -20,10 +20,7 @@ WINDOWS_RDP_DLLS = {
     'libwinpr3.dll',
     'libcrypto-3-x64.dll',
     'libssl-3-x64.dll',
-    'libgcc_s_seh-1.dll',
     'libwinpthread-1.dll',
-    'liburiparser-1.dll',
-    'zlib1.dll',
 }
 
 root = pathlib.Path(__file__).resolve().parents[2]
@@ -33,9 +30,7 @@ parser.add_argument('--output-root', type=pathlib.Path, default=root / 'native/o
 parser.add_argument('--publish-dir', type=pathlib.Path, default=root / 'native/output/publish')
 parser.add_argument('--rust-root', type=pathlib.Path, default=root)
 parser.add_argument('--cargo-home', type=pathlib.Path)
-parser.add_argument(
-    '--rdp-libgcc-source', type=pathlib.Path, help='Corresponding GCC source package for the Windows RDP runtime'
-)
+parser.add_argument('--windows-gnu', action='store_true', help='Use the x86_64-pc-windows-gnu Rust artifacts')
 parser.add_argument('--code-commit')
 parser.add_argument(
     '--stable-candidate', action='store_true', help='Mark this build as a candidate for the stable release channel.'
@@ -59,7 +54,9 @@ for path in args.publish_dir.iterdir():
         parser.error(f'Expected a regular file in the publish directory: {path.name!r}')
     published[path.name] = path
 embedded_rdp = ('itop-rdp' + suffix) in published
-if embedded_rdp and args.stable_candidate:
+if args.windows_gnu and not (windows and embedded_rdp):
+    parser.error('The MinGW build requires the Windows RDP package with its runtime notices.')
+if embedded_rdp and args.stable_candidate and not windows:
     parser.error('This preview module is outside the stable updater file list.')
 required = {'Organizer.Backend' + suffix}
 if mac:
@@ -71,14 +68,17 @@ if embedded_rdp:
 allowed = required | WINDOWS_RDP_DLLS if windows and embedded_rdp else required
 missing = required - published.keys()
 unexpected = published.keys() - allowed - DEBUG_SYMBOLS
-if missing:
-    parser.error(f'Missing required publish files: {sorted(missing)}')
 if unexpected:
     parser.error(f'Unexpected publish files: {sorted(unexpected)}')
+if windows and embedded_rdp:
+    missing |= WINDOWS_RDP_DLLS - published.keys()
+if missing:
+    parser.error(f'Missing required publish files: {sorted(missing)}')
 out = args.output_root / platform
 if out.exists() and any(out.iterdir()):
     parser.error('Package output is not empty. Choose a fresh --output-root; existing files may contain local data.')
-rust_output = 'x86_64-pc-windows-msvc/release' if windows else 'release'
+windows_target = 'x86_64-pc-windows-gnu' if args.windows_gnu else 'x86_64-pc-windows-msvc'
+rust_output = f'{windows_target}/release' if windows else 'release'
 rust_binaries = [
     args.rust_root / f'native/frontend/target/{rust_output}/it-organizer-native{suffix}',
     args.rust_root / f'native/migration/target/{rust_output}/itop-legacy-import{suffix}',
@@ -107,10 +107,18 @@ binaries = app / 'Contents/MacOS' if mac else app
 binaries.mkdir(parents=True, exist_ok=True)
 for name in sorted(allowed & published.keys()):
     shutil.copy2(published[name], binaries / name)
+if windows:
+    subprocess.run(
+        [
+            sys.executable,
+            str(root / 'native/scripts/check-windows-bundle.py'),
+            str(binaries / 'Organizer.Backend.exe'),
+            version,
+        ],
+        check=True,
+    )
 if embedded_rdp and (windows or platform == 'linux-x64'):
     audit = [sys.executable, str(root / 'native/rdp/check_distribution.py'), str(binaries / ('itop-rdp' + suffix))]
-    if args.rdp_libgcc_source:
-        audit.extend(['--libgcc-source', str(args.rdp_libgcc_source)])
     result = subprocess.run(audit, text=True, capture_output=True)
     if result.returncode:
         parser.error('RDP distribution check failed.\n' + result.stdout + result.stderr)
@@ -138,11 +146,13 @@ if not args.stable_candidate:
         content = (root / 'native' / guide).read_text(encoding='utf-8')
         (out / guide).write_text(content.replace('](../README.md#', '](../LIESMICH.md#'), encoding='utf-8')
 shutil.copy2(root / 'LICENSE', out / 'LICENSE')
-for name in ['MANUAL-ACCEPTANCE.md', 'VALIDATION.md']:
-    shutil.copy2(root / 'native' / name, out / name)
-shutil.copy2(root / 'docs/NATIVE-1.1.0-TESTLAB.md', out / 'TESTLAB.md')
-validation = out / 'VALIDATION.md'
-validation.write_text(validation.read_text().replace('../docs/NATIVE-1.1.0-TESTLAB.md', 'TESTLAB.md'))
+# Installed Windows updaters require the exact file list in WindowsUpdatePackage.Members.
+if not (windows and args.stable_candidate):
+    for name in ['MANUAL-ACCEPTANCE.md', 'VALIDATION.md']:
+        shutil.copy2(root / 'native' / name, out / name)
+    shutil.copy2(root / 'docs/NATIVE-1.1.0-TESTLAB.md', out / 'TESTLAB.md')
+    validation = out / 'VALIDATION.md'
+    validation.write_text(validation.read_text().replace('../docs/NATIVE-1.1.0-TESTLAB.md', 'TESTLAB.md'))
 licenses = out / 'licenses'
 licenses.mkdir(exist_ok=True)
 for name in ['LICENSE', 'SourceCodePro-LICENSE.md', 'UnicodeFallback-OFL.txt', 'NotoEmoji-OFL.txt']:
@@ -151,7 +161,12 @@ license_env = dict(os.environ)
 if args.cargo_home:
     license_env['CARGO_HOME'] = str(args.cargo_home)
 subprocess.run(
-    [sys.executable, str(root / 'native/scripts/collect-licenses.py'), str(licenses / 'THIRD-PARTY-NOTICES.txt')],
+    [
+        sys.executable,
+        str(root / 'native/scripts/collect-licenses.py'),
+        str(licenses / 'THIRD-PARTY-NOTICES.txt'),
+        *(['--windows-target', windows_target] if windows else []),
+    ],
     check=True,
     env=license_env,
 )
@@ -217,6 +232,11 @@ scope = 'stable-release-candidate' if args.stable_candidate else 'development-pr
             platform=platform,
             completionScope=scope,
             embeddedRdp=embedded_rdp,
+            **(
+                {'runtime': 'Microsoft.NETCore.App 10.0.16+ (external, x64)', 'rustTarget': windows_target}
+                if windows
+                else {}
+            ),
             completePlatformAcceptance=False,
         ),
         indent=2,

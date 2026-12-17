@@ -1,6 +1,7 @@
 """Audit the staged RDP helper with GNU objdump, without executing any package file."""
 
 import argparse
+import datetime
 import hashlib
 import json
 import os
@@ -20,7 +21,7 @@ shlwapi.dll user32.dll ws2_32.dll
 WINDOWS_RUNTIME = set(
     """
 libfreerdp-client3.dll libfreerdp3.dll libwinpr3.dll libcrypto-3-x64.dll
-libssl-3-x64.dll zlib1.dll libgcc_s_seh-1.dll libwinpthread-1.dll liburiparser-1.dll
+libssl-3-x64.dll libgcc_s_seh-1.dll libwinpthread-1.dll
 """.split()
 )
 LINUX_SYSTEM = {'libc.so.6', 'libfreerdp-client3.so.3', 'libfreerdp3.so.3', 'libwinpr3.so.3'}
@@ -28,16 +29,18 @@ LINUX_SYSTEM = {'libc.so.6', 'libfreerdp-client3.so.3', 'libfreerdp3.so.3', 'lib
 
 # Source review in PROVENANCE.md. Names and embedded version strings alone are insufficient.
 # A matching hash does not waive the additional lifecycle, dependency or notices checks.
+OPENSSL_VERSION = '3.5.10'
+OPENSSL_SUPPORT_END = datetime.date(2030, 4, 8)
+WINDOWS_WORKER_HASH = 'a38a7e32ddc60597d6d6c5a4d67e115f34b6e4c25e51cb361a87c41de3e92b60'
+WINDOWS_NOTICES_HASH = 'af5f1d946323215064a38e17ee6769d917ed1ec9d66067ca01fd748714ad3951'
 WINDOWS_DLL_HASHES = {
-    'libcrypto-3-x64.dll': '0fc182b9956dc29fd82e31d8f51575a3af0c4c8f999bf4e61393c0a2a071f43c',
-    'libfreerdp-client3.dll': 'dd740a38a510e1d5c347f0ffa96c96e6a6296187d3c6cb74e7d44f31ce2ea0f0',
-    'libfreerdp3.dll': '5ddf24c0041b8b8fe4bbbc3d87860435663e978cc710e10d2b70b5ac25bff733',
+    'libcrypto-3-x64.dll': '22875fd51c4ad97c7f17c3325095d93e67fcb4688ccc58c9f84ad3a1be2d9092',
+    'libfreerdp-client3.dll': 'aa2f85884041f4d270be182e46b30ed9903c207a9f947971e1d7a543d5b28194',
+    'libfreerdp3.dll': '9131f166c1f7a556361958c012bdfcbfaa7c884b51fd4048070ada14877984c7',
     'libgcc_s_seh-1.dll': '45e7411dedbdc7237383e3fcb87a7361e487c8bd69608caeed2a22864286a55d',
-    'libssl-3-x64.dll': '91229f1ea21235de6567fc45fc4a0db061371e573dda959358ccdc16bd4dd824',
-    'liburiparser-1.dll': '9e6c81bedad8f4d927154214790d49bc4c608d4cf6e0c32f572974dd108477f7',
-    'libwinpr3.dll': 'df1cb00818bfa716c2444e0a3a736d0c81ee3f9bce5dfd4c7375f6f88e5b6f50',
+    'libssl-3-x64.dll': '0b2c73807c89dda1cd681b5d87d592f17cb74345a159c829fc0fe6ecaeb54a17',
+    'libwinpr3.dll': '526ac40f099571b99e9801303c85bbd13ecc0058ad921a2e3906c2734ecb5681',
     'libwinpthread-1.dll': '74ac604e630a01969e35385a7ee569e5a666551c6a3519f84bdbb2dbe41bf3be',
-    'zlib1.dll': '329dad27c31611bf4e3e2f502680a9e955ca9a6b65a86cae416156d2521d1cc1',
 }
 
 # Exact DLL and corresponding signed source RPM compared for the Fedora 45 preview.
@@ -141,6 +144,12 @@ def audit(worker, libgcc_source=None):
             expected = LIBGCC_SOURCE.get(files['libgcc_s_seh-1.dll']['sha256'])
             if expected != report['libgccSource']['sha256']:
                 problems.append('Unverified libgcc DLL/source hash pair')
+    if files[worker.name]['sha256'] != WINDOWS_WORKER_HASH:
+        problems.append('Unreviewed Windows RDP worker checksum')
+    if report.get('noticesSha256') != WINDOWS_NOTICES_HASH:
+        problems.append('Unreviewed RDP-NOTICES.txt checksum')
+    if 'libssl-3-x64.dll' not in files or 'libcrypto-3-x64.dll' not in files['libssl-3-x64.dll']['imports']:
+        problems.append('Expected libssl-3-x64.dll linked to libcrypto-3-x64.dll')
     if 'libcrypto-3-x64.dll' in files:
         data = binaries['libcrypto-3-x64.dll'].read_bytes()
         match = re.search(rb'OpenSSL (\d+\.\d+\.\d+) ', data)
@@ -148,12 +157,12 @@ def audit(worker, libgcc_source=None):
         report['openssl'] = version
         if not version or not re.search(rf'OpenSSL {re.escape(version)}\b', text):
             problems.append('OpenSSL version absent or different in RDP-NOTICES.txt')
-        if version and version.startswith(('3.0.', '3.1.', '3.2.', '3.3.', '3.4.', '3.6.')):
-            problems.append(f'OpenSSL {version} is outside upstream support as of 2026-12-15')
-    if 'zlib1.dll' in files and 'Jean-loup Gailly and Mark Adler' not in text:
-        problems.append('Missing zlib notice')
-    if 'liburiparser-1.dll' in files and 'Weijia Song' not in text:
-        problems.append('Missing uriparser notice')
+        if version != OPENSSL_VERSION:
+            problems.append(f'OpenSSL {version} is outside upstream support or unreviewed, expected {OPENSSL_VERSION}')
+        if datetime.datetime.now(datetime.UTC).date() >= OPENSSL_SUPPORT_END:
+            problems.append(f'OpenSSL 3.5 support deadline reached on {OPENSSL_SUPPORT_END}')
+    else:
+        problems.append('Missing libcrypto-3-x64.dll')
     for name in sorted(files.keys() & WINDOWS_RUNTIME):
         if WINDOWS_DLL_HASHES.get(name) != files[name]['sha256']:
             problems.append(f'Unreviewed Windows DLL checksum: {name}')

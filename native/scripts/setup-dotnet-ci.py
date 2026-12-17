@@ -41,6 +41,21 @@ def install(rid):
         else:
             subprocess.run(['tar', '-xzf', archive, '-C', dest], check=True)
 
+        if rid == 'win-x64':
+            # Exercise the framework-dependent EXE with the same minimum runtime
+            # as the release, without including that runtime in the product ZIP.
+            runtime = staging / 'dotnet-runtime-10.0.16-win-x64.zip'
+            runtime_url = 'https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.16/' + runtime.name
+            subprocess.run(
+                ['curl', '--fail', '--silent', '--show-error', '--retry', '3', '--output', runtime, runtime_url],
+                check=True,
+            )
+            verify_archive(runtime, evidence['windows_test_runtime'][runtime.name])
+            with zipfile.ZipFile(runtime) as package:
+                for name in package.namelist():
+                    if name.startswith(('host/fxr/10.0.16/', 'shared/Microsoft.NETCore.App/10.0.16/')):
+                        package.extract(name, dest)
+
     cli = dest / ('dotnet.exe' if rid == 'win-x64' else 'dotnet')
     actual = subprocess.check_output([cli, '--version'], cwd=ROOT, encoding='utf-8').strip()
     if actual != version:
@@ -49,6 +64,8 @@ def install(rid):
         print(dest, file=file)
     with Path(os.environ['GITHUB_ENV']).open('a', encoding='utf-8') as file:
         print(f'DOTNET_ROOT={dest}', file=file)
+        if rid == 'win-x64':
+            print(f'DOTNET_ROOT_X64={dest}', file=file)
     print(f'Verified .NET SDK {version} for {rid}')
 
 

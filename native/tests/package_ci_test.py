@@ -71,6 +71,8 @@ class PublishFilesTests(unittest.TestCase):
             ('windows-x64', windows, 'RDP-NOTICES.txt'),
             ('windows-x64', windows, 'helper.exe'),
             ('windows-x64', rdp, 'other.dll'),
+            ('windows-x64', rdp, 'liburiparser-1.dll'),
+            ('windows-x64', rdp, 'zlib1.dll'),
             ('windows-x64', rdp, 'recording.gif'),
         ]:
             with self.subTest(platform=platform, extra=extra):
@@ -82,6 +84,7 @@ class PublishFilesTests(unittest.TestCase):
         self.reject('macos-arm64', {'Organizer.Backend', 'itop-session-watch'}, 'itop-device-key')
         self.reject('macos-x64', {'Organizer.Backend', 'itop-device-key'}, 'itop-session-watch')
         self.reject('linux-x64', {'Organizer.Backend', 'itop-rdp'}, 'stable updater', stable=True)
+        self.reject('windows-x64', {'Organizer.Backend.exe', 'itop-rdp.exe'}, 'libssl-3-x64.dll', stable=True)
 
     def test_rejects_directories_and_symlinks_even_under_expected_names(self):
         self.reject('linux-x64', set(), 'regular file', special='directory')
@@ -121,8 +124,10 @@ class PublishFilesTests(unittest.TestCase):
 
     def test_only_backend_and_checked_rdp_files_are_taken_from_publish(self):
         for platform in ('linux-x64', 'windows-x64'):
-            for rdp in (False, True):
-                with self.subTest(platform=platform, rdp=rdp), tempfile.TemporaryDirectory() as temp:
+            for rdp, stable in ((False, False), (False, True), (True, False), (True, True)):
+                if platform != 'windows-x64' and stable and rdp:
+                    continue
+                with self.subTest(platform=platform, rdp=rdp, stable=stable), tempfile.TemporaryDirectory() as temp:
                     fixture = pathlib.Path(temp)
                     publish = fixture / 'publish'
                     publish.mkdir()
@@ -135,12 +140,13 @@ class PublishFilesTests(unittest.TestCase):
                             files.add('RDP-NOTICES.txt')
                             files.update(
                                 runpy.run_path(str(ROOT / 'native/rdp/check_distribution.py'))['WINDOWS_RUNTIME']
+                                - {'libgcc_s_seh-1.dll'}
                             )
                     for name in files | SYMBOLS:
                         (publish / name).write_bytes(b'fixture')
                     rust_fixture(fixture, windows)
                     argv = package_arguments(fixture, platform)
-                    if not rdp:
+                    if stable:
                         argv.append('--stable-candidate')
                     with (
                         patch.object(sys, 'argv', argv),
@@ -150,6 +156,7 @@ class PublishFilesTests(unittest.TestCase):
                     checks = [pathlib.Path(call.args[0][1]).name for call in run.call_args_list]
                     self.assertEqual(checks.count('check_distribution.py'), int(rdp))
                     self.assertEqual(checks.count('check-windows-runtime.py'), int(windows))
+                    self.assertEqual(checks.count('check-windows-bundle.py'), int(windows))
                     with zipfile.ZipFile(fixture / 'packages' / (platform + '.zip')) as archive:
                         prefix = platform + '/IT-Organizer-Pro/'
                         contents = {path.removeprefix(prefix) for path in archive.namelist() if path.startswith(prefix)}
@@ -165,6 +172,28 @@ class PublishFilesTests(unittest.TestCase):
                         if not windows:
                             expected.update({'icon.png', 'install-launcher.sh'})
                         self.assertEqual(contents, expected)
+                        if windows and stable:
+                            # WindowsUpdatePackage.Stage rejects extra, missing and duplicate entries.
+                            documents = (
+                                'LICENSE',
+                                'LIESMICH.md',
+                                'licenses/LICENSE',
+                                'licenses/NotoEmoji-OFL.txt',
+                                'licenses/SourceCodePro-LICENSE.md',
+                                'licenses/THIRD-PARTY-NOTICES.txt',
+                                'licenses/UnicodeFallback-OFL.txt',
+                                'BUILD-INFO.json',
+                                'build-status.json',
+                            )
+                            if rdp:
+                                documents += ('RDP-BUILD.json',)
+                            self.assertCountEqual(
+                                archive.namelist(),
+                                [prefix + name for name in expected] + [platform + '/' + name for name in documents],
+                            )
+                        else:
+                            for guide in ('MANUAL-ACCEPTANCE.md', 'VALIDATION.md', 'TESTLAB.md'):
+                                self.assertIn(f'{platform}/{guide}', archive.namelist())
 
     def run_check(self, command, **kwargs):
         if pathlib.Path(command[1]).name == 'collect-licenses.py':
