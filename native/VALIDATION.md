@@ -1,5 +1,49 @@
 # Prüfstand – native Ausgaben
 
+## Windows 1.1.6 am 18. Dezember 2026
+
+Geprüft wurde das signierte [Windows-x64-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.6) aus [diesem Quellstand](https://github.com/ST1CKEL/it-organizer-pro/tree/7f97d2168604df9e1b08dc20b063d0a42d48b669). SHA-256 des ZIP mit 27.938.958 Bytes ist `b58f564a80248ff30d9dc83ff7d3b16dc80e28f5b7a407c28dcd638063441492`.
+
+### Aktualisierung und Bedienung
+
+Unter Windows 11 Enterprise x64 (Build 26300, .NET 10.0.16) hat die veröffentlichte 1.1.5 über eine isolierte HTTPS-Nachbildung des KICO-Kanals das signierte ZIP geladen. Nach **Update installieren und neu starten** lief die App am selben Installationsort mit neuer Prozesskennung. Oberfläche und Backend meldeten 1.1.6. Alle 23 Paketdateien und die 193 Dateien der Laufzeit stimmten mit den Referenzwerten überein. Der verschlüsselte Testtresor blieb bytegleich, alle drei Testeinträge waren sichtbar. Die erneute Updatesuche lieferte HTTP 204.
+
+Mit der automatischen Mesa-Auswahl brach der erste Start von 1.1.5 in QEMU mit `0x80070057` ab. Mit explizit gewähltem llvmpipe funktionierten Start und Neustart. Die Softwaregrafik lag im Testsystem außerhalb des App-Ordners und gehört nicht zum Paket.
+
+### Trennen und Wiederverbinden
+
+Der Backendtest mit simuliertem RDP-Helfer bestand unter Windows und Linux jeweils 73 Prüfungen. Darunter waren das Trennen während einer Bildantwort von 1 MiB, eine noch laufende Anmeldung, sofortiges Wiederöffnen, Tresorsperre und ein blockierter oder fehlerhaft beendeter Helfer. Zusätzlich bestand der Linux-Helfer 15 TLS-Prüfungen und zwei Verbindungen mit einem lokalen FreeRDP-Server.
+
+### Active Directory und MFA über ein Microsoft RD-Gateway
+
+Vier isolierte Windows-VMs umfassten Client, Domänencontroller, RDP-Ziel in der Domäne sowie ein separates RD-Gateway. Der Client überprüfte die Zertifikate beider Endpunkte mit einer signierten Testsperrliste. Über das Gateway war am Client ausschließlich dessen TCP-Port 443 zu sehen. Der Zielserver protokollierte die Verbindung vom Gateway.
+
+- Mit dem Vorabstand wies der Domänencontroller das deaktivierte AD-Konto zweimal mit `0xc0000072` ab. Nach Aktivierung gelang die direkte Anmeldung mit unverändertem Kennwort. Das Ziel hatte kein gleichnamiges lokales Ersatzkonto.
+- Am Gateway prüfte Windows das Kennwort eines separaten lokalen Kontos. Eine NPS-Autorisierungserweiterung im Labor forderte zusätzlich pro Versuch eine frisch signierte Entscheidung eines getrennten Schlüsselinhabers an. Ablehnung führte zu NPS 6273 und Gateway 201, ohne Tunnel oder Zielanmeldung. Zustimmung führte zu NPS 6272, Gateway 200/300/302 und einer neuen Authentifizierung des Domänenkontos am Ziel. Die Erweiterung gehört ausschließlich zur Testumgebung. Microsoft Entra MFA und Duo wurden nicht getestet.
+- Beim ersten freigegebenen Versuch mit dem **unveröffentlichten Vorabstand** meldete Windows am Ziel einen Absturz von `RdpIdd.dll` und schaltete den Microsoft Remote Display Adapter offline. Es folgten `PreDisconnect(17)` und [SetErrorInfo 0x11](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/a21a1bd9-2303-49c1-90ec-3932435c248c). Das Gateway schloss den Kanal. Mit demselben Profil und erneuter Freigabe funktionierte der Zugriff ohne Eingriff am Server. Direkt und über das Gateway kamen Mausklicks und Tastatureingaben im eingebetteten Tab an. „Nur ansehen“ unterband die Eingaben, bis der Modus wieder ausgeschaltet wurde.
+
+### Kontrolle des Gateway-Kanals
+
+Zu jeder Sitzung wurden die Anmeldeereignisse am Ziel mit den Gateway-Ereignissen 302 und 303, aktiven Gateway-Kanälen und TCP-Zuständen auf beiden Servern verglichen. **Ein beendeter Prozess oder das Gateway-Ereignis 303 allein reicht für diesen Nachweis nicht aus.**
+
+Der erste interne 1.1.6-Build trennte RDP vor dem Abbau des Transports. Die logischen Kanäle verschwanden, aber bei jeweils drei von sechs schnellen Trennungen sowie einmal beim Beenden des Backends verblieb am Gateway ein HTTPS-Socket in `CLOSE_WAIT`. Die Vermittlung zwischen den isolierten VMs ließ nach dem ersten TCP-Verbindungsende in einer Serie 0,5 Sekunden, in der anderen 15 Sekunden Nachlauf zu. Die sieben zugehörigen Quellports wurden vor dem Test des endgültigen Pakets einzeln festgehalten und getrennt ausgewertet.
+
+Das endgültige Windows-Paket ergänzt in FreeRDP den [Schließdialog des Gateways](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-tsgu/5ea5a3d9-6838-4eb9-8a32-c9cc961dbf84). Beim ersten Anlauf endete `rdp-open` nach 30 Sekunden vor dem ersten Bild. Die Anmeldefrist beginnt bereits vor dem Prozessstart. Der Helfer war erst nach rund zwölf Sekunden sichtbar. Die MFA-Freigabe dauerte rund 2,8 Sekunden. Der Tunnel wurde geschlossen. Die Ursache des verzögerten Starts ist ungeklärt.
+
+Zwei vollständige Serien mit dem endgültigen Paket lieferten **zwölf von zwölf** vollständige Bilder (1280 × 720, jeweils 3.686.400 Bytes). Das Testprogramm forderte weniger als eine Millisekunde nach dem ersten Bild die Trennung an. Innerhalb der Serie startete es nach der Bestätigung sofort die nächste Verbindung im selben Backend. Jede Verbindung erhielt ihre eigene MFA-Freigabe.
+
+| Prüfung | Beobachtung |
+| --- | --- |
+| 0,5 Sekunden Nachlauf | 6/6 getrennt, Bestätigung spätestens nach 562 ms |
+| 15 Sekunden Nachlauf | 6/6 getrennt, Bestätigung spätestens nach 290 ms |
+| Backend-Eingabestrom bei laufender Verbindung geschlossen | Helfer nach 284 ms beendet, Gateway-Trennung bestätigt |
+| Interaktiver Tab über das Gateway | Ablehnung und Freigabe mit demselben Profil geprüft. Die wiederaufgenommene AD-Sitzung reagierte auf Eingaben und ließ sich trennen |
+| Direkter Tab nach dem Update | Ausschließlich TCP 3389, Eingabeprüfung und Trennung erfolgreich. Zwischen Klick und Beginn der TCP-Weiterleitung lagen einmal rund 29 Sekunden |
+
+Im Gateway-Gast blieben **keine neuen offenen Kanäle oder TCP-Verbindungen** zurück. Die sieben vorher dokumentierten Ports des Vorabstands waren weiter sichtbar. In beiden vollständigen Serien kam bei allen zwölf Kurzverbindungen das erste TCP-Abschlusssignal als RST+ACK vom Gateway-Gast. Die TCP-Vermittlung konnte nach dem Verbindungsende noch einzelne Datenblöcke von 24 bis 30 Bytes nicht zustellen. Die Messung belegt den Kanalabbau. Sie beweist weder einen beidseitigen FIN-Austausch noch den Empfang jeder verschlüsselten Abschlussnachricht.
+
+**Vergleich mit der veröffentlichten 1.1.5** – Auch hier griff einmal die 30-Sekunden-Frist bei der ersten Anmeldung. In zwei anschließenden Sechserserien trat der ursprünglich beobachtete dauerhafte Restkanal nicht erneut auf. In allen zwölf Messungen mit 1.1.5 kam die Trennbestätigung vor dem Prozessende, bei der endgültigen 1.1.6 in allen zwölf Messungen danach. Bei 1.1.5 sah das Gateway zuerst ein eingehendes FIN+ACK und sendete danach RST+ACK. Die Stichprobe zeigt den geänderten Ablauf und das Ergebnis unter diesen Laborbedingungen. Sie schließt sporadische Fehler in anderen Umgebungen nicht aus.
+
 ## Windows 1.1.5 am 17. Dezember 2026
 
 Geprüft wurde das signierte [Windows-x64-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.5) mit [diesem App-Quellstand](https://github.com/ST1CKEL/it-organizer-pro/tree/ce39164c7629f914ef3d301dc5d81e5f252ab9e5). Das ZIP hat den SHA-256-Wert `ac2a5cef69ba325d8062d5aec1283ef78d7b89543b6d4d8ac9fa289ad3bb11bd`. Alle zwölf Programmdateien bestanden den Vergleich mit den unsignierten Originalen sowie die Prüfung der Authenticode-Signaturen und RFC-3161-Zeitstempel. Minisign bestätigte ZIP und Prüfsummen.
