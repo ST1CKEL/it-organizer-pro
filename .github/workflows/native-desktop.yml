@@ -52,6 +52,7 @@ jobs:
           python native/tests/signpath_windows_test.py
           python native/tests/self_signed_windows_test.py
           python native/tests/kico_113_test.py
+          python native/tests/kico_bootstrap_test.py
       - name: Packaging regression checks
         run: |
           python native/tests/package_ci_test.py

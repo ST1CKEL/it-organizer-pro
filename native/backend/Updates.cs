@@ -27,6 +27,8 @@ public sealed class Updates
     public static string Feed => FeedFor(Current);
     static string FeedFor(string current) => $"{UpdateOrigin}/v1/tauri/{AppId}/{(Os == "macos" ? "darwin" : Os)}/{Arch}/{current}?channel=stable";
     internal static string Latest => $"{UpdateOrigin}/v1/apps/{AppId}/latest?os={Os}&arch={Arch}&channel=stable";
+    internal const int MaximumPackageBytes = 512 * 1024 * 1024;
+    internal static readonly TimeSpan DownloadIdleTimeout = TimeSpan.FromSeconds(90);
     public const string PublicKey = "RWSbjDZ6jskBvBmclv/BfBliaeYlXm2ViIplpmVO3lNQVMfSMEs7gZSg";
     public static readonly string Current = typeof(Updates).Assembly.GetName().Version!.ToString(3);
     readonly SemaphoreSlim gate = new(1);
@@ -34,37 +36,43 @@ public sealed class Updates
     readonly string installedVersion;
     readonly Func<HttpClient> createClient;
     readonly string publicKey;
+    readonly TimeSpan downloadIdleTimeout;
     sealed record SignedDigest(Ed25519PublicKeyParameters Key, byte[] Signature, string Comment);
     sealed record Package(string Version, string Url, string Sha256, int Size, SignedDigest Digest);
     Package? pending;
 
     public Updates(Workspace workspace) : this(workspace, Client, PublicKey) { }
 
-    internal Updates(Workspace? workspace, Func<HttpClient> createClient, string publicKey, string? installedVersion = null)
+    internal Updates(Workspace? workspace, Func<HttpClient> createClient, string publicKey,
+        string? installedVersion = null, TimeSpan? downloadIdleTimeout = null)
     {
         this.workspace = workspace;
         this.installedVersion = installedVersion ?? Current;
         this.createClient = createClient;
         this.publicKey = publicKey;
+        this.downloadIdleTimeout = downloadIdleTimeout ?? DownloadIdleTimeout;
     }
 
     static HttpClient Client() =>
         new(new HttpClientHandler { AllowAutoRedirect = false })
         {
-            Timeout = TimeSpan.FromMinutes(5),
+            // Metadata has a total deadline. Package reads have a renewable idle deadline.
+            Timeout = Timeout.InfiniteTimeSpan,
         };
 
-    static async Task<byte[]> Get(HttpClient client, string url, int max, CancellationToken token, string file)
+    static async Task<byte[]> Get(HttpClient client, string url, int max, CancellationToken token, string file,
+        Func<int, Task>? progress = null)
     {
         using var response = await client.GetAsync(
             url,
             HttpCompletionOption.ResponseHeadersRead,
             token
         );
-        return await Read(response, max, token, file);
+        return await Read(response, max, token, file, progress);
     }
 
-    static async Task<byte[]> Read(HttpResponseMessage response, int max, CancellationToken token, string file)
+    static async Task<byte[]> Read(HttpResponseMessage response, int max, CancellationToken token, string file,
+        Func<int, Task>? progress = null)
     {
         if ((int)response.StatusCode is >= 300 and < 400)
             throw new InvalidDataException(
@@ -78,10 +86,11 @@ public sealed class Updates
             );
         if (string.Equals(response.Content.Headers.ContentType?.MediaType, "text/html", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"kico-dev.de liefert für {file} eine Webseite. Der Update-Kanal ist nicht verfügbar.");
-        return await ReadBody(response.Content, max, token);
+        return await ReadBody(response.Content, max, token, progress);
     }
 
-    static async Task<byte[]> ReadBody(HttpContent content, int max, CancellationToken token)
+    static async Task<byte[]> ReadBody(HttpContent content, int max, CancellationToken token,
+        Func<int, Task>? progress = null)
     {
         if (content.Headers.ContentLength > max)
             throw new InvalidDataException("Download ist zu groß.");
@@ -94,6 +103,7 @@ public sealed class Updates
             if (result.Length + count > max)
                 throw new InvalidDataException("Download überschreitet das Größenlimit.");
             result.Write(buffer, 0, count);
+            if (progress != null) await progress((int)result.Length);
         }
         return result.ToArray();
     }
@@ -229,7 +239,7 @@ public sealed class Updates
             var sha256 = Api.S(artifact, "sha256");
             if (sha256.Length != 64 || !sha256.All(char.IsAsciiHexDigit)
                 || !artifact.TryGetProperty("size", out var size) || size.ValueKind != JsonValueKind.Number
-                || !size.TryGetInt32(out var length) || length is <= 0 or > 536870912)
+                || !size.TryGetInt32(out var length) || length is <= 0 or > MaximumPackageBytes)
                 throw new InvalidDataException("Größe oder Prüfsumme des Update-Pakets ist ungültig.");
             pending = new(version, url, sha256, length, digest);
             return new
@@ -247,17 +257,24 @@ public sealed class Updates
         }
     }
 
-    async Task<byte[]> VerifiedBytes(Package release)
+    async Task<byte[]> VerifiedBytes(Package release, Func<int, Task>? progress = null)
     {
         using var client = createClient();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-        var bytes = await Get(
-            client,
-            release.Url,
-            release.Size,
-            timeout.Token,
-            "das Update-Paket"
-        );
+        using var idle = new CancellationTokenSource(downloadIdleTimeout);
+        byte[] bytes;
+        try
+        {
+            bytes = await Get(client, release.Url, release.Size, idle.Token, "das Update-Paket", received =>
+            {
+                idle.Token.ThrowIfCancellationRequested();
+                idle.CancelAfter(downloadIdleTimeout);
+                return progress?.Invoke(received) ?? Task.CompletedTask;
+            });
+        }
+        catch (OperationCanceledException e) when (idle.IsCancellationRequested)
+        {
+            throw new TimeoutException("Der Update-Download wurde wegen ausbleibender Daten abgebrochen.", e);
+        }
         if (
             bytes.LongLength != release.Size
             || !Convert
@@ -274,7 +291,7 @@ public sealed class Updates
     // Both the in-app worker and the one-time 1.1.1 launcher authenticate the public offer
     // and its bytes here, in the same process that extracts and installs the package.
     internal static async Task InstallFromChannel(string frontendPath, string from, string to,
-        string? selectedHash, Func<Task> closeOldApp)
+        string? selectedHash, Func<Task> closeOldApp, Func<int, Task>? progress = null)
     {
         if (OperatingSystem.IsLinux())
         {
@@ -288,7 +305,7 @@ public sealed class Updates
         if (offer == null || offer.Version != to || (selectedHash != null
             && !selectedHash.Equals(offer.Sha256, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("Das ausgewählte Update wird im stabilen Kanal nicht mehr angeboten. Bitte die aktuelle Version auf kico-dev.de prüfen.");
-        var bytes = await channel.VerifiedBytes(offer);
+        var bytes = await channel.VerifiedBytes(offer, progress);
         if (OperatingSystem.IsLinux()) await LinuxUpdateInstaller.Install(frontendPath, bytes, from, to, closeOldApp);
         else await WindowsUpdateInstaller.Install(frontendPath, bytes, from, to, closeOldApp);
     }
@@ -323,9 +340,13 @@ public sealed class Updates
             var release =
                 pending ?? throw new InvalidOperationException("Zuerst nach Updates suchen.");
             var generation = workspace!.Generation;
-            var bytes = await VerifiedBytes(release);
-            if (!workspace.Unlocked || workspace.Generation != generation)
-                throw new InvalidOperationException("APP_LOCKED");
+            void CheckSession()
+            {
+                if (!workspace.Unlocked || workspace.Generation != generation)
+                    throw new InvalidOperationException("APP_LOCKED");
+            }
+            var bytes = await VerifiedBytes(release, _ => { CheckSession(); return Task.CompletedTask; });
+            CheckSession();
             CryptoStore.WriteAtomic(path, bytes);
             if (
                 !OperatingSystem.IsWindows()

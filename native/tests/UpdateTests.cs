@@ -25,6 +25,45 @@ internal static class UpdateTests
     static HttpResponseMessage JsonResponse(object data, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status) { Content = new StringContent(JsonSerializer.Serialize(data), Encoding.UTF8, "application/json") };
 
+    // Both the HTTP response and the worker's stdout can pause between short reads.
+    sealed class SlowStream(byte[] bytes, int chunk, bool stall = false) : MemoryStream(bytes)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
+        {
+            if (Position == Length) return 0;
+            await Task.Delay(stall && Position > 0 ? Timeout.Infinite : 45, token);
+            return await base.ReadAsync(buffer[..Math.Min(chunk, buffer.Length)], token);
+        }
+    }
+
+    static async Task WorkerProgress()
+    {
+        var idle = TimeSpan.FromMilliseconds(400);
+        var lines = string.Concat(Enumerable.Range(1, 9).Select(i => $"PROGRESS {i}\n")) + "READY\n";
+        using var slow = new StreamReader(new SlowStream(Encoding.UTF8.GetBytes(lines), 11));
+        using var reply = new StringWriter();
+        await DesktopUpdateWorker.WaitForReady(slow, reply, () => true, idle);
+        var expected = Enumerable.Repeat("CONTINUE", 9).Append("INSTALL");
+        if (!reply.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).SequenceEqual(expected))
+            throw new Exception("Worker did not wait for verified READY before authorizing installation");
+
+        using var stalled = new StreamReader(new SlowStream(Encoding.UTF8.GetBytes(lines), 11, stall: true));
+        await Fails(() => DesktopUpdateWorker.WaitForReady(stalled, TextWriter.Null, () => true, idle)
+            .WaitAsync(TimeSpan.FromSeconds(5)), "keinen Fortschritt");
+        foreach (var invalid in new[] { "1", "0", "-1", "536870913", "NaN" })
+        {
+            using var input = new StringReader($"PROGRESS 1\nPROGRESS {invalid}\nREADY\n");
+            await Fails(() => DesktopUpdateWorker.WaitForReady(input, TextWriter.Null, () => true, idle), "Ungültiger");
+        }
+
+        using var locked = new StringReader("PROGRESS 1\nREADY\n");
+        using var cancelled = new StringWriter();
+        int checks = 0;
+        await Fails(() => DesktopUpdateWorker.WaitForReady(locked, cancelled, () => ++checks == 1, idle), "APP_LOCKED");
+        if (cancelled.ToString() != $"CONTINUE{Environment.NewLine}CANCEL{Environment.NewLine}")
+            throw new Exception("Workspace changed while the worker was staging the release");
+    }
+
     public static async Task Run(string directory)
     {
         WindowsUpdatePackageTests.Run(directory);
@@ -70,6 +109,21 @@ internal static class UpdateTests
         var saved = JsonSerializer.SerializeToElement(await updates.Download(path));
         if (!saved.GetProperty("verified").GetBoolean() || !File.ReadAllBytes(path).SequenceEqual(bytes))
             throw new Exception("Native update download did not save authenticated bytes");
+
+        var slow = new Updates(workspace, () => new HttpClient(routes, disposeHandler: false), publicKey,
+            downloadIdleTimeout: TimeSpan.FromMilliseconds(400));
+        await slow.Check();
+        var slowPath = path + ".slow";
+        routes.Responses[url] = () => new(HttpStatusCode.OK) { Content = new StreamContent(new SlowStream(bytes, 1)) };
+        await slow.Download(slowPath);
+        if (!File.ReadAllBytes(slowPath).SequenceEqual(bytes))
+            throw new Exception("A slow, progressing update did not finish");
+        routes.Responses[url] = () => new(HttpStatusCode.OK) { Content = new StreamContent(new SlowStream(bytes, 1, stall: true)) };
+        await Fails(() => slow.Download(slowPath).WaitAsync(TimeSpan.FromSeconds(5)), "ausbleibender Daten");
+        if (!File.ReadAllBytes(slowPath).SequenceEqual(bytes))
+            throw new Exception("A stalled download replaced a verified update");
+        await WorkerProgress();
+        Console.WriteLine("PASS Kico slow downloads, stalled streams, worker progress and session approval");
 
         var altered = bytes.ToArray();
         altered[0] ^= 1;

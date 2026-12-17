@@ -8,7 +8,7 @@ Für Linux x64, Windows x64 und macOS ab Version 15 (Apple Silicon und Intel) gi
 
 **Direkt in 1.1.2 aktualisieren** — Sichere deinen Arbeitsbereich unter **Einstellungen → Sicherungen** und beende offene Sitzungen. Wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert das signierte Paket direkt an die App. Nach dem Neustart kannst du deinen bisherigen Arbeitsbereich entsperren.
 
-Wenn die passende Laufzeit fehlt, lädt die App einmalig rund 37 MB direkt von Microsoft in dein Benutzerprofil. Die App zeigt den Fortschritt an und wartet auch bei langsamen Verbindungen, solange Daten ankommen. Bei gesperrtem Zugriff auf `builds.dotnet.microsoft.com` installiere die Laufzeit vorab. Das erste KICO-Paket muss die bisherige 1.1.2 weiterhin innerhalb von fünf Minuten laden. [Hinweise zum automatischen Update](distribution/README.md#windows-x64-mit-rdp--113)
+Wenn die passende Laufzeit fehlt, lädt die App einmalig rund 37 MB direkt von Microsoft in dein Benutzerprofil. Die App zeigt den Fortschritt an und wartet auch bei langsamen Verbindungen, solange Daten ankommen. Bei gesperrtem Zugriff auf `builds.dotnet.microsoft.com` installiere die Laufzeit vorab. Die fünf Minuten der installierten 1.1.2 gelten nur noch für ein signiertes Startpaket von rund 527 kB. Der anschließende KICO-Download von rund 28 MB hat keine feste Gesamtdauer. [Hinweise zum automatischen Update](distribution/README.md#windows-x64-mit-rdp--113)
 
 **Manuelle Installation**
 
@@ -279,7 +279,7 @@ Unter **Einstellungen → App-Info → Nach Updates suchen** prüft die native A
 
 Bei einer neueren Version zeigt die App die Versionsnummer und die Release-Hinweise. Vor der Installation prüft sie Paketgröße, SHA-256 und die Minisign-Signatur mit dem eingebetteten Veröffentlichungsschlüssel. Die Signatur bindet das Archiv an Produkt, Version und Zielplattform.
 
-**Windows und Linux x64 ab 1.1.2.** Für den Wechsel auf die Windows-RDP-Ausgabe 1.1.3 zuerst den oben beschriebenen Assistenten verwenden. Offene Änderungen speichern und **Update installieren und neu starten** wählen. Die App schließt die laufenden Sitzungen. Der Updater ersetzt die Paketdateien im vorhandenen Programmordner und startet die App mit demselben Arbeitsbereich neu. Der Programmordner muss für den angemeldeten Benutzer beschreibbar sein.
+**Windows und Linux x64 ab 1.1.2.** Das automatische Windows-Update auf 1.1.3 mit RDP funktioniert direkt in der App. Offene Änderungen speichern und **Update installieren und neu starten** wählen. Die App schließt die laufenden Sitzungen. Der Updater ersetzt die Paketdateien im vorhandenen Programmordner und startet die App mit demselben Arbeitsbereich neu. Der Programmordner muss für den angemeldeten Benutzer beschreibbar sein.
 
 **Einmaliger Wechsel von Windows 1.1.1 auf 1.1.2.** Version 1.1.1 öffnen, offene Änderungen speichern und den signierten Update-Assistenten starten. Den angezeigten Programmpfad bestätigen. Der Assistent lädt und prüft das Release aus dem stabilen Kanal. [Update-Assistent für 1.1.1](https://download.kico-dev.de/it-organizer-pro/1.1.2/IT-Organizer-Update-1.1.2.exe)
 
