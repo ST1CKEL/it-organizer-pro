@@ -6,13 +6,15 @@
 
 [![IT-Organizer Pro im dunklen Modus mit Serververzeichnis, Zugängen und Wartungsnotiz. Alle Daten sind Beispiele.](pages/assets/serveransicht.webp)](pages/assets/serveransicht.webp)
 
-## Windows 1.1.5 mit integriertem RDP
+## Windows 1.1.6 mit integriertem RDP
 
-[Windows x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.5) · [Installation und Update von 1.1.4](native/README.md#windows-x64-mit-rdp--115)
+[Windows x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.6) · [Installation und Update von 1.1.4 oder 1.1.5](native/README.md#windows-x64-mit-rdp--116)
+
+**Neu in 1.1.6** – Beim Schließen eines RDP-Tabs trennt die App die Verbindung zum Server, bevor sie den Gateway-Tunnel schließt. Öffnest du denselben Eintrag sofort wieder, wartet die App auf das Ende der vorherigen Verbindung. Deine Programme auf dem Server können weiterlaufen. Um sie zu beenden, melde dich in Windows ab.
 
 **Vor dem Update** – Für RDP im Tab müssen Windows aktuelle Sperrinformationen für den Server und gegebenenfalls das RD-Gateway vorliegen. Bei Widerruf oder unbekanntem Status stoppt die Anmeldung auch mit gespeichertem Fingerabdruck. [Zertifikate vorbereiten und Fehler beheben](native/rdp/README.md#zertifikate-und-rd-gateway)
 
-**In 1.1.4 aktualisieren** – Sichere deinen Arbeitsbereich, schließe Sitzungen und wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert das vollständige Paket direkt. Ältere Versionen bieten zuerst die nötigen Zwischenschritte an. [Update und Signaturen](native/distribution/README.md#windows-x64-mit-rdp--115)
+**In 1.1.4 oder 1.1.5 aktualisieren** – Sichere deinen Arbeitsbereich, schließe Sitzungen und wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert das vollständige Paket direkt. Ältere Versionen bieten zuerst die nötigen Zwischenschritte an. [Update und Signaturen](native/distribution/README.md#windows-x64-mit-rdp--116)
 
 Auf dem Sperrbildschirm und der Startseite begleitet dich jetzt die Serverkatze Ping. Die Bewegungen kannst du in den Einstellungen reduzieren.
 

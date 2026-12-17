@@ -169,68 +169,77 @@ try
         if (healthCheck && OperatingSystem.IsLinux()) LinuxUpdateInstaller.ConfirmStartup();
         else if (healthCheck && OperatingSystem.IsWindows()) WindowsUpdateInstaller.ConfirmStartup();
     }
-    using var requests = new BoundedLineReader(Console.In, Protocol.NativeFrameLimit);
-    while (await requests.Read(CancellationToken.None) is { } line)
+    try
     {
-        using var request = JsonDocument.Parse(line);
-        var root = request.RootElement.Clone();
-        var method = Api.S(root, "method");
-        var orderedRequest = method.StartsWith("team-", StringComparison.Ordinal) && method != "team-select"
-            || workspace.Shared && method is not ("status" or "snapshot" or "lock" or "activity" or "ssh-io" or "vnc-io" or "ssh-resize"
-                or "remote-close" or "rdp-open" or "rdp-io" or "rdp-close" or "approve" or "revoke" or "team-select");
-        var concurrentControl = method is "team-select" or "approve";
-        // Network and read-only preview operations run concurrently. Mutations retain request order.
-        if (
-            orderedRequest || concurrentControl || method
-            is "ssh-open"
-                or "sftp"
-                or "device-unlock"
-                or "configure-device"
-                or "vnc-open"
-                or "rdp-open"
-                or "rdp-io"
-                or "host-scan"
-                or "ssh-test"
-                or "check-update"
-                or "download-update"
-                or "install-update"
-                or "mcp-test"
-                or "preview-backup"
-                or "preview-previous"
-                or "preview-import"
-        )
+        using var requests = new BoundedLineReader(Console.In, Protocol.NativeFrameLimit);
+        while (await requests.Read(CancellationToken.None) is { } line)
         {
-            if (operations.Count >= 6 && !concurrentControl)
+            using var request = JsonDocument.Parse(line);
+            var root = request.RootElement.Clone();
+            var method = Api.S(root, "method");
+            var orderedRequest = method.StartsWith("team-", StringComparison.Ordinal) && method != "team-select"
+                || workspace.Shared && method is not ("status" or "snapshot" or "lock" or "activity" or "ssh-io" or "vnc-io" or "ssh-resize"
+                    or "remote-close" or "rdp-open" or "rdp-io" or "rdp-close" or "approve" or "revoke" or "team-select");
+            var concurrentControl = method is "team-select" or "approve" or "rdp-close";
+            // Network and read-only preview operations run concurrently. Mutations retain request order.
+            if (
+                orderedRequest || concurrentControl || method
+                is "ssh-open"
+                    or "sftp"
+                    or "device-unlock"
+                    or "configure-device"
+                    or "vnc-open"
+                    or "rdp-open"
+                    or "rdp-io"
+                    or "host-scan"
+                    or "ssh-test"
+                    or "check-update"
+                    or "download-update"
+                    or "install-update"
+                    or "mcp-test"
+                    or "preview-backup"
+                    or "preview-previous"
+                    or "preview-import"
+            )
             {
-                Send(
-                    Json.Write(
-                        new
-                        {
-                            id = root.GetProperty("id"),
-                            ok = false,
-                            error = "Zu viele laufende Netzwerkvorgänge.",
-                        }
-                    )
-                );
-                continue;
+                if (operations.Count >= 6 && !concurrentControl)
+                {
+                    Send(
+                        Json.Write(
+                            new
+                            {
+                                id = root.GetProperty("id"),
+                                ok = false,
+                                error = "Zu viele laufende Netzwerkvorgänge.",
+                            }
+                        )
+                    );
+                    continue;
+                }
+                var generation = workspace.Generation;
+                var previous = ordered;
+                // Reserve the desktop before reading a possible immediate rdp-close.
+                var task = method is "rdp-open" or "rdp-io" or "rdp-close"
+                    ? Respond(root, generation)
+                    : Task.Run(async () => { if (orderedRequest) await previous; await Respond(root, generation); });
+                if (orderedRequest) ordered = task;
+                // Disconnects are tracked by RdpSessions.Drain and must not
+                // consume the network slots still needed by other desktops.
+                if (method == "rdp-close") continue;
+                var job = Guid.NewGuid();
+                operations[job] = task;
+                _ = task.ContinueWith(completed => operations.TryRemove(job, out var removed));
             }
-            var job = Guid.NewGuid();
-            var generation = workspace.Generation;
-            var previous = ordered;
-            // Reserve the desktop before reading a possible immediate rdp-close.
-            var task = method is "rdp-open" or "rdp-io"
-                ? Respond(root, generation)
-                : Task.Run(async () => { if (orderedRequest) await previous; await Respond(root, generation); });
-            if (orderedRequest) ordered = task;
-            operations[job] = task;
-            _ = task.ContinueWith(completed => operations.TryRemove(job, out var removed));
+            else
+                await Respond(root);
         }
-        else
-            await Respond(root);
     }
-    workspace.Lock();
-    stop.Cancel();
-    await ticker;
+    finally
+    {
+        workspace.Lock();
+        stop.Cancel();
+        await Task.WhenAll(ticker, workspace.Rdp.Drain());
+    }
 }
 catch (Exception e)
 {

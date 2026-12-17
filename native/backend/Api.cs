@@ -722,7 +722,7 @@ public sealed class Api(Workspace workspace)
             case "rdp-io":
                 return await Workspace.Rdp.Io(a);
             case "rdp-close":
-                return Workspace.Rdp.Close(a);
+                return await Workspace.Rdp.Close(a);
             case "vnc-open":
                 return await Workspace.Connected(S(a, "id"), "VNC", Remote.OpenVnc(a));
             case "vnc-io":

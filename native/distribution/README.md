@@ -1,22 +1,22 @@
 # Verteilung und Updates
 
-## Windows x64 mit RDP · 1.1.5
+## Windows x64 mit RDP · 1.1.6
 
-**Update in der App.** Sichere den Arbeitsbereich, speichere Änderungen und beende offene Verbindungen. Wähle in 1.1.4 **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. Entsperre nach dem Neustart deinen Arbeitsbereich und kontrolliere die Version unter **App-Info**. Der Programmordner muss beschreibbar sein. Frühere Versionen erhalten nacheinander die benötigten Zwischenschritte über 1.1.3 und 1.1.4. Nach jedem Neustart erneut suchen.
+**Update in der App.** Sichere den Arbeitsbereich, speichere Änderungen und beende offene Verbindungen. Wähle in 1.1.4 oder 1.1.5 **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. Entsperre nach dem Neustart deinen Arbeitsbereich und kontrolliere die Version unter **App-Info**. Der Programmordner muss beschreibbar sein. Frühere Versionen erhalten nacheinander die benötigten Zwischenschritte über 1.1.3 und 1.1.4. Nach jedem Neustart erneut suchen.
 
-**Neuinstallation.** Das vollständige [GitHub-ZIP](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.5) und das [KICO-ZIP](https://download.kico-dev.de/it-organizer-pro/1.1.5/IT-Organizer-Pro-1.1.5-windows-x86_64.zip) sind bytegleich. In einen leeren Ordner entpacken und `windows-x64/IT-Organizer-Pro/IT-Organizer-Pro.exe` starten. Die App verwendet eine installierte .NET 10 Runtime x64 ab 10.0.16 innerhalb der 10.0-Reihe oder die geprüfte Laufzeit im Benutzerprofil. Fehlen beide, lädt sie rund 37 MB direkt von Microsoft und prüft das Archiv und alle 193 Dateien. Die Laufzeit wird dabei nur für dieses Benutzerkonto eingerichtet.
+**Neuinstallation.** Das vollständige [GitHub-ZIP](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.6) und das [KICO-ZIP](https://download.kico-dev.de/it-organizer-pro/1.1.6/IT-Organizer-Pro-1.1.6-windows-x86_64.zip) sind bytegleich. In einen leeren Ordner entpacken und `windows-x64/IT-Organizer-Pro/IT-Organizer-Pro.exe` starten. Die App verwendet eine installierte .NET 10 Runtime x64 ab 10.0.16 innerhalb der 10.0-Reihe oder die geprüfte Laufzeit im Benutzerprofil. Fehlen beide, lädt sie rund 37 MB direkt von Microsoft und prüft das Archiv und alle 193 Dateien. Die Laufzeit wird dabei nur für dieses Benutzerkonto eingerichtet.
 
 **Wichtig für RDP im Tab** – Bereite vor dem Wechsel die [Zertifikate und aktuellen Sperrlisten](../rdp/README.md#zertifikate-und-rd-gateway) für Zielserver und Gateway vor. Ein Fingerabdruck kann einen fehlenden oder ungültigen Nachweis nicht ersetzen. Der Sperrbildschirm und die Startseite enthalten die neue Serverkatze Ping.
 
 ### Langsame Verbindungen und Abbruch
 
-- Ab 1.1.4 erhält die App direkt das vollständige [Windows-Paket mit Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.5/SHA256SUMS). Für 1.1.5 gibt es kein separates Startpaket.
+- Ab 1.1.4 erhält die App direkt das vollständige [Windows-Paket mit Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.6/SHA256SUMS). Für 1.1.6 gibt es kein separates Startpaket.
 
 - Die installierte 1.1.3 begrenzt den ersten Paketdownload auf fünf Minuten. Deshalb liefert KICO bei diesem Wechsel zuerst ein signiertes Startpaket von 583.319 Bytes. Sollte bereits das scheitern, das vollständige ZIP für die Neuinstallation verwenden.
 - Das Hauptpaket lädt anschließend ohne feste Gesamtdauer. Windows zeigt den Fortschritt an. Nach 90 Sekunden ohne Daten endet der Versuch. Bei Abbruch öffnet sich die geprüfte Sicherung von 1.1.3. Bei einem Fehler erscheint zuerst ein Hinweis. Mit **OK** öffnest du die Sicherung. Schließe diese und starte die App am bisherigen Ort, um den Download von vorn zu beginnen.
 - Ab 1.1.4 entfällt auch für den ersten Paketdownload die feste Gesamtdauer. Ankommende Daten erneuern die 90 Sekunden für den Empfang. Wachsende Bytezähler erneuern die Wartezeit von 150 Sekunden für den Updateprozess. Die Katalogprüfung hat weiterhin 25 Sekunden Zeit. Nur ein vollständig geprüftes Paket und ein unverändert entsperrter Arbeitsbereich erlauben die Installation.
 
-### Pakete und Signaturen für 1.1.4 und 1.1.5
+### Pakete und Signaturen ab 1.1.4
 
 | Paket | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -27,11 +27,11 @@
 Für eine manuelle Prüfung das vollständige ZIP und die zugehörige `.zip.minisig` zusammen herunterladen. In PowerShell mit [Minisign](https://jedisct1.github.io/minisign/) prüfen.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\IT-Organizer-Pro-1.1.5-windows-x86_64.zip
-minisign -VH -P RWSbjDZ6jskBvBmclv/BfBliaeYlXm2ViIplpmVO3lNQVMfSMEs7gZSg -m IT-Organizer-Pro-1.1.5-windows-x86_64.zip
+Get-FileHash -Algorithm SHA256 .\IT-Organizer-Pro-1.1.6-windows-x86_64.zip
+minisign -VH -P RWSbjDZ6jskBvBmclv/BfBliaeYlXm2ViIplpmVO3lNQVMfSMEs7gZSg -m IT-Organizer-Pro-1.1.6-windows-x86_64.zip
 ```
 
-Der signierte Kommentar lautet `it-organizer-pro 1.1.5 windows x86_64`. Die sechs EXE-Dateien und sechs DLLs tragen Authenticode-Signaturen mit RFC-3161-Zeitstempeln. Das selbst ausgestellte Herausgeberzertifikat hat den SHA-256-Fingerabdruck `9975d603f4b1dd1acea832c643bbf4b5f5dc9e8db695f10cdc49bd181b6cc611`. Windows kann vor einem unbekannten Herausgeber warnen. Das Zertifikat nicht als Stammzertifizierungsstelle installieren.
+Der signierte Kommentar lautet `it-organizer-pro 1.1.6 windows x86_64`. Die sechs EXE-Dateien und sechs DLLs tragen Authenticode-Signaturen mit RFC-3161-Zeitstempeln. Das selbst ausgestellte Herausgeberzertifikat hat den SHA-256-Fingerabdruck `9975d603f4b1dd1acea832c643bbf4b5f5dc9e8db695f10cdc49bd181b6cc611`. Windows kann vor einem unbekannten Herausgeber warnen. Das Zertifikat nicht als Stammzertifizierungsstelle installieren.
 
 ### Nachbau von 1.1.5
 

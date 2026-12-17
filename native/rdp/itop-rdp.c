@@ -743,8 +743,16 @@ int main(int argc, char **argv)
     else if (header(READY, rdp->context->gdi->width, rdp->context->gdi->height) && fflush(output) == 0)
         run(session);
     fflush(output);
-    if (active)
-        (void)freerdp_disconnect(rdp);
+    int result = EXIT_SUCCESS;
+    if (active) {
+        /* FreeRDP 3 sends the user-requested MCS Disconnect Provider Ultimatum
+         * only for a locally cancelled connection. Notify the target through
+         * the still-open gateway before releasing either TLS transport. */
+        if (!session->error && !freerdp_abort_connect_context(rdp->context))
+            result = EXIT_FAILURE;
+        if (!freerdp_disconnect(rdp))
+            result = EXIT_FAILURE;
+    }
     freerdp_context_free(rdp);
 #ifdef ITOP_RDP_DISP
     DeleteCriticalSection(&display_lock);
@@ -754,5 +762,5 @@ int main(int argc, char **argv)
 #ifdef _WIN32
     WSACleanup();
 #endif
-    return 0;
+    return result;
 }

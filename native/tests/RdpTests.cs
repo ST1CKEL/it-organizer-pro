@@ -82,7 +82,19 @@ internal static class RdpTests
             var flags = input.ReadUInt16();
             var a = input.ReadUInt16();
             var b = input.ReadUInt16();
-            if (kind == 4) return;
+            if (kind == 4)
+            {
+                if (fields[0] == "failed.example") Environment.ExitCode = 1;
+                if (fields[0] == "stuck.example") Thread.Sleep(TimeSpan.FromSeconds(20));
+                if (fields[0] == "slow.example")
+                {
+                    File.WriteAllText("closing", "ok");
+                    if (!SpinWait.SpinUntil(() => File.Exists("release"), TimeSpan.FromSeconds(8))) return;
+                }
+                if (fields[0] is "slow.example" or "drawing.example" or "shutdown.example")
+                    File.WriteAllText(fields[0] + ".closed", "ok");
+                return;
+            }
             if (kind is 1 or 2 or 3)
             {
                 if ((kind, flags, a, b) is not ((1, 2048, 1, 0) or (2, 32768, 42, 0) or (3, 0, 252, 0))) return;
@@ -98,6 +110,15 @@ internal static class RdpTests
                 continue;
             }
             if (flags == 1) frame = true;
+            if (fields[0] == "drawing.example")
+            {
+                Header(2, 512, 512);
+                File.WriteAllText("drawing", "ok");
+                if (!SpinWait.SpinUntil(() => File.Exists("draw"), TimeSpan.FromSeconds(8))) return;
+                output.Write(new byte[512 * 512 * 4]);
+                output.Flush();
+                continue;
+            }
             if (fields[0] == "big.example") { Header(2, 4000, 2000); return; }
             if (fields[0] == "disconnect.example") return;
             if (!frame) { Header(3); continue; }
@@ -141,6 +162,13 @@ internal static class RdpTests
                 await api.Call(method, JsonSerializer.SerializeToElement(args, Json.Options)), Json.Options);
             Task<JsonElement> Open(string id) => Call("rdp-open", new { id, username = "manual", password = "once" });
             Task<JsonElement> Io(string sessionId) => Call("rdp-io", new { sessionId });
+            Task<JsonElement> Close(string sessionId) => Call("rdp-close", new { sessionId });
+            string Marker(string name) => Path.Combine(root, name);
+            async Task WaitForMarker(string name)
+            {
+                for (int i = 0; i < 250 && !File.Exists(Marker(name)); ++i) await Task.Delay(20);
+                Check(File.Exists(Marker(name)), $"worker reached {name}");
+            }
             static string Token(JsonElement reply) => reply.GetProperty("sessionId").GetString()!;
             var target = new Server { Id = "desktop", Name = "Target", Host = "desktop.example", Protocol = "RDP", User = "fallback" };
             var gateway = new Server { Id = "gateway", Name = "Gateway", Host = "gateway.example", Protocol = "HTTPS", Port = 4443, Role = "RD-Gateway" };
@@ -148,7 +176,8 @@ internal static class RdpTests
             workspace.Change(d =>
             {
                 d.Servers.AddRange([target, gateway]);
-                foreach (var name in new[] { "hang", "big", "disconnect", "one", "two", "three", "four", "five", "six", "seven" })
+                foreach (var name in new[] { "hang", "big", "disconnect", "slow", "drawing", "shutdown", "stuck", "failed",
+                    "one", "two", "three", "four", "five", "six", "seven" })
                     d.Servers.Add(new() { Id = name, Name = name, Host = name + ".example", Protocol = "RDP" });
                 d.Credentials.Add(new() { Id = "login", ServerId = target.Id, Name = "RDP login", Username = @"DOMAIN\müller", Secret = "Test🔒" });
                 d.Credentials.Add(new() { Id = "gw-login", ServerId = gateway.Id, Name = "Gateway login", Username = "gateway-user", Secret = "another-test-secret" });
@@ -258,17 +287,67 @@ internal static class RdpTests
             Check(workspace.Clone().Servers[0].Rdp is null, "generic server edits cannot reinstall a stale profile");
             await Reject(Io(Token(await Open("big"))), "oversized worker frame");
             await Reject(Io(Token(await Open("disconnect"))), "worker disconnect");
+
+            var slow = Token(await Open("slow"));
+            await Io(slow);
+            var slowClose = Close(slow);
+            await WaitForMarker("closing");
+            var beforeReopen = made;
+            var reopening = Open("slow");
+            await Task.Delay(450); // deliberately longer than the old forced-kill deadline
+            Check(!slowClose.IsCompleted && !reopening.IsCompleted && made == beforeReopen,
+                "reconnect waits for the previous worker without a second login");
+            await Reject(Io(slow), "old token revoked while transport drains");
+            File.WriteAllText(Marker("release"), "ok");
+            Check((await slowClose).GetBoolean() && File.Exists(Marker("slow.example.closed")),
+                "close replies after the worker completed its disconnect");
+            var reopened = Token(await reopening);
+            Check(reopened != slow && !(await Close(slow)).GetBoolean(), "old close cannot terminate the new session");
+            await Io(reopened);
+            await Close(reopened);
+
+            var drawing = Token(await Open("drawing"));
+            var pendingFrame = Io(drawing);
+            await WaitForMarker("drawing");
+            var pendingClose = Close(drawing);
+            Check(!pendingClose.IsCompleted, "closing waits for the in-flight frame reader");
+            File.WriteAllText(Marker("draw"), "ok");
+            await Reject(pendingFrame, "closed tab discards the in-flight image");
+            Check((await pendingClose).GetBoolean() && File.Exists(Marker("drawing.example.closed")),
+                "frame larger than the pipe drains before graceful close");
+
+            var stuck = Token(await Open("stuck"));
+            var timeoutClose = Close(stuck);
+            var queued = Open("stuck");
+            var other = Token(await Open("shutdown"));
+            await Io(other);
+            Check(!timeoutClose.IsCompleted, "unrelated tab remains usable during disconnect");
+            await Reject(timeoutClose, "unresponsive worker has a bounded fallback and reports failed disconnect");
+            await Reject(queued, "queued reconnect stops after failed disconnect");
+            await Reject(Close(Token(await Open("failed"))), "worker exit failure is reported");
+            workspace.Lock();
+            await Reject(Io(other), "lock invalidates session before waiting for shutdown");
+            await workspace.Rdp.Drain().WaitAsync(TimeSpan.FromSeconds(5));
+            Check(File.Exists(Marker("shutdown.example.closed")), "shutdown drains active and already closing workers");
+            workspace.Unlock(Master, false);
+
             var open = await Task.WhenAll(new[] { "one", "two", "three", "four", "five", "six" }.Select(Open));
             await Reject(Open("seven"), "six concurrent sessions");
             Check((await Call("rdp-close", new { id = "one" })).GetBoolean(), "close by server after connect");
             await Reject(Io(Token(open[0])), "closed session");
             await Call("archive-server", new { id = "two" });
             await Reject(Io(Token(open[1])), "archiving invalidates an active target");
+            var interrupted = Open("hang");
+            await WaitForMarker("connecting");
+            Check((await Call("rdp-close", new { id = "hang" })).GetBoolean(), "close waits for interrupted login");
+            await Reject(interrupted, "interrupted login cannot publish a session");
+            File.Delete(Marker("connecting"));
             var opening = Open("hang");
             for (int i = 0; i < 250 && !File.Exists(Path.Combine(root, "connecting")); i++) await Task.Delay(20);
             Check(File.Exists(Path.Combine(root, "connecting")), "worker is blocked connecting");
             workspace.Lock();
             await Reject(opening, "locking interrupts a blocked connection");
+            await workspace.Rdp.Drain().WaitAsync(TimeSpan.FromSeconds(5));
             workspace.Unlock(Master, false);
             await Reject(Io(Token(open[2])), "unlock does not revive other desktops");
         }

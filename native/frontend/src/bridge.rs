@@ -253,7 +253,9 @@ impl Drop for Bridge {
         // Closing the request channel closes stdin: the backend revokes grants on EOF.
         let (replacement, _) = mpsc::channel();
         drop(std::mem::replace(&mut self.tx, replacement));
-        for _ in 0..20 {
+        // The backend drains all RDP transports in parallel on EOF. Allow
+        // its three-second shutdown deadline and process cleanup to finish.
+        for _ in 0..100 {
             if self.child.try_wait().ok().flatten().is_some() {
                 return;
             }

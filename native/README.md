@@ -4,17 +4,19 @@ C#/.NET 10 enthält die Daten- und Sicherheitslogik. Rust/egui stellt die native
 
 Für Linux x64, Windows x64 und macOS ab Version 15 (Apple Silicon und Intel) gibt es fertige Desktop-Pakete. Im Downloadkatalog stehen die stabilen Versionen je Plattform. Die Mac-Apps tragen eine Ad-hoc-Signatur und werden ohne Apple-Notarisierung angeboten. [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) · [Prüfsummen und Plattformtests](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/distribution/README.md)
 
-## Windows x64 mit RDP · 1.1.5
+## Windows x64 mit RDP · 1.1.6
+
+**Neu in 1.1.6** – Beim Schließen eines RDP-Tabs trennt die App die Verbindung zum Server, bevor sie den Gateway-Tunnel schließt. Öffnest du denselben Eintrag sofort wieder, wartet die App auf das Ende der vorherigen Verbindung. Deine Programme auf dem Server können weiterlaufen. Um sie zu beenden, melde dich in Windows ab.
 
 **Vor dem Update** – Windows braucht für interne RDP-Sitzungen aktuelle Sperrinformationen für beide Endpunkte und die ausstellenden Zwischenzertifikate. Bei widerrufenen oder nicht prüfbaren Zertifikaten stoppt die App die Verbindung zum betroffenen Endpunkt. Auch ein gespeicherter Fingerabdruck erlaubt keine Ausnahme. [Voraussetzungen und Abhilfe](rdp/README.md#zertifikate-und-rd-gateway)
 
-**In 1.1.4 aktualisieren** – Sichere deinen Arbeitsbereich unter **Einstellungen → Sicherungen** und beende offene Sitzungen. Wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert 1.1.5 ohne separaten Assistenten. Solange Daten ankommen, läuft der Paketdownload ohne feste Gesamtdauer. Prüfe nach dem Neustart unter **App-Info**, ob 1.1.5 angezeigt wird. Bei älteren Versionen die angebotenen Zwischenschritte einzeln installieren und erneut nach Updates suchen.
+**In 1.1.4 oder 1.1.5 aktualisieren** – Sichere deinen Arbeitsbereich unter **Einstellungen → Sicherungen** und beende offene Sitzungen. Wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert 1.1.6 ohne separaten Assistenten. Solange Daten ankommen, läuft der Paketdownload ohne feste Gesamtdauer. Prüfe nach dem Neustart unter **App-Info**, ob 1.1.6 angezeigt wird. Bei älteren Versionen die angebotenen Zwischenschritte einzeln installieren und erneut nach Updates suchen.
 
-**Neu installieren** – Lade das [vollständige Windows-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.5) herunter und entpacke es in einen leeren, beschreibbaren Ordner. Starte unter `windows-x64/IT-Organizer-Pro` die Datei `IT-Organizer-Pro.exe`. Lass alle Dateien zusammen. Das Paket enthält FreeRDP und WinPR 3.34.2 sowie OpenSSL 3.5.10 LTS. Per Doppelklick auf einen RDP-Server oder über **RDP-Schnellverbindung** öffnet sich die Sitzung in einem Tab.
+**Neu installieren** – Lade das [vollständige Windows-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.6) herunter und entpacke es in einen leeren, beschreibbaren Ordner. Starte unter `windows-x64/IT-Organizer-Pro` die Datei `IT-Organizer-Pro.exe`. Lass alle Dateien zusammen. Das Paket enthält FreeRDP und WinPR 3.34.2 sowie OpenSSL 3.5.10 LTS. Per Doppelklick auf einen RDP-Server oder über **RDP-Schnellverbindung** öffnet sich die Sitzung in einem Tab.
 
 Die App nutzt eine installierte [.NET 10 Runtime für Windows x64](https://dotnet.microsoft.com/de-de/download/dotnet/10.0) ab 10.0.16 innerhalb der 10.0-Reihe oder die geprüfte Laufzeit im Benutzerprofil. Fehlen beide, lädt sie einmalig rund 37 MB direkt von Microsoft. Bei gesperrtem Zugriff auf `builds.dotnet.microsoft.com` installiere die Laufzeit vorab.
 
-Der Herausgeber verwendet ein selbst ausgestelltes Authenticode-Zertifikat. Windows kann eine Warnung zum unbekannten Herausgeber anzeigen. Vor dem Ausführen die [Signaturhinweise und Prüfsummen](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.1.5/native/distribution/README.md) beachten. Bei abweichenden Werten abbrechen.
+Der Herausgeber verwendet ein selbst ausgestelltes Authenticode-Zertifikat. Windows kann eine Warnung zum unbekannten Herausgeber anzeigen. Vor dem Ausführen die [Signaturhinweise und Prüfsummen](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.1.6/native/distribution/README.md) beachten. Bei abweichenden Werten abbrechen.
 
 ## Weitere Plattformen und bisherige Prüfstände
 

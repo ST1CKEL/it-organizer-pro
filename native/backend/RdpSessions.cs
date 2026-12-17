@@ -14,6 +14,9 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
     const int MaxField = 65_536;
     readonly object gate = new();
     readonly Dictionary<string, Session> sessions = [];
+    // A disconnected tab loses its token immediately. Keep its process tracked
+    // until the transport has closed, including across lock and backend EOF.
+    readonly Dictionary<string, Task<bool>> closing = [];
     readonly Dictionary<string, Challenge> challenges = [];
     sealed record Challenge(string Fingerprint, string Binding, long Expires);
     // Only the private desktop bridge opts into a raw payload after the JSON line.
@@ -34,6 +37,7 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
         internal bool HasFrame;
         internal string? Login, GatewayLogin;
         internal bool Busy = true;
+        internal TaskCompletionSource? PipeReleased;
     }
 
     internal static string WorkerPath => Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "itop-rdp.exe" : "itop-rdp");
@@ -111,44 +115,83 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
     }
 
-    static async Task Finish(Process process)
+    static async Task<bool> Finish(Process process, Task pipeReleased, bool connected)
     {
         using (process)
-        using (var deadline = new CancellationTokenSource(300))
+        using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
         using (deadline.Token.Register(() => Kill(process)))
         {
             try
             {
-                await process.StandardInput.BaseStream.WriteAsync(new byte[] { 4, 0, 0, 0, 0, 0, 0, 0 });
-                await process.WaitForExitAsync();
+                // The in-flight reader must consume the whole frame. Otherwise the
+                // worker can block on stdout before seeing the disconnect command.
+                await pipeReleased.WaitAsync(deadline.Token);
+                if (connected && !process.HasExited)
+                    await process.StandardInput.BaseStream.WriteAsync(new byte[] { 4, 0, 0, 0, 0, 0, 0, 0 }, deadline.Token);
+                await process.WaitForExitAsync(deadline.Token);
+                return !deadline.IsCancellationRequested && (!connected || process.ExitCode == 0);
             }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException) { Kill(process); }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException)
+            {
+                Kill(process);
+                try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromMilliseconds(500)); }
+                catch (Exception wait) when (wait is InvalidOperationException or TimeoutException) { }
+                return false;
+            }
         }
     }
 
-    // Only the active reader disposes a busy worker. Killing it interrupts blocked
-    // anonymous pipe reads even on platforms without cancellable pipe handles.
-    void Stop(Session s, bool graceful = false)
+    // Called with gate held. Never wait for pipe or transport I/O under this lock.
+    void Stop(Session s)
     {
         if (sessions.GetValueOrDefault(s.Id) != s) return;
         sessions.Remove(s.Id);
         if (s.Worker is not { } process) return;
-        if (s.Busy) Kill(process);
-        else if (graceful) _ = Task.Run(() => Finish(process));
-        else { Kill(process); process.Dispose(); }
+        // A worker still authenticating cannot read commands. Interrupt the
+        // handshake and wait for Open to release its pipe before disposing it.
+        bool connected = s.Width != 0;
+        if (!connected) Kill(process);
+        if (s.Busy) s.PipeReleased = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        closing.Add(s.Id, Task.Run(async () =>
+        {
+            try { return await Finish(process, s.PipeReleased?.Task ?? Task.CompletedTask, connected); }
+            finally { lock (gate) closing.Remove(s.Id); }
+        }));
     }
 
-    internal bool Close(JsonElement args)
+    void ReleaseAndStop(Session s)
     {
+        lock (gate)
+        {
+            s.Busy = false;
+            s.PipeReleased?.TrySetResult();
+            Stop(s);
+        }
+    }
+
+    static InvalidOperationException DisconnectFailed() =>
+        new("Das RDP-Modul konnte die Verbindung nicht regulär trennen. Bitte den Sitzungsstatus am Server prüfen.");
+
+    internal async Task<bool> Close(JsonElement args)
+    {
+        Task<bool> stopped;
         lock (gate)
         {
             var s = args.TryGetProperty("sessionId", out _)
                 ? sessions.Values.FirstOrDefault(x => x.Token == Api.S(args, "sessionId"))
                 : sessions.GetValueOrDefault(Api.S(args, "id"));
             if (s is null) return false;
-            Stop(s, graceful: true);
-            return true;
+            Stop(s);
+            stopped = closing.GetValueOrDefault(s.Id, Task.FromResult(true));
         }
+        if (!await stopped)
+            throw DisconnectFailed();
+        return true;
+    }
+
+    internal Task Drain()
+    {
+        lock (gate) return Task.WhenAll(closing.Values);
     }
 
     internal void StopAll()
@@ -309,12 +352,13 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
     {
         var id = Api.S(args, "id");
         var s = new Session(id, Api.B(args, "quick"), args.TryGetProperty("layout", out _));
-        workspace.Read(d =>
+        var previousClose = workspace.Read(d =>
         {
             lock (gate)
             {
                 if (sessions.ContainsKey(id)) throw new InvalidOperationException("RDP-Verbindung bereits geöffnet.");
-                if (sessions.Count >= MaxSessions) throw new InvalidOperationException("Höchstens sechs gleichzeitige RDP-Sitzungen.");
+                if (!closing.ContainsKey(id) && sessions.Keys.Union(closing.Keys).Count() >= MaxSessions)
+                    throw new InvalidOperationException("Höchstens sechs gleichzeitige RDP-Sitzungen.");
                 if (s.Quick) _ = QuickRoute(d, args, id);
                 else if (!d.Servers.Any(server => server.Id == id && server.Protocol == "RDP" && !server.Archived))
                     throw new InvalidOperationException("Einen aktiven RDP-Server auswählen.");
@@ -327,12 +371,13 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
                 }
                 challenges.Remove(id);
                 sessions.Add(id, s);
-                return true;
+                return closing.GetValueOrDefault(id, Task.FromResult(true));
             }
         });
         try
         {
             await Task.Yield();
+            if (!await previousClose) throw DisconnectFailed();
             await workspace.VerifyTeamAccess();
             var (binding, bytes) = workspace.Read(d =>
             {
@@ -388,10 +433,7 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
         catch (IOException) { throw Stale(); }
         finally
         {
-            lock (gate)
-            {
-                if (s.Busy) { Stop(s); s.Worker?.Dispose(); }
-            }
+            if (s.Width == 0) ReleaseAndStop(s);
         }
     }
 
@@ -439,6 +481,7 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
             s.Busy = true;
         }
         bool complete = false;
+        byte[] pixels = [];
         try
         {
             await Task.Yield();
@@ -463,7 +506,6 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
                     throw new InvalidDataException("Ungültiger RDP-Bildausschnitt.");
             }
             else if (kind == 2) { patchWidth = (int)a; patchHeight = (int)b; }
-            byte[] pixels = [];
             if (kind is 2 or 6)
             {
                 pixels = new byte[checked(patchWidth * patchHeight * 4)];
@@ -485,7 +527,11 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
         finally
         {
             CryptographicOperations.ZeroMemory(events);
-            if (!complete) lock (gate) { Stop(s); s.Worker?.Dispose(); }
+            if (!complete)
+            {
+                CryptographicOperations.ZeroMemory(pixels);
+                ReleaseAndStop(s);
+            }
         }
     }
 }
