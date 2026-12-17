@@ -141,7 +141,9 @@ def guard(dll=False):
                 '-nostdlib',
                 '-s',
                 *define,
-                '-shared' if dll else '-mwindows',
+                # MinGW derives a DLL's default image base from its absolute
+                # output path. Pin the released value across temporary trees.
+                *(['-shared', '-Wl,--image-base,0x257ed0000'] if dll else ['-mwindows']),
                 f'-Wl,--no-insert-timestamp,-e,{entry}',
                 'guard.c',
                 obj,
