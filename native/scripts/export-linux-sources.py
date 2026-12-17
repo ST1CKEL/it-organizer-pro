@@ -19,7 +19,9 @@ PREFIX = 'IT-Organizer-Frontend-sources'
 # Review new modules before including them. Never archive target/, developer config or the checkout.
 MODULES = """
 branding bridge collection_ui commands comparison_ui design design/icons dialog_ui directory_actions
-documentation_ui fonts forms home_ui import_ui inventory_ui lock_ui main maintenance navigation
+documentation_ui fonts forms home_ui import_ui inventory_ui
+kico_recovery kico_runtime kico_start kico_upgrade
+lock_ui main maintenance navigation
 preferences preview_ui rdp rdp_import rdp_record rdp_split rdp_tabs read_access remote_tabs search server_list session_manager settings_ui
 system_appearance tab_organization team_ui terminal ui_command_test ui_comparison_test ui_large_rpc_test ui_live_test
 ui_lock_test ui_team_live ui_team_test ui_test ui_theme_test vault_tools vault_ui vnc_pointer

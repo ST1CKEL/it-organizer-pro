@@ -33,6 +33,12 @@ class SourceExportTests(unittest.TestCase):
         groups = [{'scope': 'shared', 'sha256': {name: ''}}]
         self.put('scripts/artwork-evidence.json', json.dumps({'groups': groups}).encode())
 
+    def test_real_frontend_matches_the_reviewed_inventory(self):
+        # The synthetic fixture itself is populated from MODULES. Check the
+        # actual checkout as well, before a slow packaging job reaches export.
+        files = EXPORT['source_files'](EXPORT['ROOT'])
+        self.assertIn('native/frontend/src/main.rs', files)
+
     def test_only_reviewed_paths_and_reproducible_metadata(self):
         for name in [
             '.env',
