@@ -131,6 +131,14 @@ if not windows and not mac:
     shutil.copy2(root / 'assets/app-icon/icon-256.png', binaries / 'icon.png')
     shutil.copy2(root / 'native/scripts/install-launcher.sh', binaries / 'install-launcher.sh')
 shutil.copy2(root / 'native/README.md', out / 'LIESMICH.md')
+if windows and args.stable_candidate:
+    # The installed updater accepts a fixed file list without the linked manuals.
+    readme = out / 'LIESMICH.md'
+    text = readme.read_text(encoding='utf-8')
+    url = f'https://github.com/ST1CKEL/it-organizer-pro/blob/v{version}/native/'
+    for guide in ('rdp/README.md', 'rdp/IMPORT.md', 'VALIDATION.md', 'MANUAL-ACCEPTANCE.md'):
+        text = text.replace(f']({guide}', f']({url}{guide}')
+    readme.write_text(text, encoding='utf-8')
 if not args.stable_candidate:
     if platform.startswith('linux'):
         shutil.copy2(root / 'native/linux/de.stickelbroeck.it-organizer.unlock.policy', out)

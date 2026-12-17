@@ -173,6 +173,10 @@ class PublishFilesTests(unittest.TestCase):
                             expected.update({'icon.png', 'install-launcher.sh'})
                         self.assertEqual(contents, expected)
                         if windows and stable:
+                            readme = archive.read(f'{platform}/LIESMICH.md').decode('utf-8')
+                            version = (ROOT / 'native/version.txt').read_text().strip()
+                            self.assertIn(f'/blob/v{version}/native/rdp/README.md#zertifikate-und-rd-gateway)', readme)
+                            self.assertNotRegex(readme, r'\]\((?:rdp/|VALIDATION\.md|MANUAL-ACCEPTANCE\.md)')
                             # WindowsUpdatePackage.Stage rejects extra, missing and duplicate entries.
                             documents = (
                                 'LICENSE',
