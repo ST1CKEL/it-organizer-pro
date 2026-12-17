@@ -6,13 +6,13 @@
 
 [![IT-Organizer Pro im dunklen Modus mit Serververzeichnis, Zugängen und Wartungsnotiz. Alle Daten sind Beispiele.](pages/assets/serveransicht.webp)](pages/assets/serveransicht.webp)
 
-## Windows 1.1.3 mit integriertem RDP
+## Windows 1.1.4 mit integriertem RDP
 
-[Windows x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.3) · [Installation und Update von 1.1.2](native/README.md#windows-x64-mit-rdp--113)
+[Windows x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.4) · [Installation und Update von 1.1.3](native/README.md#windows-x64-mit-rdp--114)
 
-**Bereits auf Windows 1.1.2?** Sichere deinen Arbeitsbereich und wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. Nach einem kleinen signierten Startpaket lädt die App rund 28 MB für 1.1.3 mit RDP-Tabs von KICO und bei Bedarf einmalig rund 37 MB von Microsoft. Beide [Downloads](native/distribution/README.md#langsame-verbindungen-und-abbruch) laufen weiter, solange Daten ankommen. Du kannst den Fortschritt verfolgen und bei Bedarf abbrechen.
+**In 1.1.3 aktualisieren** – Sichere deinen Arbeitsbereich und wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. Nach einem kleinen signierten Startpaket lädt die App rund 28 MB von KICO. Das neue Backend in 1.1.4 hebt bei künftigen Updates auch für den ersten Paketdownload die feste Gesamtdauer auf. [Langsame Verbindungen und Abbruch](native/distribution/README.md#windows-x64-mit-rdp--114)
 
-Für eine manuelle Neuinstallation mit dem GitHub-ZIP benötigst du die [.NET 10 Runtime für Windows x64](https://dotnet.microsoft.com/de-de/download/dotnet/10.0) ab 10.0.16 innerhalb der 10.0-Reihe.
+Die App nutzt eine vorhandene [.NET 10 Runtime für Windows x64](https://dotnet.microsoft.com/de-de/download/dotnet/10.0) ab 10.0.16 innerhalb der 10.0-Reihe. Bei Bedarf lädt sie einmalig rund 37 MB direkt von Microsoft in das Benutzerprofil.
 
 ## Funktionsübersicht
 
@@ -28,7 +28,7 @@ Der Quellstand auf `main` enthält Funktionen, die in den [stabilen Downloads](n
 
 ## Installieren und starten
 
-Wähle im [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) das Paket für dein System. Bei den bisherigen Katalogpaketen ist die .NET-Laufzeit enthalten. Für die GitHub-Ausgabe 1.1.3 unter Windows folgt die Installation der Anleitung oben. [Paketversionen, Prüfsummen und Signaturen](native/distribution/README.md) · [Projektwebsite](https://st1ckel.github.io/it-organizer-pro/)
+Wähle im [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) das Paket für dein System. Für Windows x64 gilt die Anleitung oben. [Paketversionen, Prüfsummen und Signaturen](native/distribution/README.md) · [Projektwebsite](https://st1ckel.github.io/it-organizer-pro/)
 
 | System | Installation |
 | --- | --- |

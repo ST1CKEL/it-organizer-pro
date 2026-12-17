@@ -4,31 +4,17 @@ C#/.NET 10 enthält die Daten- und Sicherheitslogik. Rust/egui stellt die native
 
 Für Linux x64, Windows x64 und macOS ab Version 15 (Apple Silicon und Intel) gibt es fertige Desktop-Pakete. Im Downloadkatalog stehen die stabilen Versionen je Plattform. Die Mac-Apps tragen eine Ad-hoc-Signatur und werden ohne Apple-Notarisierung angeboten. [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) · [Prüfsummen und Plattformtests](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/distribution/README.md)
 
-## Windows x64 mit RDP · 1.1.3
+## Windows x64 mit RDP · 1.1.4
 
-**Direkt in 1.1.2 aktualisieren** — Sichere deinen Arbeitsbereich unter **Einstellungen → Sicherungen** und beende offene Sitzungen. Wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert das signierte Paket direkt an die App. Nach dem Neustart kannst du deinen bisherigen Arbeitsbereich entsperren.
+**In 1.1.3 aktualisieren** – Sichere deinen Arbeitsbereich unter **Einstellungen → Sicherungen** und beende offene Sitzungen. Wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. Nach dem Neustart kannst du deinen Arbeitsbereich wieder entsperren. Prüfe unter **App-Info**, ob 1.1.4 angezeigt wird. Bei älteren Versionen die angebotenen Zwischenschritte einzeln installieren und erneut nach Updates suchen.
 
-Wenn die passende Laufzeit fehlt, lädt die App einmalig rund 37 MB direkt von Microsoft in dein Benutzerprofil. Die App zeigt den Fortschritt an und wartet auch bei langsamen Verbindungen, solange Daten ankommen. Bei gesperrtem Zugriff auf `builds.dotnet.microsoft.com` installiere die Laufzeit vorab. Die fünf Minuten der installierten 1.1.2 gelten nur noch für ein signiertes Startpaket von rund 527 kB. Der anschließende KICO-Download von rund 28 MB hat keine feste Gesamtdauer. [Hinweise zum automatischen Update](distribution/README.md#windows-x64-mit-rdp--113)
+Das signierte Startpaket ist kleiner als 1 MiB. Nur dafür gilt noch die Fünf-Minuten-Frist der installierten 1.1.3. Den anschließenden Download von rund 28 MB zeigt Windows mit Fortschritt und Abbruchmöglichkeit an. Solange Daten ankommen, läuft er ohne feste Gesamtdauer. Bei Abbruch öffnet sich die gesicherte 1.1.3. Schließe sie für einen neuen Versuch und starte die App am bisherigen Ort. Die Übertragung beginnt von vorn. Das neue Backend in 1.1.4 erlaubt auch für den ersten Paketdownload künftiger Updates beliebig lange Übertragungen mit Fortschritt.
 
-**Manuelle Installation**
+**Neu installieren** – Lade das [vollständige Windows-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.4) herunter und entpacke es in einen leeren, beschreibbaren Ordner. Starte unter `windows-x64/IT-Organizer-Pro` die Datei `IT-Organizer-Pro.exe`. Lass alle Dateien zusammen. Das Paket enthält FreeRDP und WinPR 3.34.2 sowie OpenSSL 3.5.10 LTS. Per Doppelklick auf einen RDP-Server oder über **RDP-Schnellverbindung** öffnet sich die Sitzung in einem Tab.
 
-Die [Windows-Ausgabe auf GitHub](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.3) enthält den RDP-Client, FreeRDP und WinPR 3.34.2 sowie OpenSSL 3.5.10 LTS. Für den Start wird die **[.NET 10 Runtime für Windows x64](https://dotnet.microsoft.com/de-de/download/dotnet/10.0)** ab 10.0.16 innerhalb der 10.0-Reihe benötigt. Wähle bei Microsoft unter „.NET Runtime“ den x64-Installer. Ein SDK ist nicht erforderlich.
+Die App nutzt eine installierte [.NET 10 Runtime für Windows x64](https://dotnet.microsoft.com/de-de/download/dotnet/10.0) ab 10.0.16 innerhalb der 10.0-Reihe oder die geprüfte Laufzeit im Benutzerprofil. Fehlen beide, lädt sie einmalig rund 37 MB direkt von Microsoft. Bei gesperrtem Zugriff auf `builds.dotnet.microsoft.com` installiere die Laufzeit vorab.
 
-**Neu installieren** — Das ZIP in einen leeren, beschreibbaren Ordner entpacken. Unter `windows-x64/IT-Organizer-Pro` die Datei `IT-Organizer-Pro.exe` starten. Alle Dateien zusammenlassen. Per Doppelklick auf einen RDP-Server oder über **RDP-Schnellverbindung** öffnet sich die Sitzung in einem Tab.
-
-**Optional mit dem Assistenten von 1.1.2 wechseln**
-
-1. Unter **Einstellungen → Sicherungen** eine verschlüsselte Komplettsicherung anlegen und die bisherige App schließen.
-2. Von der [Release-Seite](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.3) diese drei Dateien mit ihren Originalnamen gemeinsam in einen separaten Ordner laden. Das ZIP bleibt geschlossen.
-   - `IT-Organizer-Pro-1.1.3-windows-x86_64.zip`
-   - `IT-Organizer-Pro-1.1.3-windows-x86_64.zip.minisig`
-   - `IT-Organizer-Update-1.1.3.exe`
-3. Den Update-Assistenten starten, die bisherige `IT-Organizer-Pro.exe` auswählen und das Update bestätigen. Der Assistent prüft die alte Installation, die Signatur und alle Paketdateien. Er startet anschließend die aktualisierte App. Bei einem fehlgeschlagenen Austausch versucht er, die ursprünglichen Dateien wiederherzustellen.
-4. Den Arbeitsbereich wie gewohnt entsperren. Bei einer älteren Ausgabe oder einem veränderten Programmordner die neue Ausgabe separat installieren. Keine DLLs aus früheren Vorschauen übernehmen.
-
-Das ZIP für den Assistenten und das interne Updatepaket haben denselben Dateinamen und unterschiedliche Signaturen. Für den Assistenten alle drei Dateien zusammen von der Release-Seite oder aus dem [KICO-Downloadkatalog](https://kico-dev.de/#it-organizer-pro) laden.
-
-Der Herausgeber verwendet ein selbst ausgestelltes Authenticode-Zertifikat. Windows kann eine Warnung zum unbekannten Herausgeber anzeigen. Vor dem Ausführen die [Signaturhinweise](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.1.3/native/distribution/README.md) und die Prüfsummen beachten. Bei abweichenden Werten abbrechen.
+Der Herausgeber verwendet ein selbst ausgestelltes Authenticode-Zertifikat. Windows kann eine Warnung zum unbekannten Herausgeber anzeigen. Vor dem Ausführen die [Signaturhinweise und Prüfsummen](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.1.4/native/distribution/README.md) beachten. Bei abweichenden Werten abbrechen.
 
 ## Weitere Plattformen und bisherige Prüfstände
 
