@@ -63,7 +63,7 @@ fn download(state: &Transfer) -> Result<Vec<u8>, &'static str> {
     // points at a writable buffer with the exact capacity passed to WinHTTP.
     unsafe {
         let session = Internet::open(WinHttpOpen(
-            w!("IT-Organizer Pro/1.1.3"),
+            w!("IT-Organizer Pro/1.1.4"),
             WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
             PCWSTR::null(),
             PCWSTR::null(),
@@ -79,7 +79,7 @@ fn download(state: &Transfer) -> Result<Vec<u8>, &'static str> {
         let request = Internet::open(WinHttpOpenRequest(
             host.0,
             w!("GET"),
-            w!("/it-organizer-pro/1.1.3/payload/IT-Organizer-Pro-1.1.3-windows-x86_64.zip"),
+            w!("/it-organizer-pro/1.1.4/payload/IT-Organizer-Pro-1.1.4-windows-x86_64.zip"),
             PCWSTR::null(),
             PCWSTR::null(),
             null(),
@@ -170,11 +170,11 @@ impl Dialog {
         unsafe {
             let dialog: IProgressDialog =
                 CoCreateInstance(&CLSID_ProgressDialog, None, CLSCTX_INPROC_SERVER)?;
-            dialog.SetTitle(w!("IT-Organizer Pro – Update auf 1.1.3"))?;
+            dialog.SetTitle(w!("IT-Organizer Pro – Update auf 1.1.4"))?;
             dialog.SetLine(1, w!("Das Update wird von KICO geladen."), false, None)?;
             dialog.SetLine(
                 3,
-                w!("Nach Abbruch 1.1.2 schließen und App wie gewohnt öffnen."),
+                w!("Nach Abbruch 1.1.3 schließen und App wie gewohnt öffnen."),
                 false,
                 None,
             )?;

@@ -1,4 +1,4 @@
-//! One-time, signed bridge for the immutable 1.1.2 Windows updater. Its
+//! One-time, signed bridge for the immutable 1.1.3 Windows updater. Its
 //! five-minute request fetches this small package, never the main archive.
 #![windows_subsystem = "windows"]
 mod kico_recovery;
@@ -21,8 +21,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-const SIZE: usize = 27_949_488;
-const SHA256: &str = "4c946513ae93f1e4bbdcb3af095a6906cff2b8aba20ceaa7968b9f538808f602";
+const SIZE: usize = 27_925_516;
+const SHA256: &str = "4533939186ef1ff29840c3bc7ad53832274c325a14d89514a4a890f105c1d3ae";
 const FRONTEND: &str = "IT-Organizer-Pro.exe";
 const INVALID: &str = "Eine Update-Datei wurde verändert oder fehlt.";
 const REPARSE: u32 = 0x400;
@@ -48,7 +48,7 @@ fn alert(text: &str) {
             0,
             wide(text).as_ptr(),
             wide("IT-Organizer Pro – Update").as_ptr(),
-            0x30,
+            0x30 | 0x10000 | 0x40000, // Foreground warning above the recovered app.
         );
     }
 }
@@ -117,7 +117,7 @@ fn launch(image: &Path, program: &Path) -> Command {
 }
 
 fn start(program: &Path, image: &Path) -> Result<()> {
-    // A user can select Update again inside the fallback 1.1.2. Never
+    // A user can select Update again inside the fallback 1.1.3. Never
     // replace that recovery copy or start a nested chain of backups.
     if program
         .parent()
@@ -165,9 +165,9 @@ fn start(program: &Path, image: &Path) -> Result<()> {
         old
     } else {
         kico_recovery::pending(program)?
-            .ok_or("Bitte das Update aus IT-Organizer Pro 1.1.2 starten.")?
+            .ok_or("Bitte das Update aus IT-Organizer Pro 1.1.3 starten.")?
     };
-    if let Err(e) = launch(&worker, program).arg("--kico-113").spawn() {
+    if let Err(e) = launch(&worker, program).arg("--kico-114").spawn() {
         backup.fallback()?;
         return Err(e.into());
     }
@@ -232,7 +232,7 @@ fn install(program: &Path, self_hash: &str, bytes: Vec<u8>) -> Result<()> {
     let source = stage.0.join("windows-x64");
     // All relative paths and both sets of hashes come from the signed
     // executable, never from downloaded metadata or command-line arguments.
-    let members: [(&str, u64, &str, &str); 14] =
+    let members: [(&str, u64, &str, &str); 23] =
         serde_json::from_str(include_str!("bootstrap.json"))?;
     let status = "build-status.json";
     let status_hash = members.iter().find(|m| m.0 == status).ok_or(INVALID)?.2;
@@ -300,13 +300,13 @@ fn run() -> Result<()> {
     }
     let (_worker, hash) = inspect(&image, READ)?;
     if image != worker_path(&hash)?
-        || env::args_os().nth(1).as_deref() != Some(OsStr::new("--kico-113"))
+        || env::args_os().nth(1).as_deref() != Some(OsStr::new("--kico-114"))
     {
         return Err(INVALID.into());
     }
     let program = env::current_dir()?;
     let old = kico_recovery::pending(&program)?.ok_or(INVALID)?;
-    // The 1.1.2 updater releases this lock after the real workspace RPC.
+    // The 1.1.3 updater releases this lock after the real workspace RPC.
     // File creation is exclusive, including on simultaneous launches.
     let start = Instant::now();
     let _lock = loop {
@@ -339,7 +339,7 @@ fn run() -> Result<()> {
     if let Err(e) = result {
         old.fallback()?;
         if e.to_string() != "Download abgebrochen." {
-            return Err(format!("{e}\n\n1.1.2 wurde geöffnet. Für einen neuen Versuch 1.1.2 schließen und die App am bisherigen Ort starten.").into());
+            return Err(format!("{e}\n\n1.1.3 wurde geöffnet. Für einen neuen Versuch 1.1.3 schließen und die App am bisherigen Ort starten.").into());
         }
     }
     Ok(())

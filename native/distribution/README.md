@@ -1,6 +1,48 @@
 # Verteilung und Updates
 
+## Windows x64 mit RDP · 1.1.4
+
+**Update in der App.** Sichere den Arbeitsbereich, speichere Änderungen und beende offene Verbindungen. Wähle in 1.1.3 **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. Entsperre nach dem Neustart deinen Arbeitsbereich und kontrolliere die Version unter **App-Info**. Der Programmordner muss beschreibbar sein. Bei 1.1.2 zuerst das angebotene Update auf 1.1.3 installieren und danach erneut suchen.
+
+**Neuinstallation.** Das vollständige [GitHub-ZIP](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.4) und das [KICO-ZIP](https://download.kico-dev.de/it-organizer-pro/1.1.4/manual/IT-Organizer-Pro-1.1.4-windows-x86_64.zip) sind bytegleich. In einen leeren Ordner entpacken und `windows-x64/IT-Organizer-Pro/IT-Organizer-Pro.exe` starten. Die App verwendet eine installierte .NET 10 Runtime x64 ab 10.0.16 innerhalb der 10.0-Reihe oder die geprüfte Laufzeit im Benutzerprofil. Fehlen beide, lädt sie rund 37 MB direkt von Microsoft und prüft das Archiv und alle 193 Dateien. Die Laufzeit wird dabei nur für dieses Benutzerkonto eingerichtet.
+
+### Langsame Verbindungen und Abbruch
+
+- Die installierte 1.1.3 begrenzt den ersten Paketdownload auf fünf Minuten. Deshalb liefert KICO bei diesem Wechsel zuerst ein signiertes Startpaket von 583.247 Bytes. Sollte bereits das scheitern, das vollständige ZIP für die Neuinstallation verwenden.
+- Das Hauptpaket lädt anschließend ohne feste Gesamtdauer. Windows zeigt den Fortschritt an. Nach 90 Sekunden ohne Daten endet der Versuch. Bei Abbruch öffnet sich die geprüfte Sicherung von 1.1.3. Schließe diese und starte die App am bisherigen Ort, um den Download von vorn zu beginnen.
+- Ab 1.1.4 entfällt auch für den ersten Paketdownload die feste Gesamtdauer. Ankommende Daten erneuern die 90 Sekunden für den Empfang. Wachsende Bytezähler erneuern die Wartezeit von 150 Sekunden für den Updateprozess. Die Katalogprüfung hat weiterhin 25 Sekunden Zeit. Nur ein vollständig geprüftes Paket und ein unverändert entsperrter Arbeitsbereich erlauben die Installation.
+
+### Pakete und Signaturen für 1.1.4
+
+| Paket | Bytes | SHA-256 |
+| --- | ---: | --- |
+| [Vollständiges Paket](https://download.kico-dev.de/it-organizer-pro/1.1.4/manual/SHA256SUMS) | 27.925.516 | `4533939186ef1ff29840c3bc7ad53832274c325a14d89514a4a890f105c1d3ae` |
+| [Startpaket für die App](https://download.kico-dev.de/it-organizer-pro/1.1.4/SHA256SUMS) | 583.247 | `492cdf79bd92b521097b824715c0409dc34968ebf68073d60db285c0be042e06` |
+
+Für eine manuelle Prüfung das vollständige ZIP und die zugehörige `.zip.minisig` zusammen herunterladen. In PowerShell mit [Minisign](https://jedisct1.github.io/minisign/) prüfen.
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\IT-Organizer-Pro-1.1.4-windows-x86_64.zip
+minisign -VH -P RWSbjDZ6jskBvBmclv/BfBliaeYlXm2ViIplpmVO3lNQVMfSMEs7gZSg -m IT-Organizer-Pro-1.1.4-windows-x86_64.zip
+```
+
+Der signierte Kommentar lautet `it-organizer-pro 1.1.4 windows x86_64`. Die sechs EXE-Dateien und sechs DLLs tragen Authenticode-Signaturen mit RFC-3161-Zeitstempeln. Das selbst ausgestellte Herausgeberzertifikat hat den SHA-256-Fingerabdruck `9975d603f4b1dd1acea832c643bbf4b5f5dc9e8db695f10cdc49bd181b6cc611`. Windows kann vor einem unbekannten Herausgeber warnen. Das Zertifikat nicht als Stammzertifizierungsstelle installieren.
+
+### Technische Prüfung und Nachbau
+
+Der [App-Quellstand](https://github.com/ST1CKEL/it-organizer-pro/tree/2ccb12d79bb8378bff707706aae9a70339d341ff) wird mit [build-windows-rdp.sh](../scripts/build-windows-rdp.sh), dem [geprüften RDP-Modul](../rdp/PROVENANCE.md) und dem Cargo-Feature `windows-runtime` gebaut. Das vollständige Paket enthält 23 Dateien. Die App verwendet bei Bedarf die private .NET-Laufzeit aus der bisherigen KICO-Installation.
+
+Der [Starter](../bootstrap/main.rs) akzeptiert die drei veröffentlichten Originalstände von 1.1.3. Er prüft die Programme vor der Sicherung im Benutzerprofil und lässt das bisherige Backend den Start bestätigen. Das vorläufige Paket enthält für das vorgeschriebene Dateilayout fünf Hilfsprogramme, die mit Windows-Fehlercode 1618 enden, und sechs DLLs, die das Laden ablehnen. Der signierte Starter prüft Länge und SHA-256 des vollständigen Archivs vor dem Entpacken. Er prüft zusätzlich alle 23 Zieldateien und tauscht die Oberfläche zuletzt aus. Erst wenn das neue Backend den Arbeitsbereich mit Version 1.1.4 bestätigt, wird die Sicherung entfernt.
+
+Für den Nachbau aus dem Tag `v1.1.4` ist die Git-Historie bis zum App-Quellstand erforderlich. Das [Bauskript](../scripts/build-kico-bootstrap.py) prüft das signierte Hauptpaket und dessen Begleitsignatur. Die Befehle `guard` und `guard-dll` erzeugen zunächst die temporären Programme. Der Schritt `build` prüft ihre signierten Gegenstücke und erzeugt den Starter. `package` prüft auch dessen Signatur und erstellt das Startpaket. Für die Paketprüfung die veröffentlichte ZIP-Datei und ihre Signatur in denselben Ordner legen.
+
+```bash
+ITOP_KICO_BOOTSTRAP_PAYLOAD=/pfad/IT-Organizer-Pro-1.1.4-windows-x86_64.zip python3 native/tests/kico_bootstrap_test.py
+```
+
 ## Windows x64 mit RDP · 1.1.3
+
+Die folgenden Angaben dokumentieren den früheren Übergang von 1.1.2 auf 1.1.3. Für einen Nachbau den [damaligen Quellstand](https://github.com/ST1CKEL/it-organizer-pro/tree/a6bbaa0cff9e320b1382837246a6ce3764db14db) verwenden.
 
 **In Version 1.1.2 über KICO aktualisieren**
 

@@ -25,6 +25,18 @@ frontend = script['FRONTEND']
 extras = checks['RDP_FILES'] - checks['BASE_FILES']
 readme = 'windows-x64/LIESMICH.md'
 notices = 'windows-x64/licenses/THIRD-PARTY-NOTICES.txt'
+# Source hashes from the signed KICO 1.1.3 payload (SHA-256 4c946513ae93f1e4…),
+# independently checked against f8ae4e8cf0f6e5fa68d6b1a2926a14c38112cf55.
+# A later source archive has neither those frontend sources nor a Git history.
+sources_113 = {
+    'Cargo.toml': '24951f06475847c0a578166b6ce86619d799acacda4002190a5a2a283159c98f',
+    'src/bridge.rs': '5d6f7d3a7988d445a0619b4d5b7b0dacaa3ce9b1d99aeff28f3b1471b1547efc',
+    'src/main.rs': '6bf8741414e1a2dff0ff37740a9aa18a5b23788e9493752c61c9a9d2397335d1',
+    'src/kico_upgrade.rs': '5c0d711dab3d33f6352e92fb2cac5d730acfc705da24217ef9eb5bfae6134251',
+    'src/kico_runtime.rs': '3b4f79daa4ef49124ee467acaf0c4ad0945693cc2139a5c4bed5c59b4adcc471',
+    'src/kico_start.rs': '4f93cbf466c8ea29164d2c3a87adb5e71f7fa5a684a66aee366f7cb516effcd5',
+    'src/kico_recovery.rs': '07a4bcc86286cb7f2f2a0c3ff8306ab4b4ccd0ec05782debbd622f0ed2fe29be',
+}
 # Published 1.1.2 hashes in the order of the worker's old-9 through old-13.
 programs_112 = {
     'itop-key-export.exe': '17b78c05ed465d2c7a48f4dfa29b2155cf62a265f901401f1cf46c2859084718',
@@ -96,7 +108,7 @@ class Kico113Tests(unittest.TestCase):
                     self.package(omit=item)
                 self.assertFalse(self.output.exists())
 
-    def check_archive(self, path, original, manifest):
+    def check_archive(self, path, original, manifest, expected_sources):
         with zipfile.ZipFile(path) as archive:
             self.assertEqual(len(archive.infolist()), 14)
             self.assertEqual(checks['inventory'](archive), checks['BASE_FILES'])
@@ -112,10 +124,7 @@ class Kico113Tests(unittest.TestCase):
             self.assertEqual(build['rdpStorage'], 'frontend-resources')
             self.assertEqual(build['originalZipSha256'], script['ORIGINAL'])
             self.assertEqual(build['installedRdp'], {name: sha(original[name]) for name in extras})
-            self.assertEqual(
-                build['frontendSourceSha256'],
-                {name: sha((NATIVE / 'frontend' / name).read_bytes()) for name in script['CHANGES']},
-            )
+            self.assertEqual(build['frontendSourceSha256'], expected_sources)
             data = archive.read(frontend)
             self.assertEqual(len(extras), 9)
             for name in extras | {checks['STATUS']}:
@@ -131,7 +140,8 @@ class Kico113Tests(unittest.TestCase):
         pins = re.findall(r'\("([^"]+)",\s*\d+,\s*"([a-f0-9]{64})"\)', source)
         self.assertEqual(pins[9:], [('IT-Organizer-Pro/' + name, digest) for name, digest in programs_112.items()])
         files, manifest = self.package()
-        self.check_archive(self.output, files, manifest)
+        local_sources = {name: sha((NATIVE / 'frontend' / name).read_bytes()) for name in script['CHANGES']}
+        self.check_archive(self.output, files, manifest, local_sources)
         before = sha(self.output.read_bytes())
         with self.assertRaises(FileExistsError):
             self.package()
@@ -157,7 +167,7 @@ class Kico113Tests(unittest.TestCase):
         self.assertEqual(artifact['sha256'], sha(compact.read_bytes()))
         files = script['read_original'](original)
         manifest = script['runtime_manifest'](runtime)
-        data = self.check_archive(stage / artifact['filename'], files, manifest)
+        data = self.check_archive(stage / artifact['filename'], files, manifest, sources_113)
         self.assertTrue(hashlib.sha512(runtime.read_bytes()).hexdigest().encode() in data, 'Missing runtime ZIP pin')
         with zipfile.ZipFile(runtime) as archive:
             expected = {item.filename: sha(archive.read(item)) for item in archive.infolist() if not item.is_dir()}
