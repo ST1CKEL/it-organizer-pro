@@ -155,6 +155,8 @@ struct App {
     scan: Option<Value>,
     documents: documentation_ui::Documents,
     home_index: Option<home_ui::HomeIndex>,
+    #[cfg(all(windows, feature = "kico-112"))]
+    startup: Option<bridge::kico_start::Startup>,
 }
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
@@ -235,13 +237,22 @@ impl App {
             scan: None,
             documents: Default::default(),
             home_index: None,
+            #[cfg(all(windows, feature = "kico-112"))]
+            startup: None,
         };
         app.style(&cc.egui_ctx);
-        match Bridge::start(cc.egui_ctx.clone()) {
-            Ok(b) => app.bridge = Some(b),
-            Err(e) => app.error = e,
+        #[cfg(all(windows, feature = "kico-112"))]
+        {
+            app.startup = Some(bridge::kico_start::Startup::new(cc.egui_ctx.clone()));
         }
-        app.call("status", json!({}));
+        #[cfg(not(all(windows, feature = "kico-112")))]
+        {
+            match Bridge::start(cc.egui_ctx.clone()) {
+                Ok(b) => app.bridge = Some(b),
+                Err(e) => app.error = e,
+            }
+            app.call("status", json!({}));
+        }
         app
     }
     fn style(&self, ctx: &egui::Context) {
@@ -1371,6 +1382,10 @@ impl Drop for App {
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        #[cfg(all(windows, feature = "kico-112"))]
+        if self.starting(ui) {
+            return;
+        }
         self.receive(ui.ctx());
         let rdp_fullscreen = self.rdp_fullscreen(ui.ctx());
         if self.busy.contains("install-update") {

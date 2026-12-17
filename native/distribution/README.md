@@ -2,11 +2,28 @@
 
 ## Windows x64 mit RDP · 1.1.3
 
+**In Version 1.1.2 über KICO aktualisieren**
+
+1. Offene Sitzungen beenden und unter **Einstellungen → Sicherungen** eine verschlüsselte Komplettsicherung anlegen.
+2. Unter **Einstellungen → App-Info** auf **Nach Updates suchen** und anschließend auf **Update installieren und neu starten** klicken. Die App prüft die Signatur und installiert die neue Version einschließlich RDP. Ein separater Assistent ist dafür nicht erforderlich.
+3. Nach dem Neustart den bisherigen Arbeitsbereich entsperren. In **App-Info** steht jetzt **1.1.3**.
+
+Die App bevorzugt eine installierte .NET 10 Runtime x64 ab 10.0.16. Fehlt sie, lädt sie einmalig rund 37 MB direkt von `builds.dotnet.microsoft.com`, prüft das Archiv und alle 193 Dateien und legt sie unter `%LOCALAPPDATA%\StickelbroeckLabs\ITOrganizerProRuntime\10.0.16-x64` ab. Die App zeigt den Fortschritt im Hauptfenster an. Der Laufzeit-Download hat keine feste Gesamtdauer. Wenn 90 Sekunden lang keine Daten ankommen, bricht er ab. Für den Verbindungsaufbau gelten eigene Zeitlimits. Bei gesperrtem Microsoft-Zugriff kann die IT die [Laufzeit](https://dotnet.microsoft.com/de-de/download/dotnet/10.0) vorab installieren.
+
+**Langsame Verbindungen und Abbruch**
+
+- Die 1.1.2 lädt zuerst das rund 28 MB große KICO-Paket herunter. Für diese erste Übertragung gelten die im alten Client fest eingebauten fünf Minuten. Bei sehr langsamen Anschlüssen kann das [manuelle Paket](https://kico-dev.de/#it-organizer-pro) vorab heruntergeladen werden.
+- Nach dem Start wartet der bisherige Updater höchstens 45 Sekunden auf eine erfolgreiche Antwort. Dauert die Einrichtung länger als zwölf Sekunden, sichert die App daher die Originalprogramme der installierten 1.1.2 unter `%LOCALAPPDATA%\StickelbroeckLabs\ITOrganizerProRecovery`. Sie prüft deren SHA-256-Werte und lässt das bisherige Backend den Arbeitsbereich öffnen. Erst seine erfolgreiche Antwort beendet die Startprüfung des alten Updaters.
+- Bei frühem Abbruch stellt der bisherige Updater die Installation wieder her. Nach abgeschlossener Sicherung öffnet sich bei Abbruch die gesicherte 1.1.2. Für einen neuen Versuch diese schließen und die App über den bisherigen Installationspfad starten. Der Laufzeit-Download beginnt von vorn. Die Sicherung wird erst entfernt, wenn das Backend der 1.1.3 geantwortet hat.
+- Eine bereits installierte 1.1.3 benötigt dieses Übergangspaket nicht und erhält kein erneutes Update auf dieselbe Versionsnummer.
+
+**Manuelle Installation**
+
 Die [Windows-Ausgabe auf GitHub](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.3) enthält den RDP-Client, FreeRDP und WinPR 3.34.2 sowie OpenSSL 3.5.10 LTS. Für den Start wird die **[.NET 10 Runtime für Windows x64](https://dotnet.microsoft.com/de-de/download/dotnet/10.0)** ab 10.0.16 innerhalb der 10.0-Reihe benötigt. Wähle bei Microsoft unter „.NET Runtime“ den x64-Installer. Ein SDK ist nicht erforderlich.
 
 **Neu installieren** — Das ZIP in einen leeren, beschreibbaren Ordner entpacken. Unter `windows-x64/IT-Organizer-Pro` die Datei `IT-Organizer-Pro.exe` starten. Alle Dateien zusammenlassen. Per Doppelklick auf einen RDP-Server oder über **RDP-Schnellverbindung** öffnet sich die Sitzung in einem Tab.
 
-**Von der offiziellen Windows-Version 1.1.2 wechseln**
+**Optional mit dem Assistenten von 1.1.2 wechseln**
 
 1. Unter **Einstellungen → Sicherungen** eine verschlüsselte Komplettsicherung anlegen und die bisherige App schließen.
 2. Von der [Release-Seite](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.3) diese drei Dateien mit ihren Originalnamen gemeinsam in einen separaten Ordner laden. Das ZIP bleibt geschlossen.
@@ -16,7 +33,9 @@ Die [Windows-Ausgabe auf GitHub](https://github.com/ST1CKEL/it-organizer-pro/rel
 3. Den Update-Assistenten starten, die bisherige `IT-Organizer-Pro.exe` auswählen und das Update bestätigen. Der Assistent prüft die alte Installation, die Signatur und alle Paketdateien. Er startet anschließend die aktualisierte App. Bei einem fehlgeschlagenen Austausch versucht er, die ursprünglichen Dateien wiederherzustellen.
 4. Den Arbeitsbereich wie gewohnt entsperren. Bei einer älteren Ausgabe oder einem veränderten Programmordner die neue Ausgabe separat installieren. Keine DLLs aus früheren Vorschauen übernehmen.
 
-Die bisherige 1.1.2 akzeptiert über ihr internes Update ausschließlich Pakete ohne RDP. Der Assistent überbrückt diesen Wechsel. Der separate KICO-Updatekanal bleibt unverändert.
+Das KICO-Update verwendet das von 1.1.2 verlangte Layout mit 14 Dateien. Beim Start stellt die signierte Oberfläche neun zusätzliche RDP-Dateien aus dem Originalpaket bereit. Das manuelle ZIP mit 23 Dateien und der Assistent bleiben gemeinsam auf [KICO](https://kico-dev.de/#it-organizer-pro) und GitHub verfügbar. Die beiden ZIPs tragen denselben Dateinamen und haben unterschiedliche Signaturen. Ausschließlich das manuelle Paket mit dem Assistenten verwenden.
+
+Der zugehörige [Quellcode für das KICO-Update](https://download.kico-dev.de/it-organizer-pro/1.1.3/IT-Organizer-Pro-1.1.3-KICO-Quellcode.zip) ergänzt den Tag `v1.1.3`. `native/scripts/build-kico-113.py` prüft die Eingaben, baut die Oberfläche mit `kico-112` und verpackt sie nach der Signatur. Normale Builds benötigen diese Option nicht. Die [signierten Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.3/SHA256SUMS) gehören zum automatischen Update. Die [manuellen Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.3/manual/SHA256SUMS) entsprechen dem GitHub-Release.
 
 Der Herausgeber verwendet ein selbst ausgestelltes Authenticode-Zertifikat. Windows kann eine Warnung zum unbekannten Herausgeber anzeigen. Vor dem Ausführen die [Signaturhinweise](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.1.3/native/distribution/README.md) und die Prüfsummen beachten. Bei abweichenden Werten abbrechen.
 

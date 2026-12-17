@@ -12,6 +12,18 @@ use std::{
     thread,
 };
 use zeroize::Zeroize;
+#[cfg(all(windows, feature = "kico-112"))]
+#[path = "kico_start.rs"]
+pub(crate) mod kico_start;
+#[cfg(all(windows, feature = "kico-112"))]
+#[path = "kico_recovery.rs"]
+mod kico_recovery;
+#[cfg(all(windows, feature = "kico-112"))]
+#[path = "kico_runtime.rs"]
+mod kico_runtime;
+#[cfg(all(windows, feature = "kico-112"))]
+#[path = "kico_upgrade.rs"]
+mod kico_upgrade;
 pub struct Reply {
     pub method: String,
     pub session: String,
@@ -27,6 +39,17 @@ pub struct Bridge {
 }
 impl Bridge {
     pub fn start(ctx: eframe::egui::Context) -> Result<Self, String> {
+        Self::launch(
+            ctx,
+            #[cfg(all(windows, feature = "kico-112"))]
+            &Arc::default(),
+        )
+    }
+
+    fn launch(
+        ctx: eframe::egui::Context,
+        #[cfg(all(windows, feature = "kico-112"))] progress: &Arc<kico_start::Progress>,
+    ) -> Result<Self, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let backend = std::env::var_os("ITOP_BACKEND")
             .map(PathBuf::from)
@@ -38,6 +61,8 @@ impl Bridge {
                 })
             });
         let mut cmd = Command::new(&backend);
+        #[cfg(all(windows, feature = "kico-112"))]
+        let mut upgrade = kico_upgrade::prepare(&exe, &mut cmd, progress)?;
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -51,6 +76,8 @@ impl Bridge {
             cmd.arg("--data-dir").arg(dir);
         }
         let mut child = cmd.spawn().map_err(|e| {
+            #[cfg(all(windows, feature = "kico-112"))]
+            upgrade.backend_stopped();
             format!(
                 "Backend {} konnte nicht gestartet werden: {e}",
                 backend.display()
@@ -119,6 +146,8 @@ impl Bridge {
                 let mut line = match wire::read_frame(&mut reader, wire::MAX_FRAME_BYTES) {
                     Ok(Some(line)) => line,
                     result => {
+                        #[cfg(all(windows, feature = "kico-112"))]
+                        upgrade.backend_stopped();
                         let text = if result.is_err() {
                             "Backend-Antwort ist ungültig oder zu groß. Bitte App neu starten; gespeicherte Daten bleiben erhalten."
                         } else {
@@ -152,6 +181,14 @@ impl Bridge {
                     }
                     let id = v["id"].as_u64().unwrap_or(0);
                     if let Some((method, epoch, session, form_id)) = map.lock().unwrap().remove(&id) {
+                        #[cfg(all(windows, feature = "kico-112"))]
+                        if method == "status" {
+                            if v["ok"] == true && v["result"]["workspace"]["version"] == "1.1.3" {
+                                upgrade.commit();
+                            } else {
+                                upgrade.backend_stopped();
+                            }
+                        }
                         let mut pixels = zeroize::Zeroizing::new(Vec::new());
                         if method == "rdp-io" && v["ok"] == true
                             && wire::read_pixels(&mut reader, &v["result"], &mut pixels).is_err()

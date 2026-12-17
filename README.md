@@ -10,7 +10,9 @@
 
 [Windows x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.3) · [Installation und Update von 1.1.2](native/README.md#windows-x64-mit-rdp--113)
 
-Die GitHub-Ausgabe bringt RDP-Tabs mit gespeicherten Namen und Gruppen mit. Sie benötigt die separat installierte [.NET 10 Runtime für Windows x64](https://dotnet.microsoft.com/de-de/download/dotnet/10.0) ab 10.0.16. Der signierte Update-Assistent übernimmt die offizielle Version 1.1.2 im bisherigen Ordner.
+**Bereits auf Windows 1.1.2?** Sichere deinen Arbeitsbereich und wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert 1.1.3 mit RDP-Tabs direkt in die App. Falls nötig lädt die App einmalig rund 37 MB von Microsoft. Du kannst den Fortschritt verfolgen und bei Bedarf abbrechen.
+
+Für eine manuelle Neuinstallation mit dem GitHub-ZIP benötigst du die [.NET 10 Runtime für Windows x64](https://dotnet.microsoft.com/de-de/download/dotnet/10.0) ab 10.0.16 innerhalb der 10.0-Reihe.
 
 ## Funktionsübersicht
 
