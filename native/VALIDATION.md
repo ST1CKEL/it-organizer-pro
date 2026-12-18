@@ -1,5 +1,56 @@
 # Prüfstand – native Ausgaben
 
+## Windows 1.1.7 am 18. Dezember 2026
+
+Geprüft wurde das signierte [Windows-x64-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.7) aus [diesem Quellstand](https://github.com/ST1CKEL/it-organizer-pro/tree/9ff739f8afe49d82f49cbb8f45475f023e0328b4). SHA-256 des ZIP mit 27.938.286 Bytes ist `bb8b183fd1a5d86c209ecd4dfabd960f23e85afbe7b9acb2b05c151d49349c20`.
+
+### Aktualisierung und Bedienung
+
+In einer frisch installierten Windows-11-Enterprise-VM (Evaluierung, Build 26300, .NET 10.0.16 x64) lief das Update von der veröffentlichten 1.1.6 über einen isolierten HTTPS-Testdienst mit den KICO-Metadaten. Nach **Update installieren und neu starten** startete 1.1.7 am bisherigen Ort ohne weiteren Assistenten. Oberfläche und Backend meldeten die neue Version. Alle 23 Dateien stimmten mit dem signierten Paket überein. Der verschlüsselte Tresor blieb bytegleich, die zwei RDP-Profile und der Gateway-Eintrag waren nach dem Entsperren sichtbar. Eine erneute Updatesuche lieferte HTTP 204. Die VM nutzte Mesa-Softwaregrafik außerhalb des App-Ordners. Die Windows-Evaluierung zeigte einen Hinweis auf die abgelaufene Lizenz. Die Lizenzkonfiguration blieb unverändert.
+
+### Start, Abbruch und parallele Sitzungen
+
+Unter Windows und Linux bestanden jeweils 80 Prüfungen mit simuliertem RDP-Helfer (`--test-rdp-slow`). Nach 32 Sekunden Wartezeit erreichte die Anmeldung das erste Bild. Bei blockiertem Prozessstart reagierte ein zweiter Tab weiter auf Eingaben. Der abgebrochene Versuch übergab dem nachträglich gestarteten Helfer keine Anmeldedaten. Die Tresorsperre beendete eine laufende Anmeldung. Unter Linux bestanden zusätzlich 15 TLS-Prüfungen sowie die Verbindungen mit einem lokalen FreeRDP-Server mit einem und zwei Monitoren.
+
+### Active Directory und MFA über das RD-Gateway
+
+Vier getrennte VMs dienten als Windows-11-Client, Domänencontroller, RDP-Ziel in der Domäne und Microsoft RD-Gateway. Die drei Server liefen mit Windows Server 2025. Der Client prüfte die Zertifikatsketten von Ziel und Gateway mit einer signierten Testsperrliste im Benutzer- und Computerkontext.
+
+Am Ziel war ein Domänenkonto erforderlich. Bei der Gegenprobe mit 1.1.6 und dem deaktivierten Konto protokollierten Domänencontroller und Ziel die Ablehnung mit `0xc0000072`. Anschließend wurde dasselbe Konto mit unverändertem Kennwort aktiviert.
+
+Am Gateway prüfte Windows das Kennwort eines separaten lokalen Kontos. Eine NPS-Autorisierungserweiterung im Labor verlangte pro Anmeldung eine neue, mit einem getrennt verwahrten Schlüssel signierte Entscheidung. Microsoft Entra MFA und Duo wurden nicht getestet. Der Testanbieter gehört ausschließlich zur Laborumgebung.
+
+### Verbindungsaufbau über 30 Sekunden
+
+Beide Versionen starteten mit demselben Profil jeweils in einem neuen Backendprozess. Der Prüfaufbau verzögerte die Weiterleitung vor TLS um 17 Sekunden und die Freigabe am Gateway um mindestens weitere 17 Sekunden. Die Dauer ab dem ersten Aufruf von `rdp-open` stammt von der monotonen Uhr im Windows-Client. Die Zeit für die zweite Prüfung wurde gesondert am Gateway gemessen.
+
+| Version | Zweite Prüfung am Gateway | Ergebnis des ersten Versuchs |
+| --- | ---: | --- |
+| 1.1.6 | 20,640 s | Nach 30,044 s Abbruch ohne Sitzung. Die Gateway-Freigabe kam erst danach. Das Ziel erhielt keine Anmeldung. |
+| 1.1.7 | 21,578 s | Nach 52,649 s verbunden, nach 52,709 s vollständiges Bild mit 1280 × 720 Pixeln. Trennung nach weiteren 268 ms bestätigt. |
+
+Bei 1.1.7 bestätigten Domänencontroller und Ziel die Anmeldung. Das Gateway protokollierte die Ereignisse 200, 300, 302 und 303. In der Oberfläche funktionierten mit 17 Sekunden Verzögerung vor TLS und 19,938 Sekunden zweiter Prüfung sowohl Mausklicks als auch Tastatureingaben im eingebetteten Desktop. Der RDP-Helfer kommunizierte dabei nur mit dem Gateway über TCP 443.
+
+### Erstverbindung nach dem Update
+
+Für die erste Gateway-Verbindung aus der jeweils frisch gestarteten aktualisierten App wartete die Weiterleitung 35 Sekunden vor TLS. Bei zwei Versuchen mit anschließender schneller MFA-Freigabe bestätigten Gateway und Ziel den Zugriff. Bei der Wiederaufnahme der bestehenden Sitzung protokollierte der Windows Server jeweils einen Ausfall von `RdpIdd.dll` und `SetErrorInfo(0x11)`. Die Verbindung endete serverseitig. Das Gateway protokollierte beide Kanalabschlüsse mit 303.
+
+Mit direkter AD-Anmeldung aus der aktualisierten App funktionierten Eingaben in derselben Sitzung. **Nur ansehen** unterband Eingaben bis zur erneuten Freigabe. Nach Abmeldung der getrennten Testsitzung gelang aus einer frisch gestarteten App der erste Verbindungsaufbau über das Gateway mit derselben Verzögerung von 35 Sekunden und einer zweiten Prüfung von 3,562 Sekunden. Die neue Domänensitzung nahm Maus- und Tastatureingaben im Tab an und ließ sich regulär trennen.
+
+### Freigabe, Ablehnung und Abbruch
+
+- Bei verzögerter Ablehnung des zweiten Faktors meldeten NPS und Gateway 6273 und 201. Weder Tunnel noch Zielanmeldung kamen zustande. Die App zeigte einen allgemeinen RDP-Verbindungsfehler. Der Text unterscheidet eine verweigerte MFA nicht von anderen fehlgeschlagenen Anmeldungen.
+- Bei **Abbrechen** während der MFA vergingen vom Klick bis zum Ende des clientseitigen Datenstroms an der lokalen Weiterleitung rund 183 ms. Der Helfer beendete sich. Die spätere Ablehnung erzeugte keine Sitzung.
+- Beim allerersten Versuch ohne künstliche Netzverzögerung bestätigte der Netzwerkrichtlinienserver (NPS) die zweite Prüfung erst nach 38,219 Sekunden mit 6272. Das Gateway meldete keine Zugriffsentscheidung. Es gab weder einen Kanal noch eine Zielanmeldung. Der Tab zeigte die Wartezeit und ließ sich nach rund 154 Sekunden schließen. Mit Freigabe nach 3,531 Sekunden funktionierte dasselbe Profil. Aus diesen Messungen lässt sich keine allgemeine Zeitgrenze des Gateways ableiten.
+
+Die pauschale Anmeldefrist der App ist entfallen. Für den TCP-Aufbau gelten weiterhin zehn Sekunden und für einzelne HTTP-Antworten des Gateways bis zu 120 Sekunden. Der MFA-Anbieter und das Gateway können eigene Fristen haben. Bleibt die Antwort im Tunnel aus, lässt sich die Anmeldung im Tab abbrechen.
+
+### Verbindungszustand am Ende
+
+Alle zehn signierten Zweitentscheidungen wurden geprüft. Acht waren positiv und zwei negativ. Zu allen sechs geöffneten Gateway-Kanälen (302) lag ein Abschluss (303) vor. Am Messende zeigten die Server weder aktive Gateway-Kanäle noch etablierte Verbindungen. Nach den regulären Trennungen blieb kein offener Socket.
+
+Vier eingehende HTTPS-Verbindungen blieben im Gateway-Gast nach dem Empfang von FIN im Zustand `CLOSE_WAIT`. Sie stammten aus dem Abbruch nach der 38-Sekunden-MFA (mindestens 21 Minuten), dem Vergleich mit 1.1.6 (mindestens zwölf Minuten) und den zwei Treiberfehlern (mindestens zehn bzw. sieben Minuten). Die Ursache des ausstehenden TCP-Abschlusses im Gateway ist offen. Der Zustand ist von einem aktiven RDP-Kanal zu unterscheiden.
+
 ## Windows 1.1.6 am 18. Dezember 2026
 
 Geprüft wurde das signierte [Windows-x64-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.6) aus [diesem Quellstand](https://github.com/ST1CKEL/it-organizer-pro/tree/7f97d2168604df9e1b08dc20b063d0a42d48b669). SHA-256 des ZIP mit 27.938.958 Bytes ist `b58f564a80248ff30d9dc83ff7d3b16dc80e28f5b7a407c28dcd638063441492`.
