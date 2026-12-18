@@ -43,6 +43,8 @@ fn opening_status(elapsed: Duration, gateway: bool) -> String {
     let seconds = elapsed.as_secs();
     if seconds < 5 {
         "Verbindung wird aufgebaut …".into()
+    } else if gateway && seconds >= 40 {
+        format!("Verbindungsaufbau seit {seconds} s · MFA schon bestätigt? Bitte weiter warten.")
     } else if gateway {
         format!("Verbindungsaufbau seit {seconds} s · MFA-Anfrage prüfen, falls vorhanden")
     } else {
@@ -1321,6 +1323,10 @@ mod tests {
         assert!(opening_status(waiting, true).contains("37 s"));
         assert!(opening_status(waiting, true).contains("MFA"));
         assert!(!opening_status(waiting, false).contains("MFA"));
+        let late = Duration::from_secs(46);
+        assert!(opening_status(late, true).contains("46 s"));
+        assert!(opening_status(late, true).contains("weiter warten"));
+        assert!(!opening_status(late, false).contains("MFA"));
     }
 
     #[test]

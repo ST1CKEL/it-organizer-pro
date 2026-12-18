@@ -10,6 +10,7 @@ mod directory_actions;
 mod documentation_ui;
 mod fonts;
 mod forms;
+mod gateway_mfa;
 mod home_ui;
 mod import_ui;
 mod inventory_ui;

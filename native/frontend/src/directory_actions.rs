@@ -320,6 +320,7 @@ impl App {
         ui.add(
             egui::Label::new("Konten und Ziele unter „Verbindungen“ am Server zuordnen.").wrap(),
         );
+        self.gateway_mfa_help(ui);
         ui.add_space(10.);
         let can_edit = self.can_edit();
         let servers = self.snapshot["servers"]

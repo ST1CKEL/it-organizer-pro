@@ -14,7 +14,7 @@ Die Vorschau vom 15. Dezember mit OpenSSL 3.2.4 ist überholt. Für den neuen Bu
 
 Der Build übernimmt die Lizenztexte von OpenSSL, FreeRDP, MinGW-w64, Winpthreads und GCC in `RDP-NOTICES.txt`. Bei [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0#redistribution) einschlägige NOTICE-Angaben beibehalten und Änderungen an den Originaldateien kennzeichnen. Die GCC-Laufzeit wird mit `-static-libgcc` eingebunden. Für die [GCC Runtime Library Exception](https://www.gnu.org/licenses/gcc-exception-3.1-faq.html) den Build mit der dokumentierten Toolchain beibehalten. Es wird keine separate GCC-DLL verteilt. Falls eine spätere Variante wieder eine solche DLL enthält, auch die passenden Quellen prüfen und gemäß [GPLv3 § 6](https://www.gnu.org/licenses/gpl-3.0.html#section6) bereitstellen. Die DLLs für zlib und uriparser entfallen.
 
-Für 1.1.8 erkennt der Helfer den Abbruch während der Anmeldung am Ende des Eingabestroms. Der Windows-Patch begrenzt das Warten auf die jeweilige Antwort während des Tunnelaufbaus und schließt HTTP bzw. WebSocket auch vor der Kanalöffnung sowie bei Trennung durch den Zielserver. Die übrigen fünf Bibliotheken sind unverändert. SHA-256 der unsignierten Dateien
+Für 1.1.8 und 1.1.9 erkennt der Helfer den Abbruch während der Anmeldung am Ende des Eingabestroms. Der Windows-Patch begrenzt das Warten auf die jeweilige Antwort während des Tunnelaufbaus und schließt HTTP bzw. WebSocket auch vor der Kanalöffnung sowie bei Trennung durch den Zielserver. Die übrigen fünf Bibliotheken sind unverändert. SHA-256 der unsignierten Dateien
 
 | Datei | SHA-256 |
 | --- | --- |

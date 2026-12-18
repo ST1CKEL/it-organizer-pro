@@ -38,11 +38,53 @@ Für einen Zugang über HTTPS unter **Verbindungen → RD-Gateway anlegen** eine
 
 ## Anmeldung und Wiederaufnahme prüfen
 
-**MFA bestätigt, aber kein Desktop.** Prüfe zuerst, ob am Gateway eine Verbindung zum Ziel freigegeben wurde. Vergleiche dazu für denselben Versuch die NPS-Ereignisse 6272 oder 6273 mit den Gateway-Ereignissen 200 oder 201 und anschließend 300 und 302. Eine Zustimmung am Netzwerkrichtlinienserver (NPS) allein belegt noch keine Anmeldung am Ziel. Bei einer Ablehnung zeigt die App mögliche Ursachen an, weil das Gateway den genauen Grund nicht immer übermittelt.
+### Lange MFA-Freigaben am RD-Gateway
 
-Bei zentralen Verbindungsautorisierungsrichtlinien (RD CAP) prüfe in den Lastverteilungseinstellungen der Remoteservergruppe die Antwortfrist und die Wiederholungsfrist für ausgefallene Server. [Microsoft beschreibt die Konfiguration für einen externen NPS](https://learn.microsoft.com/en-us/entra/identity/authentication/howto-mfa-nps-extension-rdg). Bei ausschließlich lokalen Richtlinien gibt es diese Remoteservergruppe nicht. Die App verändert keine Richtlinien am Server.
+**MFA bestätigt, aber der Desktop fehlt?** Die App wartet auf die Antwort des RD-Gateways. Bestätige nur die aktuelle, selbst ausgelöste Anfrage. Eine Freigabe am Telefon kann beim Netzwerkrichtlinienserver (NPS) angekommen sein, während das Gateway bereits aufgehört hat, auf die Entscheidung zu warten. Eine längere Wartezeit am Client allein hilft in diesem Fall nicht.
 
-Im [Windows-Test mit 1.1.8](../VALIDATION.md#windows-118-am-18-dezember-2026) waren beide Fristen auf 60 Sekunden eingestellt. Die Anmeldung gelang bei knapp 25 Sekunden für den zweiten Faktor. Nach rund 41 Sekunden bestätigten beide NPS-Stationen die Freigabe, am Gateway fehlte die Entscheidung. Warte vor einem neuen Versuch den Abschluss des vorherigen ab. Bestätige nur die aktuelle, selbst ausgelöste Anfrage. Vergleiche bei wiederholten Zeitüberschreitungen die Zeitstempel an Client, Gateway und NPS.
+Für die Administration gibt es ab 1.1.9 unter **Gateways → MFA bestätigt, aber kein Desktop? → PowerShell-Skript speichern** das [Skript RdGatewayMfa.ps1](RdGatewayMfa.ps1). Die App exportiert ausschließlich das mitgelieferte Skript. Sie führt es nicht aus und ändert kein Gateway.
+
+1. Ordne im Sicherheitsprotokoll des zentralen NPS und des lokalen Proxys die Ereignisse 6272 (Freigabe) bzw. 6273 (Ablehnung) anhand von Zeit und Konto dem jeweiligen Versuch zu. Prüfe am Gateway unter **TerminalServices-Gateway → Operational** die Verbindungsentscheidung 200 bzw. 201 sowie die Ressourcenfreigabe 300 und den Kanal 302. Bei bestehendem Kanal auch das Ziel prüfen.
+2. Prüfe bei zentraler RD-CAP die [RADIUS-Zeiten der Remoteservergruppe](https://learn.microsoft.com/en-us/entra/identity/authentication/howto-mfa-nps-extension-rdg). Im Test waren Antwort- und Wiederholungsfrist jeweils 60 Sekunden. Das Skript verändert diese Einstellungen nicht.
+3. Fehlt trotz bestätigter NPS-Entscheidung bei längerer MFA das Gateway-Ereignis, prüfe die Wartezeit des Gateway-Dienstes. Der folgende Ablauf gilt für **Windows Server 2025, Build 26100**. Der Wert `IasTimeout` ist nicht öffentlich dokumentiert. Die Wirkung wurde auf dem [Testsystem](../VALIDATION.md#windows-119-am-18-dezember-2026) gemessen. Vor einer Übernahme auf anderen Systemen zuerst in der eigenen Testumgebung prüfen.
+
+#### Am Gateway prüfen
+
+Das Skript prüfen und in einer lokalen PowerShell auf dem Gateway starten. Ohne Argument liest es nur den Ist-Zustand. Der Installationsordner der App und die Zugangsdaten werden nicht benötigt.
+
+```powershell
+.\RdGatewayMfa.ps1
+.\RdGatewayMfa.ps1 -Action Apply -WhatIf
+```
+
+Der Eintrag liegt in der 64-Bit-Registrierung unter `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\TerminalServerGateway\Config\Core`. Notiere insbesondere `Before.Present`, Typ und Wert. Im Labor fehlte der Eintrag zunächst. Der getestete Wert ist **DWORD 75000 dezimal**. Die Messung spricht für Millisekunden. Mit dem Wert 75 schlug bereits eine kurze Freigabe fehl. Das Skript überschreibt keine abweichende Konfiguration.
+
+#### Im Wartungsfenster anwenden
+
+Ein Dienstneustart kann alle Gateway-Verbindungen trennen. Sichere einen unabhängigen Verwaltungszugang, beende aktive Sitzungen und arbeite lokal mit administrativen Rechten. Führe nach erfolgreicher Änderung (`Changed = True`) den Dienstneustart getrennt aus. Die normale AD-Anmeldung, MFA, CAP, RAP und Zertifikatsprüfung bleiben erforderlich.
+
+```powershell
+.\RdGatewayMfa.ps1 -Action Apply
+```
+
+```powershell
+Restart-Service -Name TSGateway
+Get-Service -Name TSGateway
+.\RdGatewayMfa.ps1
+```
+
+Prüfe mit einem Testkonto die Freigabe erst nach mindestens 45 Sekunden, die Eingabe am Ziel, die Ablehnung und den Abbruch. Kontrolliere beim Trennen für jeden geöffneten Kanal (302) den Abschluss (303). Eine längere Wartezeit kann mehr gleichzeitig wartende Anfragen verursachen. Die Fristen des jeweiligen MFA-Anbieters und des NPS gelten weiterhin.
+
+#### Zurücknehmen
+
+Nur wenn der Eintrag ursprünglich fehlte und durch den obigen Schritt gesetzt wurde, kann `RestoreDefault` den getesteten DWORD-Wert wieder entfernen. Prüfe erneut den Status und starte den Dienst bei einer Änderung im Wartungsfenster neu.
+
+```powershell
+.\RdGatewayMfa.ps1 -Action RestoreDefault -WhatIf
+.\RdGatewayMfa.ps1 -Action RestoreDefault
+```
+
+### Anzeige und Trennung
 
 **Anzeige bricht beim Wiederverbinden ab.** Bei [SetErrorInfo 0x11](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/a21a1bd9-2303-49c1-90ec-3932435c248c) meldet der Server einen Startfehler des Anzeigetreibers. Teste eine feste Größe, etwa 1280 × 720, und prüfe am Ziel die Systemereignisse zu `RdpIdd.dll`. Eine getrennte Windows-Sitzung kann ungespeicherte Arbeit enthalten. Die App meldet sie deshalb nicht eigenständig ab.
 
@@ -163,7 +205,7 @@ bash native/rdp/build.sh native/output/rdp-test
 python3 native/rdp/test_tls.py --worker native/output/rdp-test/itop-rdp
 python3 native/rdp/test_shadow.py --worker native/output/rdp-test/itop-rdp
 dotnet run --project native/tests/Organizer.Tests.csproj -- --test-rdp
-# Simulierte Anmeldefreigabe nach 32 Sekunden
+# Simulierte Freigabe und Ablehnung über das RD-Gateway nach 46 Sekunden
 dotnet run --project native/tests/Organizer.Tests.csproj -- --test-rdp-slow
 cargo test --locked --manifest-path native/frontend/Cargo.toml rdp
 ```

@@ -177,7 +177,7 @@ fn download(progress: &Progress) -> Result<Vec<u8>, &'static str> {
     // cookies, redirects and automatic authentication on this public request.
     unsafe {
         let session = Handle::open(WinHttpOpen(
-            w!("IT-Organizer Pro/1.1.8").as_ptr(),
+            w!("IT-Organizer Pro/1.1.9").as_ptr(),
             4,
             null(),
             null(),

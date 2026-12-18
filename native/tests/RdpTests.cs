@@ -55,6 +55,15 @@ internal static class RdpTests
             }
             if (fields[4] != Pin) { Header(5, 6); return; }
         }
+        else if (fields[0] is "approval.example" or "denial.example")
+        {
+            if (!fields.Skip(1).SequenceEqual(["3389", "manual", "once", "",
+                "gateway.example", "4443", "gateway-user", "another-test-secret"])) return;
+            bool deny = fields[0] == "denial.example";
+            File.WriteAllText(deny ? "awaiting-denial" : "awaiting-approval", "ok");
+            if (!SpinWait.SpinUntil(() => File.Exists("decided"), TimeSpan.FromSeconds(75))) return;
+            if (deny) { Header(5, 19); return; }
+        }
         else if (fields[0] == "quick.example" && fields[4] == "")
         {
             Header(4); output.Write(Encoding.ASCII.GetBytes(Pin));
@@ -65,11 +74,6 @@ internal static class RdpTests
         {
             Header(5, 2);
             return;
-        }
-        if (fields[0] == "approval.example")
-        {
-            File.WriteAllText("awaiting-approval", "ok");
-            if (!SpinWait.SpinUntil(() => File.Exists("approved"), TimeSpan.FromSeconds(60))) return;
         }
         if (fields[0] == "cancel-start.example") File.WriteAllText("unexpected-login", "failed");
         if (fields[0] == "cancel-auth.example")
@@ -196,7 +200,7 @@ internal static class RdpTests
             workspace.Change(d =>
             {
                 d.Servers.AddRange([target, gateway]);
-                foreach (var name in new[] { "approval", "cancel-start", "cancel-auth", "hang", "big", "disconnect", "slow", "drawing", "shutdown", "stuck", "failed",
+                foreach (var name in new[] { "approval", "denial", "cancel-start", "cancel-auth", "hang", "big", "disconnect", "slow", "drawing", "shutdown", "stuck", "failed",
                     "one", "two", "three", "four", "five", "six", "seven" })
                     d.Servers.Add(new() { Id = name, Name = name, Host = name + ".example", Protocol = "RDP" });
                 d.Credentials.Add(new() { Id = "login", ServerId = target.Id, Name = "RDP login", Username = @"DOMAIN\müller", Secret = "Test🔒" });
@@ -326,16 +330,33 @@ internal static class RdpTests
             await Reject(coldStart, "cancelled cold launch cannot return a session");
             Check(!File.Exists(Marker("unexpected-login")), "a revoked worker never receives credentials");
 
+            gateway.Host = "gateway.example";
+            await Call("save-server", new { server = gateway });
+            foreach (string id in new[] { "approval", "denial" })
+                await Call("save-rdp-profile", new { id, profile.gatewayId, profile.gatewayCredentialId });
+            int beforeDecisions = made;
             var waiting = Open("approval");
+            var denied = Open("denial");
             await WaitForMarker("awaiting-approval");
-            if (slowLogin) await Task.Delay(TimeSpan.FromSeconds(32));
+            await WaitForMarker("awaiting-denial");
+            if (slowLogin) await Task.Delay(TimeSpan.FromSeconds(46));
             await Io(otherTab);
-            Check(!waiting.IsCompleted, "a pending sign-in remains open and does not block other tabs");
-            File.WriteAllText(Marker("approved"), "ok");
+            Check(!waiting.IsCompleted && !denied.IsCompleted, "pending gateway sign-ins do not block other tabs");
+            await Reject(Open("approval"), "a pending approval cannot start a second login");
+            File.WriteAllText(Marker("decided"), "ok");
+            try
+            {
+                await denied.WaitAsync(TimeSpan.FromSeconds(5));
+                throw new Exception("Delayed gateway denial opened a session");
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("verweigert"))
+            {
+                Check(made == beforeDecisions + 2, "delayed gateway denial does not retry or bypass MFA");
+            }
             var approved = Token(await waiting.WaitAsync(TimeSpan.FromSeconds(5)));
             await Io(approved);
             Check((await Close(approved)).GetBoolean(), slowLogin
-                ? "approval after 32 seconds reaches the first frame"
+                ? "gateway approval after 46 seconds reaches the first frame"
                 : "delayed approval reaches the first frame");
             await Close(otherTab);
 

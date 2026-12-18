@@ -368,7 +368,7 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
                 17 => "Der Name des RD-Gateways passt nicht zum Zertifikat. Gateway-Adresse prüfen.",
                 18 => "Der Anzeigetreiber am RDP-Server konnte die Sitzung nicht starten. Mit fester Auflösung erneut verbinden. Bei erneutem Fehler die Remotesitzung am Server prüfen lassen.",
                 19 => "Das RD-Gateway hat den Zugriff verweigert. Gateway-Anmeldedaten, MFA-Bestätigung und Zugriffsrichtlinien prüfen.",
-                20 => "Das RD-Gateway hat nicht rechtzeitig geantwortet. MFA-Anfrage und die Antwortfrist des NPS-Servers prüfen lassen.",
+                20 => "Das RD-Gateway hat nicht rechtzeitig geantwortet. MFA bereits bestätigt? Unter „Gateways“ findest du Hilfe zur Prüfung der Wartezeiten an Gateway und NPS.",
                 21 => "Über das RD-Gateway kam keine Verbindung zum Ziel zustande. Gateway-Freigabe, MFA und Erreichbarkeit des Ziels prüfen.",
                 _ => "RDP-Verbindung fehlgeschlagen. Ziel, Gateway und Anmeldedaten prüfen.",
             });

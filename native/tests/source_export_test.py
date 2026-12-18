@@ -38,6 +38,7 @@ class SourceExportTests(unittest.TestCase):
         # actual checkout as well, before a slow packaging job reaches export.
         files = EXPORT['source_files'](EXPORT['ROOT'])
         self.assertIn('native/frontend/src/main.rs', files)
+        self.assertIn('native/rdp/RdGatewayMfa.ps1', files)
 
     def test_only_reviewed_paths_and_reproducible_metadata(self):
         for name in [

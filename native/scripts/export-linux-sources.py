@@ -19,7 +19,7 @@ PREFIX = 'IT-Organizer-Frontend-sources'
 # Review new modules before including them. Never archive target/, developer config or the checkout.
 MODULES = """
 branding branding/ping bridge collection_ui commands comparison_ui design design/icons dialog_ui directory_actions
-documentation_ui fonts forms home_ui import_ui inventory_ui
+documentation_ui fonts forms gateway_mfa home_ui import_ui inventory_ui
 kico_recovery kico_runtime kico_start kico_upgrade
 lock_ui main maintenance navigation
 preferences preview_ui rdp rdp_import rdp_record rdp_split rdp_tabs read_access remote_tabs search server_list session_manager settings_ui
@@ -29,7 +29,7 @@ vnc_pointer_tests wire workspace_ui
 """.split()
 INPUTS = """
 LICENSE scripts/check-artwork.py scripts/artwork-evidence.json
-native/scripts/windows-resources.rs native/scripts/collect-licenses.py native/scripts/license-evidence.json
+native/scripts/windows-resources.rs native/rdp/RdGatewayMfa.ps1 native/scripts/collect-licenses.py native/scripts/license-evidence.json
 native/frontend/Cargo.toml native/frontend/Cargo.lock native/migration/Cargo.toml native/migration/Cargo.lock
 native/backend/packages.lock.json native/team/client/packages.lock.json native/team/protocol/packages.lock.json
 native/team/service/packages.lock.json native/team/tests/packages.lock.json
