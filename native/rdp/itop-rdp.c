@@ -29,6 +29,9 @@
 #include <winpr/synch.h>
 #include <winpr/thread.h>
 #include <winpr/ssl.h>
+#ifdef __linux__
+#include <winpr/winpr.h>
+#endif
 #include <freerdp/config.h>
 #if defined(ITOP_RDP_DISP) && (!defined(WITH_CHANNELS) || !defined(CHANNEL_DISP_CLIENT) || !defined(CHANNEL_DRDYNVC_CLIENT))
 #undef ITOP_RDP_DISP
@@ -762,6 +765,17 @@ static BOOL clear_passwords(rdpContext *context)
 
 int main(int argc, char **argv)
 {
+#ifdef __linux__
+    int major, minor, patch;
+    freerdp_get_version(&major, &minor, &patch);
+    if (major != 3 || minor < 33)
+        return 1;
+    winpr_get_version(&major, &minor, &patch);
+    if (major != 3 || minor < 33)
+        return 1;
+    if (argc == 2 && strcmp(argv[1], "--check-runtime") == 0)
+        return 0;
+#endif
     (void)argv;
     if (argc != 1 || !setup_io())
         return 1;

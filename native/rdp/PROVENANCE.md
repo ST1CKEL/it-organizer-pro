@@ -75,6 +75,10 @@ Seit 1.1.3 verwenden Windows-Pakete eine separat installierte .NET-Laufzeit. Der
 
 ## Linux x64
 
+Das stabile TAR.GZ von 1.1.10 enthält den aus `itop-rdp.c` gebauten Helfer als Ressource von `Organizer.Backend`. Der Build auf Fedora 45 verwendet die Header von FreeRDP und WinPR 3.34.2. Der Helfer lädt `libfreerdp-client3.so.3`, `libfreerdp3.so.3`, `libwinpr3.so.3` und `libc.so.6` vom Zielsystem. Die FreeRDP- und WinPR-Bibliotheken unter Apache-2.0 verbleiben bei der Distribution. Das Paket enthält den MIT-Projekttext in `LIESMICH.md` und den Hinweis auf die Systembibliotheken in `licenses/THIRD-PARTY-NOTICES.txt`.
+
+Der Paketbau prüft die dynamischen Importe vor dem Einbetten und protokolliert die SHA-256 des Helfers in `BUILD-INFO.json`. [Der Integrationstest](test_embedded.py) vergleicht sie im laufenden Prozess und kontrolliert die Schreib- und Größensperren des Kernels. Für das Frontend und die drei Rust-Hilfsprogramme dienten die dynamischen Bibliotheken `libc` und `libm` aus Debian 12 (glibc 2.36) als Linkziel. Das Archiv enthält keine Kopie dieser Bibliotheken.
+
 Die Vorschau vom 15. Dezember 2026 (`IT-Organizer-Pro-1.1.2-linux-x64-suite-vorschau.tar.gz`, SHA-256 `cc14abb4bea96eddd9f3980492a6e217ad230dc1e7e73c737499a966400f1f81`) verwendet FreeRDP und WinPR 3.34.2. Die Distribution stellt `libfreerdp-client3.so.3`, `libfreerdp3.so.3`, `libwinpr3.so.3` und `libc.so.6` bereit. Der geprüfte Helfer hat keinen eingebetteten Suchpfad. `native/scripts/build-linux.sh` und `native/scripts/package-ci.py` prüfen das Modul vor dem Archivieren. Bei künftig gebündelten oder statisch eingebundenen Komponenten die Lizenzprüfung erneut durchführen.
 
 ```bash

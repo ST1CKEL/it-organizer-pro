@@ -6,6 +6,12 @@
 
 [![IT-Organizer Pro im dunklen Modus mit Serververzeichnis, Zugängen und Wartungsnotiz. Alle Daten sind Beispiele.](pages/assets/serveransicht.webp)](pages/assets/serveransicht.webp)
 
+## Linux 1.1.10 mit integriertem RDP
+
+[Linux x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.10-linux) · [Installation](native/README.md#start-unter-linux) · [Signaturen und Updates](native/distribution/README.md#linux-x64-mit-rdp)
+
+In 1.1.2 öffnest du **Einstellungen → App-Info → Nach Updates suchen**. Wähle **Update installieren und neu starten** für den direkten Wechsel auf 1.1.10. Für RDP im Tab benötigt Linux die Systembibliotheken FreeRDP 3 einschließlich Client und WinPR 3, jeweils ab 3.33.0.
+
 ## Windows 1.1.10 mit integriertem RDP
 
 [Windows x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.10) · [Installation und Update von 1.1.4 bis 1.1.9](native/README.md#windows-x64-mit-rdp--1110)

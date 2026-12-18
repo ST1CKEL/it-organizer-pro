@@ -250,6 +250,9 @@ impl App {
                 .on_hover_text(s(&p, "fingerprint"));
         }
         if self.snapshot["rdpAvailable"] != true {
+            #[cfg(target_os = "linux")]
+            ui.weak("RDP im Tab ist nicht verfügbar. Prüfe FreeRDP 3 mit Client und WinPR ab 3.33 und starte die App neu. Im externen Client musst du Gateway und Anmeldung selbst einrichten.");
+            #[cfg(not(target_os = "linux"))]
             ui.weak("Das FreeRDP-Modul fehlt. Im externen Client musst du Gateway und Anmeldung selbst einrichten.");
         }
         if server["archived"] == true {

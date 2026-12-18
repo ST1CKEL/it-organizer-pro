@@ -48,6 +48,7 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
         get
         {
             if (workerFactory is not null) return true;
+            if (OperatingSystem.IsLinux() && LinuxRdpWorker.Embedded) return LinuxRdpWorker.Executable != null;
             try
             {
                 CryptoStore.SafePath(WorkerPath);
@@ -61,7 +62,9 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
     Process Start(Session s)
     {
         if (!Available) throw new InvalidOperationException("Das integrierte RDP-Modul ist nicht installiert.");
-        var start = workerFactory?.Invoke() ?? new ProcessStartInfo(WorkerPath) { WorkingDirectory = AppContext.BaseDirectory };
+        var start = workerFactory?.Invoke() ?? new ProcessStartInfo(
+            OperatingSystem.IsLinux() && LinuxRdpWorker.Embedded ? LinuxRdpWorker.Executable! : WorkerPath)
+        { WorkingDirectory = AppContext.BaseDirectory };
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
         start.RedirectStandardInput = start.RedirectStandardOutput = start.RedirectStandardError = true;

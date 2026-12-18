@@ -4,6 +4,14 @@ C#/.NET 10 enthält die Daten- und Sicherheitslogik. Rust/egui stellt die native
 
 Für Linux x64, Windows x64 und macOS ab Version 15 (Apple Silicon und Intel) gibt es fertige Desktop-Pakete. Im Downloadkatalog stehen die stabilen Versionen je Plattform. Die Mac-Apps tragen eine Ad-hoc-Signatur und werden ohne Apple-Notarisierung angeboten. [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) · [Prüfsummen und Plattformtests](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/distribution/README.md)
 
+## Linux x64 mit RDP · 1.1.10
+
+**Update von 1.1.2** – Sichere den Arbeitsbereich, speichere Änderungen und beende offene Verbindungen. Wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. Bestätige den direkten Wechsel auf 1.1.10. Nach dem Neustart öffnest du den bisherigen Tresor mit deiner Passphrase. Du brauchst Schreibzugriff auf den Programmordner.
+
+**Neu installieren** – Entpacke das [Linux-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.10-linux) in einen eigenen Ordner. [Start unter Linux](#start-unter-linux)
+
+**RDP im Tab** – Öffne die RDP-Schnellverbindung oder doppelklicke auf einen RDP-Server. Die App bringt das Verbindungsmodul mit. Die Distribution stellt FreeRDP 3 einschließlich Client und WinPR 3 ab 3.33.0 bereit. Wenn die Bibliotheken fehlen, installiere sie über die Paketverwaltung und starte die App neu. Unter Fedora heißen die Pakete `freerdp-libs` und `libwinpr`. Auch ohne diese Bibliotheken kannst du den Tresor öffnen.
+
 ## Windows x64 mit RDP · 1.1.10
 
 **Neu in 1.1.10** – Wenn die Anmeldung scheitert, zeigt die App den Verbindungsschritt, die Wartezeit und passende Hinweise. Mit **Diagnose kopieren** erhältst du Version, Fehlercode, Verbindungsweg, Schritt und Dauer. Namen, Serveradressen und Zugangsdaten bleiben außen vor. Der RDP-Client erkennt beim Verbindungsabbau, wenn das Gateway den Kanal bereits geschlossen hat.
@@ -159,17 +167,17 @@ Die lokale Datei `device-unlock.json` enthält den verschlüsselten Tresorschlü
 
 - **Windows 11** benötigt ein eingerichtetes [Windows Hello](https://learn.microsoft.com/en-us/windows/win32/api/userconsentverifierinterop/nf-userconsentverifierinterop-iuserconsentverifierinterop-requestverificationforwindowasync). Die Speicherung verwendet [DPAPI im Benutzerkontext](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata).
 - **macOS** verwendet Touch ID und den lokalen Schlüsselbund. Der signierte Helfer benötigt Zugriff auf den Datenschutztresor des Schlüsselbunds. Diese Variante ist noch nicht auf einem Mac abgenommen.
-- **Linux** benötigt Secret Service, `secret-tool`, einen aktiven [Polkit](https://www.freedesktop.org/software/polkit/docs/latest/polkit.8.html)-Agenten und die mitgelieferte Aktion. Sie erlaubt nur eine erneute Authentifizierung des aktiven lokalen Benutzers. Die Administration installiert die Richtlinie einmalig aus dem entpackten Vorschauordner.
+- **Linux** benötigt Secret Service, `secret-tool`, einen aktiven [Polkit](https://www.freedesktop.org/software/polkit/docs/latest/polkit.8.html)-Agenten und die [Polkit-Aktion aus dem Quellcode](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.1.10-linux/native/linux/de.stickelbroeck.it-organizer.unlock.policy). Sie erlaubt nur eine erneute Authentifizierung des aktiven lokalen Benutzers. Die Administration installiert die Richtlinie einmalig aus dem Ordner mit der geprüften Richtliniendatei.
 
 ```bash
 sudo install -o root -g root -m 0644 de.stickelbroeck.it-organizer.unlock.policy /usr/share/polkit-1/actions/
 ```
 
-Die Vorschau installiert keine systemweite Richtlinie automatisch. Ohne passende Systemdienste bleibt die Master-Passphrase verfügbar.
+Die App installiert keine systemweite Richtlinie automatisch. Ohne passende Systemdienste bleibt die Master-Passphrase verfügbar.
 
 ## Remotedesktop per RDP
 
-Die Windows-Ausgabe enthält ein eigenes Modul auf Basis von [FreeRDP](https://github.com/FreeRDP/FreeRDP). Unter Linux benötigt es die Systembibliotheken FreeRDP und WinPR der Serie 3 ab 3.33. Dem Windows-Paket liegen die Bibliotheken bei. Im Quellcode beschreibt `native/rdp/README.md` den Bau des Moduls.
+Die Linux- und Windows-Ausgaben enthalten ein eigenes Modul auf Basis von [FreeRDP](https://github.com/FreeRDP/FreeRDP). Linux verwendet die Systembibliotheken. Dem Windows-Paket liegen die Bibliotheken bei. [Bau des Moduls](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/rdp/README.md)
 
 Die [Sitzungsübersicht](rdp/README.md#mehrere-sitzungen-verwalten) führt die offenen SSH-, VNC- und RDP-Tabs zusammen. Per Rechtsklick kannst du Tabs anheften, benennen und gruppieren. Für gespeicherte Server bleiben Tabnamen und Gruppen nach dem Neustart auf diesem Gerät erhalten. Sie sind im lokalen Tresor verschlüsselt und erscheinen beim nächsten Verbinden wieder. **Strg+Umschalt+O** beziehungsweise **Cmd+Umschalt+O** öffnet die Suche nach Name, Gruppe oder Protokoll. Das Monitorsymbol neben einem Server führt zu seinen offenen Tabs. Im internen RDP-Tab findest du **Nur ansehen** und unter **Sitzung** die Tastenkombinationen und das [Bildschirmfoto](rdp/README.md#bildschirmfoto-speichern).
 
@@ -287,7 +295,7 @@ Bei einer neueren Version zeigt die App die Versionsnummer und die Release-Hinwe
 
 **Einmaliger Wechsel von Windows 1.1.1 auf 1.1.2.** Version 1.1.1 öffnen, offene Änderungen speichern und den signierten Update-Assistenten starten. Den angezeigten Programmpfad bestätigen. Der Assistent lädt und prüft das Release aus dem stabilen Kanal. [Update-Assistent für 1.1.1](https://download.kico-dev.de/it-organizer-pro/1.1.2/IT-Organizer-Update-1.1.2.exe)
 
-**Linux 1.1.0.** Die Updateprüfung zeigt an, sobald ein neueres Paket für Linux im stabilen Kanal verfügbar ist. Die Release-Hinweise zum Paket beschreiben den Wechsel von der vorhandenen Version. [Stabiler Linux-Kanal](https://update.kico-dev.de/v1/apps/it-organizer-pro/latest?os=linux&arch=x86_64&channel=stable)
+**Linux 1.1.0.** Zuerst mit dem [signierten Assistenten](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/distribution/README.md#linux-x86_64-112) auf 1.1.2 aktualisieren und anschließend in der App nach Updates suchen. [Stabiler Linux-Kanal](https://update.kico-dev.de/v1/apps/it-organizer-pro/latest?os=linux&arch=x86_64&channel=stable)
 
 **macOS.** Mit **Update-Paket herunterladen** den Speicherort auswählen, die App nach dem geprüften Download schließen und das Paket installieren. [Release-Anleitung](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/distribution/README.md)
 

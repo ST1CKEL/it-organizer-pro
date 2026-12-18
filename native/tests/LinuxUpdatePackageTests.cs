@@ -11,14 +11,15 @@ internal static class LinuxUpdatePackageTests
 {
     internal static void Run(string temp)
     {
-        const string from = "1.1.0", to = "1.1.2";
+        const string from = "1.1.2";
+        string to = Updates.Current;
         var root = Path.Combine(temp, "portable Linux installation");
         Directory.CreateDirectory(Path.Combine(root, "licenses"));
         var frontend = Path.Combine(root, "IT-Organizer-Pro");
         var extra = Path.Combine(root, "personal-note");
         File.WriteAllText(extra, "local");
         byte[] Contents(string name, string ver) => name == "BUILD-INFO.json"
-            ? JsonSerializer.SerializeToUtf8Bytes(new { platform = "linux-x64", version = ver })
+            ? JsonSerializer.SerializeToUtf8Bytes(new { platform = "linux-x64", version = ver, embeddedRdp = ver == to })
             : Encoding.UTF8.GetBytes(name + " " + ver);
         foreach (var m in LinuxUpdatePackage.Members) File.WriteAllBytes(Path.Combine(root, m), Contents(m, from));
         var oldMode = UnixFileMode.UserRead | UnixFileMode.UserExecute;
@@ -46,6 +47,8 @@ internal static class LinuxUpdatePackageTests
         foreach (var entry in new TarEntry[] {
             new GnuTarEntry(TarEntryType.SymbolicLink, "IT-Organizer-Pro/extra") { LinkName = "../../escape" },
             new GnuTarEntry(TarEntryType.RegularFile, "IT-Organizer-Pro/../unowned"),
+            new GnuTarEntry(TarEntryType.RegularFile, "IT-Organizer-Pro/itop-rdp")
+                { DataStream = new MemoryStream(Contents("itop-rdp", to)) },
             new GnuTarEntry(TarEntryType.RegularFile, "IT-Organizer-Pro/icon.png") })
         {
             using var tx = new LinuxUpdatePackage(frontend);

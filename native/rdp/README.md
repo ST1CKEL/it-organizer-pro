@@ -2,7 +2,7 @@
 
 [Bedienung](../README.md#remotedesktop-per-rdp) · [Prüfstand](../VALIDATION.md)
 
-Ein eigener Prozess pro Tab verwendet [FreeRDP und WinPR](https://github.com/FreeRDP/FreeRDP) 3.33 oder neuer innerhalb der Serie 3. Der geprüfte Stand ist 3.34.2. Das Backend startet nur den Helfer im eigenen Programmverzeichnis. Ohne Modul bleibt die externe Schnellverbindung verfügbar. Das stabile Windows-Paket enthält das Modul. Externe Clients verwenden ihre eigenen Zertifikatsrichtlinien.
+Ein eigener Prozess pro Tab verwendet [FreeRDP und WinPR](https://github.com/FreeRDP/FreeRDP) 3.33 oder neuer innerhalb der Serie 3. Der geprüfte Stand ist 3.34.2. Die stabilen Pakete für Windows und Linux enthalten das Modul. Windows startet den Helfer im Programmverzeichnis. Linux startet die im Backend enthaltene Kopie. Ohne Modul bleibt die externe Schnellverbindung verfügbar. Externe Clients verwenden ihre eigenen Zertifikatsrichtlinien.
 
 ## Verbindung aufbauen
 
@@ -32,7 +32,7 @@ Interne Verbindungen benötigen Netzwerkauthentifizierung (NLA). **Ab Windows 1.
 | Name stimmt nicht überein | Den im Zertifikat eingetragenen Servernamen verwenden. |
 | Fingerabdruck stimmt nicht überein | Bei einem geplanten Tausch alle 64 SHA-256-Stellen unabhängig vergleichen, etwa über die Serverkonsole. Erst dann das Profil ändern. |
 
-Ein gespeicherter Fingerabdruck ist unter Windows eine zusätzliche Einschränkung. Er hebt keine fehlgeschlagene Prüfung auf. In den separaten Linux- und macOS-Entwicklungsmodulen kann bei unbekanntem Zielzertifikat weiterhin die Abfrage zum unabhängigen Vergleich erscheinen. Die Bestätigung ist dort für ein Profil oder einmalig für eine Schnellverbindung möglich und die Abfrage verfällt nach fünf Minuten.
+Ein gespeicherter Fingerabdruck ist unter Windows eine zusätzliche Einschränkung. Er hebt keine fehlgeschlagene Prüfung auf. Unter Linux und im macOS-Entwicklungsmodul kann bei unbekanntem Zielzertifikat weiterhin die Abfrage zum unabhängigen Vergleich erscheinen. Die Bestätigung ist dort für ein Profil oder einmalig für eine Schnellverbindung möglich und die Abfrage verfällt nach fünf Minuten.
 
 Für einen Zugang über HTTPS unter **Verbindungen → RD-Gateway anlegen** einen Server mit der Rolle **RD-Gateway** anlegen. Beim Gateway ein eigenes Passwort hinterlegen. Dann am Zielserver im RDP-Profil dieses Gateway und seinen Zugang auswählen. Für das Gateway ist ein regulär vertrauenswürdiges Zertifikat erforderlich. Der Fingerabdruck des Zielservers gilt ausschließlich für das Ziel. Bei einem Gateway-Fehler bricht der Aufbau ab. Die App weicht dabei nicht auf eine Direktverbindung aus.
 
@@ -168,6 +168,18 @@ Zum Übersetzen werden ein C-Compiler, Python 3, pkg-config und die Entwicklungs
 
 ### Linux
 
+Für den stabilen Kanal baut `bash native/scripts/build-linux.sh --stable-candidate` den Helfer mit FreeRDP, FreeRDP-Client und WinPR. Der Build prüft seine Abhängigkeiten und nimmt ihn als Ressource in `Organizer.Backend` auf. Dadurch bleiben alle 19 Dateinamen mit dem Aktualisierer aus 1.1.2 kompatibel. Ein Update oder eine Wiederherstellung tauscht Backend und RDP-Modul gemeinsam aus.
+
+Beim ersten Entsperren prüft ein kurzer Testprozess die Bibliotheken. Linux benötigt dafür ein zugängliches `/proc` und muss die Ausführung aus einem versiegelten `memfd` zulassen. Falls das fehlschlägt, bleiben interne Sitzungen deaktiviert. Eine alte Datei namens `itop-rdp` neben dem Backend wird ignoriert. Nach Installation der Systembibliotheken die Anwendung neu starten.
+
+Der Integrationstest verwendet dieselbe lokale Testumgebung wie `test_shadow.py`. Er vergleicht den laufenden Prozess mit der Prüfsumme des geprüften Moduls, testet einen alten Helfer im Programmordner und simuliert eine defekte Systembibliothek.
+
+```bash
+paket=native/output/linux/IT-Organizer-Pro
+python3 native/rdp/test_embedded.py "$paket" --decoy \
+  --worker-sha256 "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["rdpWorkerSha256"])' "$paket/BUILD-INFO.json")"
+```
+
 Auf Fedora stellen `freerdp-devel` und `libwinpr-devel` die Header bereit. Die Vorschau bindet die Bibliotheken dynamisch ein. Auf dem Zielrechner müssen die passenden Laufzeitbibliotheken verfügbar sein.
 
 ```bash
@@ -176,7 +188,7 @@ ITOP_RDP=1 bash native/scripts/build-linux.sh
 python3 native/rdp/test_tls.py --worker native/output/linux/IT-Organizer-Pro/itop-rdp
 ```
 
-Der lokale Linux-Build erkennt die Entwicklungsdateien automatisch. `ITOP_RDP=1` verlangt das Modul ausdrücklich. `ITOP_RDP=0` erzeugt ein Archiv ohne Modul. Ein bereits vorhandener Ausgabeordner kann zusätzliche Dateien behalten. Zum Vergleichen ein frisches `ITOP_OUTPUT_ROOT` wählen.
+Der Entwicklungsbuild ohne `--stable-candidate` erkennt die Entwicklungsdateien automatisch. `ITOP_RDP=1` verlangt das Modul ausdrücklich. `ITOP_RDP=0` erzeugt ein Archiv ohne Modul. Ein bereits vorhandener Ausgabeordner kann zusätzliche Dateien behalten. Zum Vergleichen ein frisches `ITOP_OUTPUT_ROOT` wählen.
 
 ### macOS
 

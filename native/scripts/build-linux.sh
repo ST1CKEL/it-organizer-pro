@@ -26,26 +26,41 @@ install_binary() {
   mv -f -- "$OUT/.$2.next" "$OUT/$2"
 }
 PROJECT="$ROOT/native/backend/Organizer.Backend.csproj"
+worker_args=()
+worker_dir=
+# 1.1.2 accepts exactly 19 files. Ship the audited worker as a resource in
+# Organizer.Backend so the existing transaction also rolls back the worker.
+if [[ "$SCOPE" == stable-release-candidate ]]; then
+  if [[ "${ITOP_RDP:-1}" == 0 ]]; then
+    echo "Stable Linux releases require integrated RDP." >&2
+    exit 2
+  fi
+  pkg-config --print-errors --exists 'freerdp-client3 >= 3.33.0'
+  worker_dir="$STAGING/rdp"
+  worker_args+=("-p:LinuxRdpWorker=$worker_dir/itop-rdp")
+elif [[ "${ITOP_RDP:-auto}" == 1 ]] || {
+    [[ "${ITOP_RDP:-auto}" == auto ]] && command -v pkg-config >/dev/null &&
+    pkg-config --exists 'freerdp3 >= 3.33.0' 'winpr3 >= 3.33.0'
+}; then
+  worker_dir="$OUT"
+fi
+if [[ -n "${worker_dir:-}" ]]; then
+  bash "$ROOT/native/rdp/build.sh" "$worker_dir"
+  python3 "$ROOT/native/rdp/check_distribution.py" "$worker_dir/itop-rdp" > "$worker_dir/RDP-BUILD.json" || {
+    cat "$worker_dir/RDP-BUILD.json" >&2
+    exit 1
+  }
+fi
 # Check the portable locks first. Single-file publishing adds runtime-specific dependencies.
 (
   cd -- "$ROOT" # Resolve the SDK from this project’s global.json.
   "$DOTNET_BIN" restore "$PROJECT" --locked-mode
   "$DOTNET_BIN" publish "$PROJECT" -c Release -r linux-x64 --self-contained true \
+    -p:RuntimeFrameworkVersion=10.0.16 "${worker_args[@]}" \
     -p:NuGetLockFilePath=obj/publish.lock.json -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true \
     -p:DebugType=None -p:DebugSymbols=false -o "$STAGING/publish"
 )
 install_binary "$STAGING/publish/Organizer.Backend" Organizer.Backend
-# The stable updater requires an exact list of archive members.
-if [[ "$SCOPE" == development-build ]] && { [[ "${ITOP_RDP:-auto}" == 1 ]] || {
-    [[ "${ITOP_RDP:-auto}" == auto ]] && command -v pkg-config >/dev/null &&
-    pkg-config --exists 'freerdp3 >= 3.33.0' 'winpr3 >= 3.33.0'
-}; }; then
-  bash "$ROOT/native/rdp/build.sh" "$OUT"
-  python3 "$ROOT/native/rdp/check_distribution.py" "$OUT/itop-rdp" > "$OUT/RDP-BUILD.json" || {
-    cat "$OUT/RDP-BUILD.json" >&2
-    exit 1
-  }
-fi
 if [[ "$SCOPE" == development-build ]]; then
   install -m 644 "$ROOT/LICENSE" "$OUT/LICENSE"
   install -m 644 "$ROOT/native/linux/de.stickelbroeck.it-organizer.unlock.policy" "$OUT/"
@@ -63,6 +78,10 @@ install_binary "$ROOT/native/migration/target/release/itop-key-export" itop-key-
 install_binary "$ROOT/native/migration/target/release/itop-team-crypto" itop-team-crypto
 install -m 644 "$ROOT/assets/app-icon/icon-256.png" "$OUT/icon.png"
 install -m 644 "$ROOT/native/README.md" "$OUT/LIESMICH.md"
+if [[ "$SCOPE" == stable-release-candidate ]]; then
+  # The updater's allowlist has no rdp/ subdirectory.
+  sed -i "s|](rdp/|](https://github.com/ST1CKEL/it-organizer-pro/blob/v$VERSION-linux/native/rdp/|g" "$OUT/LIESMICH.md"
+fi
 # Existing Linux updaters require an exact set of archive members.
 printf '\n\n## Projektlizenz\n\n' >> "$OUT/LIESMICH.md"
 cat "$ROOT/LICENSE" >> "$OUT/LIESMICH.md"
@@ -80,21 +99,44 @@ cp "$ROOT/assets/fonts/SourceCodePro-LICENSE.md" "$OUT/licenses/SourceCodePro-LI
 cp "$ROOT/assets/fonts/UnicodeFallback-OFL.txt" "$ROOT/assets/fonts/NotoEmoji-OFL.txt" "$OUT/licenses/"
 install -m 755 "$ROOT/native/scripts/install-launcher.sh" "$OUT/install-launcher.sh"
 python3 "$ROOT/native/scripts/collect-licenses.py" "$OUT/licenses/THIRD-PARTY-NOTICES.txt"
+if [[ -n "${worker_dir:-}" ]]; then
+  cat >> "$OUT/licenses/THIRD-PARTY-NOTICES.txt" <<'NOTICE'
+
+IT Organizer Pro Linux RDP worker (MIT, project license in LIESMICH.md)
+Uses FreeRDP and WinPR (Apache-2.0), dynamically linked system libraries.
+https://github.com/FreeRDP/FreeRDP
+The Linux archive does not redistribute those libraries.
+NOTICE
+fi
 install -m 644 "$ROOT/native/DESIGN-2026.md" "$OUT/DESIGN-2026.md"
 install -m 644 "$ROOT/native/TEAM-ARCHITECTURE-2026.md" "$OUT/TEAM-ARCHITECTURE-2026.md"
 python3 - "$ROOT" "$OUT" "$VERSION" "$SCOPE" "$STAGING" <<'PYINFO'
-import pathlib,sys,json,subprocess
+import pathlib,sys,json,subprocess,secrets
 root=pathlib.Path(sys.argv[1]);out=pathlib.Path(sys.argv[2])
-reply=subprocess.run([out/'Organizer.Backend','--data-dir',pathlib.Path(sys.argv[5])/'test-workspace'],
-                     input='{"id":1,"method":"status","args":{}}\n',text=True,
+staging=pathlib.Path(sys.argv[5])
+stable=sys.argv[4]=='stable-release-candidate'
+requests=[dict(id=1,method='status',args={}),
+          dict(id=2,method='unlock',args=dict(create=True,password=secrets.token_urlsafe(32)))]
+reply=subprocess.run([out/'Organizer.Backend','--data-dir',staging/'test-workspace'],
+                     input=''.join(json.dumps(r)+'\n' for r in requests),text=True,
                      check=True,capture_output=True,timeout=30)
-status=next(row for row in map(json.loads,reply.stdout.splitlines()) if row.get('id')==1)
+answers={row['id']:row for row in map(json.loads,reply.stdout.splitlines()) if 'id' in row}
+status=answers[1]
 assert status['ok'] and status['result']['workspace']['version']==sys.argv[3], 'Backend version does not match the Linux package'
+rdp=stable or (out/'itop-rdp').is_file()
+if not answers[2]['ok'] or answers[2]['result']['rdpAvailable'] != rdp:
+    raise SystemExit('Published backend does not match the expected RDP capabilities')
+details={}
+if stable:
+    report=json.loads((staging/'rdp/RDP-BUILD.json').read_text())['files']['itop-rdp']
+    if 'libfreerdp-client3.so.3' not in report['imports'] or (out/'itop-rdp').exists():
+        raise SystemExit('Expected an embedded RDP worker with FreeRDP client support')
+    details=dict(rdpWorkerSha256=report['sha256'],rdpSystemLibraries=report['imports'])
 frontend=(out/'IT-Organizer-Pro').read_bytes()
 assert not any(marker in frontend for marker in [b'ITOP_UI_CLIPBOARD_TEST',b'ui-test-passphrase-only',b'ITOP_UI_TEAM_CONFIG',b'ITOP_UI_COMPARISON_CONFIG',b'ITOP_UI_LARGE_RPC_REPORT',b'ITOP_UI_SYSTEM_THEME_CONFIG']), 'UI harness must not be packaged'
 commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
 modified=bool(subprocess.check_output(['git','status','--porcelain','--untracked-files=normal','--','native'],cwd=root,text=True).strip())
-(out/'BUILD-INFO.json').write_text(json.dumps(dict(version=sys.argv[3],codeCommit=commit,sourceModified=modified,platform='linux-x64',completionScope=sys.argv[4],embeddedRdp=(out/"itop-rdp").is_file(),completePlatformAcceptance=False,publiclyPublished=False),indent=2)+'\n')
+(out/'BUILD-INFO.json').write_text(json.dumps(dict(version=sys.argv[3],codeCommit=commit,sourceModified=modified,platform='linux-x64',completionScope=sys.argv[4],embeddedRdp=rdp,**details,completePlatformAcceptance=False,publiclyPublished=False),indent=2)+'\n')
 PYINFO
 ARCHIVE="$OUTPUT_ROOT/${ITOP_ARCHIVE_NAME:-IT-Organizer-Pro-$VERSION-linux-x64.tar.gz}"
 # Ship matching source next to the binary. Keep the stable updater's file list unchanged.
@@ -102,7 +144,8 @@ SOURCE_NAME="$(basename "${ARCHIVE%.tar.gz}")-frontend-sources.tar.gz"
 python3 "$ROOT/native/scripts/export-linux-sources.py" "$STAGING/$SOURCE_NAME"
 mv -f -- "$STAGING/$SOURCE_NAME" "$OUTPUT_ROOT/$SOURCE_NAME"
 (cd "$OUTPUT_ROOT" && sha256sum "$SOURCE_NAME" > "$SOURCE_NAME.sha256")
-tar -C "$(dirname "$OUT")" -czf "$ARCHIVE" IT-Organizer-Pro
+tar --owner=0 --group=0 --numeric-owner --sort=name --mode='u+rwX,go+rX,go-w' \
+  -C "$(dirname "$OUT")" -czf "$ARCHIVE" IT-Organizer-Pro
 (cd "$OUTPUT_ROOT" && sha256sum "$(basename "$ARCHIVE")" > "$(basename "$ARCHIVE").sha256")
 # Preserve local files beside an existing installation, but never archive them.
 # Replacing each generated file atomically also permits a running older binary.

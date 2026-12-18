@@ -1,5 +1,21 @@
 # Verteilung und Updates
 
+## Linux x64 mit RDP
+
+[Version 1.1.10 auf GitHub](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.10-linux) · [KICO-Paket](https://download.kico-dev.de/it-organizer-pro/1.1.10/IT-Organizer-Pro-1.1.10-linux-x86_64.tar.gz) · [Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.10/SHA256SUMS-linux) · [Signatur der Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.10/SHA256SUMS-linux.minisig) · [Frontend-Quellen](https://download.kico-dev.de/it-organizer-pro/1.1.10/IT-Organizer-Pro-1.1.10-linux-x86_64-frontend-sources.tar.gz)
+
+- **Ab 1.1.2** wechselt die Linux-App direkt auf 1.1.10. Vorher sichern und offene Sitzungen schließen. Unter **Einstellungen → App-Info → Nach Updates suchen** die Installation mit Neustart bestätigen. Für den ersten Download hat die alte Version fünf Minuten Zeit. Bei einem Zeitabbruch das vollständige Archiv herunterladen, überprüfen und in einen neuen Ordner entpacken. Den bisherigen Tresor mit demselben Benutzerkonto und der bisherigen Passphrase öffnen.
+- **Bei 1.1.0** installiert der [einmalige Assistent](#linux-x86_64-112) zuerst 1.1.2. Anschließend in der neu gestarteten App noch einmal nach Updates suchen.
+- **RDP** benötigt FreeRDP 3 mit Client und WinPR 3, jeweils ab 3.33.0. Linux verwendet die installierten Bibliotheken. Für Ziel und Gateway gelten die [Linux-Zertifikatsprüfungen](../rdp/README.md#zertifikate-und-rd-gateway). Der Windows-spezifische Gateway-Patch gehört zum Windows-Paket.
+
+Zur manuellen Prüfung alle sechs Linux-Dateien in einem Verzeichnis speichern. Die Signatur des Archivs lässt sich auch einzeln mit dem im Projekt hinterlegten öffentlichen Schlüssel prüfen.
+
+```bash
+pub=RWSbjDZ6jskBvBmclv/BfBliaeYlXm2ViIplpmVO3lNQVMfSMEs7gZSg
+minisign -VH -P "$pub" -m IT-Organizer-Pro-1.1.10-linux-x86_64.tar.gz
+minisign -VH -P "$pub" -m SHA256SUMS-linux && sha256sum --check SHA256SUMS-linux
+```
+
 ## Windows x64 mit RDP · 1.1.10
 
 **Update in der App.** Sichere den Arbeitsbereich, speichere Änderungen und beende offene Verbindungen. Wähle in 1.1.4 bis 1.1.9 **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. Entsperre nach dem Neustart deinen Arbeitsbereich und kontrolliere die Version unter **App-Info**. Der Programmordner muss beschreibbar sein. Frühere Versionen erhalten nacheinander die benötigten Zwischenschritte über 1.1.3 und 1.1.4. Nach jedem Neustart erneut suchen.
