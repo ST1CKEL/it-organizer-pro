@@ -35,7 +35,6 @@ if [[ "$SCOPE" == stable-release-candidate ]]; then
     echo "Stable Linux releases require integrated RDP." >&2
     exit 2
   fi
-  pkg-config --print-errors --exists 'freerdp-client3 >= 3.33.0'
   worker_dir="$STAGING/rdp"
   worker_args+=("-p:LinuxRdpWorker=$worker_dir/itop-rdp")
 elif [[ "${ITOP_RDP:-auto}" == 1 ]] || {
@@ -45,8 +44,14 @@ elif [[ "${ITOP_RDP:-auto}" == 1 ]] || {
   worker_dir="$OUT"
 fi
 if [[ -n "${worker_dir:-}" ]]; then
-  bash "$ROOT/native/rdp/build.sh" "$worker_dir"
-  python3 "$ROOT/native/rdp/check_distribution.py" "$worker_dir/itop-rdp" > "$worker_dir/RDP-BUILD.json" || {
+  audit_args=()
+  if [[ "$SCOPE" == stable-release-candidate ]]; then
+    bash "$ROOT/native/rdp/build-linux-stable.sh" "${ITOP_RDP_INPUTS:?Pass the RDP source archive directory}" "$worker_dir"
+    audit_args+=(--linux-stable)
+  else
+    bash "$ROOT/native/rdp/build.sh" "$worker_dir"
+  fi
+  python3 "$ROOT/native/rdp/check_distribution.py" "${audit_args[@]}" "$worker_dir/itop-rdp" > "$worker_dir/RDP-BUILD.json" || {
     cat "$worker_dir/RDP-BUILD.json" >&2
     exit 1
   }
@@ -102,7 +107,9 @@ cp "$ROOT/assets/fonts/SourceCodePro-LICENSE.md" "$OUT/licenses/SourceCodePro-LI
 cp "$ROOT/assets/fonts/UnicodeFallback-OFL.txt" "$ROOT/assets/fonts/NotoEmoji-OFL.txt" "$OUT/licenses/"
 install -m 755 "$ROOT/native/scripts/install-launcher.sh" "$OUT/install-launcher.sh"
 python3 "$ROOT/native/scripts/collect-licenses.py" "$OUT/licenses/THIRD-PARTY-NOTICES.txt"
-if [[ -n "${worker_dir:-}" ]]; then
+if [[ "$SCOPE" == stable-release-candidate ]]; then
+  cat "$worker_dir/RDP-NOTICES.txt" >> "$OUT/licenses/THIRD-PARTY-NOTICES.txt"
+elif [[ -n "${worker_dir:-}" ]]; then
   cat >> "$OUT/licenses/THIRD-PARTY-NOTICES.txt" <<'NOTICE'
 
 IT Organizer Pro Linux RDP worker (MIT, project license in LIESMICH.md)
@@ -131,10 +138,12 @@ if not answers[2]['ok'] or answers[2]['result']['rdpAvailable'] != rdp:
     raise SystemExit('Published backend does not match the expected RDP capabilities')
 details={}
 if stable:
-    report=json.loads((staging/'rdp/RDP-BUILD.json').read_text())['files']['itop-rdp']
-    if 'libfreerdp-client3.so.3' not in report['imports'] or (out/'itop-rdp').exists():
-        raise SystemExit('Expected an embedded RDP worker with FreeRDP client support')
-    details=dict(rdpWorkerSha256=report['sha256'],rdpSystemLibraries=report['imports'])
+    audit=json.loads((staging/'rdp/RDP-BUILD.json').read_text())
+    report=audit['files']['itop-rdp']
+    if not audit.get('linuxStable') or audit['problems'] or (out/'itop-rdp').exists():
+        raise SystemExit('Expected an audited embedded worker with the RD Gateway patch')
+    details=dict(rdpWorkerSha256=report['sha256'],rdpSystemLibraries=report['imports'],
+                 rdpEmbeddedFreeRdp='3.34.2',rdpGatewayPatchSha256=audit['gatewayPatchSha256'])
 frontend=(out/'IT-Organizer-Pro').read_bytes()
 assert not any(marker in frontend for marker in [b'ITOP_UI_CLIPBOARD_TEST',b'ui-test-passphrase-only',b'ITOP_UI_TEAM_CONFIG',b'ITOP_UI_COMPARISON_CONFIG',b'ITOP_UI_LARGE_RPC_REPORT',b'ITOP_UI_SYSTEM_THEME_CONFIG']), 'UI harness must not be packaged'
 commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()

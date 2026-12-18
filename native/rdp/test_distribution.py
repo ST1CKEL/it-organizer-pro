@@ -31,6 +31,19 @@ class DistributionTests(unittest.TestCase):
         self.stage('libwinpr3.so.3')
         self.assertIn('Unexpected library', audit(worker)['problems'][0])
 
+    def test_linux_stable_requires_patch_notices_and_no_dynamic_freerdp(self):
+        worker = self.stage('itop-rdp', 'libc.so.6', 'libm.so.6', 'libssl.so.3', 'libcrypto.so.3', 'libz.so.1')
+        worker.write_bytes(b'FreeRDP/3.34.2')
+        self.assertIn('notices', audit(worker, linux_stable=True)['problems'][0])
+        notices = self.root / 'RDP-NOTICES.txt'
+        notices.write_text('reviewed test notices')
+        with patch('check_distribution.LINUX_NOTICES_HASH', digest(notices)):
+            self.assertFalse(audit(worker, linux_stable=True)['problems'])
+            with patch('check_distribution.GATEWAY_PATCH_HASH', '0' * 64):
+                self.assertIn('patch', audit(worker, linux_stable=True)['problems'][0])
+            self.imports[worker.name].append('libfreerdp3.so.3')
+            self.assertTrue(audit(worker, linux_stable=True)['problems'])
+
     def test_windows_dependency_closure_and_license_notices(self):
         worker = self.stage('itop-rdp.exe', 'libfreerdp3.dll', 'libwinpr3.dll')
         self.stage('libfreerdp3.dll', 'libwinpr3.dll')

@@ -90,6 +90,21 @@ internal static class RdpTests
             return;
         }
         Header(1, 2, 1);
+        if (fields[0] == "keys.example")
+        {
+            // Read two distinct RPC batches from the pipe. Each frame marker
+            // must follow its final key-up, even with full-frame polling.
+            foreach (ushort[] expected in new ushort[][]
+            {
+                [2, 0x100, 0x5b, 0, 2, 0, 0x13, 0, 2, 0x8000, 0x13, 0, 2, 0x8100, 0x5b, 0, 0, 1, 0, 0],
+                [2, 0, 1, 0, 2, 0x8000, 1, 0, 0, 1, 0, 0]
+            })
+            {
+                foreach (ushort value in expected)
+                    if (input.ReadUInt16() != value) return;
+                Header(3);
+            }
+        }
         bool frame = true;
         while (true)
         {
@@ -201,7 +216,7 @@ internal static class RdpTests
             {
                 d.Servers.AddRange([target, gateway]);
                 foreach (var name in new[] { "approval", "denial", "cancel-start", "cancel-auth", "hang", "big", "disconnect", "slow", "drawing", "shutdown", "stuck", "failed",
-                    "one", "two", "three", "four", "five", "six", "seven" })
+                    "one", "two", "three", "four", "five", "six", "seven", "keys" })
                     d.Servers.Add(new() { Id = name, Name = name, Host = name + ".example", Protocol = "RDP" });
                 foreach (var code in new[] { 2, 19, 20, 21, 999 })
                     d.Servers.Add(new() { Id = $"probe-{code}", Name = "Private name", Host = $"failure-{code}.example", Protocol = "RDP" });
@@ -295,6 +310,12 @@ internal static class RdpTests
                 quick = true, confirmed = true, fingerprint = Pin }), "temporary pin expires on disconnect");
             async Task<string> Extended(string id) => Token(await Call("rdp-open",
                 new { id, username = "manual", password = "once", layout }));
+            var keys = await Extended("keys");
+            await Call("rdp-io", new { sessionId = keys, full = true, events = new int[][]
+                { [2, 256, 91, 0], [2, 0, 19, 0], [2, 32768, 19, 0], [2, 33024, 91, 0] } });
+            await Call("rdp-io", new { sessionId = keys, full = true, events = new int[][]
+                { [2, 0, 1, 0], [2, 32768, 1, 0] } });
+            await Close(keys);
             var first = await Extended("one");
             var full = await Io(first);
             Check(full.GetProperty("patchWidth").GetInt32() == 2, "initial full frame");

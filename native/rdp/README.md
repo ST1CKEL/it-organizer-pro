@@ -2,7 +2,7 @@
 
 [Bedienung](../README.md#remotedesktop-per-rdp) · [Prüfstand](../VALIDATION.md)
 
-Ein eigener Prozess pro Tab verwendet [FreeRDP und WinPR](https://github.com/FreeRDP/FreeRDP) 3.33 oder neuer innerhalb der Serie 3. Der geprüfte Stand ist 3.34.2. Die stabilen Pakete für Windows und Linux enthalten das Modul. Windows startet den Helfer im Programmverzeichnis. Linux startet die im Backend enthaltene Kopie. Ohne Modul bleibt die externe Schnellverbindung verfügbar. Externe Clients verwenden ihre eigenen Zertifikatsrichtlinien.
+Jeder RDP-Tab verwendet einen eigenen Prozess. Die stabilen Pakete für Linux 1.1.11 und Windows 1.1.10 enthalten [FreeRDP und WinPR](https://github.com/FreeRDP/FreeRDP) 3.34.2. Windows startet den Helfer im Programmverzeichnis. Linux startet die im Backend enthaltene Kopie. Ohne Modul bleibt die externe Schnellverbindung verfügbar. Externe Clients verwenden ihre eigenen Zertifikatsrichtlinien.
 
 ## Verbindung aufbauen
 
@@ -106,7 +106,7 @@ Nur wenn der Eintrag ursprünglich fehlte und durch den obigen Schritt gesetzt w
 
 Ab 1.1.7 gilt beim Öffnen eines Tabs keine gemeinsame Zeitgrenze für den Start des RDP-Moduls, die Gateway-Freigabe und die Anmeldung am Ziel. Nach fünf Sekunden zeigt der Tab die bisherige Wartezeit an. Bei einem Gateway-Profil erinnert er an mögliche MFA-Anfragen. Der Hinweis erscheint unabhängig davon, ob der Anbieter bereits eine Anfrage gesendet hat.
 
-Falls keine Antwort kommt, kannst du **Abbrechen** wählen. Auch beim Sperren des Tresors oder Schließen des Tabs wird ein laufender Versuch verworfen. Ein verspätet gestarteter Helfer erhält dann keine Anmeldedaten. Die Netzwerkfristen bleiben getrennt. Für den TCP-Aufbau setzt die App zehn Sekunden. Unter Windows gelten für die einzelnen HTTP-Antworten und ab 1.1.8 auch für die jeweiligen Protokollantworten beim Aufbau des Gateway-Tunnels bis zu 120 Sekunden. Diese Frist endet mit dem Aufbau und begrenzt die laufende Sitzung nicht. Das Gateway und der MFA-Dienst können eigene, kürzere Fristen haben.
+Falls keine Antwort kommt, kannst du **Abbrechen** wählen. Auch beim Sperren des Tresors oder Schließen des Tabs wird ein laufender Versuch verworfen. Ein verspätet gestarteter Helfer erhält dann keine Anmeldedaten. Die Netzwerkfristen bleiben getrennt. Für den TCP-Aufbau setzt die App zehn Sekunden. Im stabilen Linux-Paket ab 1.1.11 und unter Windows ab 1.1.8 gelten bis zu 120 Sekunden pro HTTP- oder Protokollantwort beim Aufbau des Gateway-Tunnels. Diese Frist endet mit dem Aufbau und begrenzt die laufende Sitzung nicht. Das Gateway und der MFA-Dienst können eigene, kürzere Fristen haben.
 
 Pro gespeichertem Server kann ein Tab geöffnet sein. Insgesamt sind bis zu sechs interne RDP-Sitzungen gleichzeitig möglich. Klicke in das Bild, um die Tastatur an diesen Desktop zu richten. **Sitzung → Strg+Alt+Entf** sendet die Tastenkombination an das Ziel.
 
@@ -137,6 +137,7 @@ Im **Serververzeichnis** zeigt ein Monitor mit Zahl die laufenden Sitzungen. Ein
 - Während einer SFTP-Übertragung bleibt das Trennen betroffener SSH-Sitzungen gesperrt. Warte laufende SSH- und VNC-Verbindungsversuche ab oder brich sie im Verbindungsfenster ab. Eine RDP-Aufnahme musst du vor dem Verwalten beenden.
 - **Nur ansehen** sperrt für diesen RDP-Tab die lokale Weiterleitung von Maus, Tastatur und Zwischenablage. Das Bild bleibt sichtbar. Die Einstellung ändert keine Berechtigungen auf dem Server. Bei geteilter Ansicht gilt sie für den ausgewählten Tab.
 - Mit **Sitzung → Tastenkombination senden** erreichst du am Ziel den Task-Manager, den Fensterwechsel, den Desktop und den Explorer. **Strg+Alt+Entf** steht direkt im Sitzungsmenü.
+- Unter Linux ab 1.1.11 findest du dort auch **Ausführen öffnen · Win+R** und **Escape · Esc**. So sendest du die Tasten gezielt an den aktiven Remotedesktop, auch wenn Linux sie lokal abfängt. Nach der Auswahl soll der Desktop den Tastaturfokus zurückbekommen. Der Klick zum Schließen des Menüs bleibt lokal.
 
 ### Text einmalig übertragen
 
@@ -162,17 +163,21 @@ Die App zeichnet nur die Bildfläche des gewählten Remotedesktops ohne Ton auf,
 
 ## Bauen
 
-Vor der Weitergabe die Hinweise in `native/rdp/PROVENANCE.md` im Quellbaum beachten. Dort sind die tatsächlich geprüften Bibliotheken, die Lizenztexte der Windows-Vorschau, die festgelegten Quellarchive und die Befehle zur Paketprüfung dokumentiert.
-
-Zum Übersetzen werden ein C-Compiler, Python 3, pkg-config und die Entwicklungsdateien beider Bibliotheken benötigt. Die Befehle laufen ab dem Projektstamm. Für dynamische Auflösungswechsel erkennt das Buildskript zusätzlich `freerdp-client3` ab 3.33.0 mit eingebauten Kanälen `drdynvc` und `disp`. Der Helfer lädt nur den Kanal für die Bildschirmsteuerung. Builds ohne diese Erweiterung unterstützen die Startauflösung, lokale Skalierung und die anfängliche Mehrmonitoranforderung.
+Beachte die [Hinweise zu Herkunft und Nachbau](PROVENANCE.md). Führe die folgenden Befehle im Projektstamm aus. Für dynamische Auflösungswechsel benötigt der RDP-Helfer den FreeRDP-Client mit den Kanälen `drdynvc` und `disp`. Der Helfer lädt nur den Kanal für die Bildschirmsteuerung. Builds ohne diese Erweiterung unterstützen die Startauflösung, lokale Skalierung und die anfängliche Mehrmonitoranforderung.
 
 ### Linux
 
-Für den stabilen Kanal baut `bash native/scripts/build-linux.sh --stable-candidate` den Helfer mit FreeRDP, FreeRDP-Client und WinPR. Der Build prüft seine Abhängigkeiten und nimmt ihn als Ressource in `Organizer.Backend` auf. Dadurch bleiben alle 19 Dateinamen mit dem Aktualisierer aus 1.1.2 kompatibel. Ein Update oder eine Wiederherstellung tauscht Backend und RDP-Modul gemeinsam aus.
+**Stabiles Paket ab 1.1.11.** Lege die beiden festgelegten Quellarchive `FreeRDP-3.34.2.tar.gz` und `openssl-3.5.10.tar.gz` in ein eigenes Verzeichnis. Verwende die [Werkzeugkette für das Linux-Paket](../../README.md#aus-dem-quellcode-bauen) mit GCC, Binutils, CMake, Ninja, Perl, Make, pkg-config, `patch`, OpenSSL 3 samt Kommandozeilenprogramm und den Entwicklungsdateien von zlib. Übergib den absoluten Pfad zum Verzeichnis mit den Archiven.
+
+```bash
+ITOP_RDP_INPUTS=/pfad/zu/den/quellarchiven bash native/scripts/build-linux.sh --stable-candidate
+```
+
+Der [Build des RDP-Moduls](build-linux-stable.sh) prüft die Quellarchive, wendet den [Gateway-Patch](freerdp-3.34.2-rdg-close.patch) an und bindet FreeRDP, FreeRDP-Client und WinPR 3.34.2 statisch ein. Aus dem OpenSSL-Archiv werden nur die Header für die Binärschnittstelle verwendet. Das Zielsystem stellt OpenSSL 3 (`libssl.so.3` und `libcrypto.so.3`), zlib (`libz.so.1`) und glibc ab 2.34 bereit. Eine separate FreeRDP-Installation entfällt. Der Paketbau nimmt das Modul als Ressource in `Organizer.Backend` auf. Dadurch bleiben die 19 Dateinamen mit dem Aktualisierer aus 1.1.2 kompatibel. Ein Update oder eine Wiederherstellung tauscht Backend und RDP-Modul gemeinsam aus.
 
 Beim ersten Entsperren prüft ein kurzer Testprozess die Bibliotheken. Linux benötigt dafür ein zugängliches `/proc` und muss die Ausführung aus einem versiegelten `memfd` zulassen. Falls das fehlschlägt, bleiben interne Sitzungen deaktiviert. Eine alte Datei namens `itop-rdp` neben dem Backend wird ignoriert. Nach Installation der Systembibliotheken die Anwendung neu starten.
 
-Der Integrationstest verwendet dieselbe lokale Testumgebung wie `test_shadow.py`. Er vergleicht den laufenden Prozess mit der Prüfsumme des geprüften Moduls, testet einen alten Helfer im Programmordner und simuliert eine defekte Systembibliothek.
+Der Integrationstest verwendet dieselbe lokale Testumgebung wie `test_shadow.py`. Er vergleicht den laufenden Prozess mit der Prüfsumme des eingebetteten Moduls und prüft das Verhalten bei einem alten Helfer im Programmordner.
 
 ```bash
 paket=native/output/linux/IT-Organizer-Pro
@@ -180,7 +185,7 @@ python3 native/rdp/test_embedded.py "$paket" --decoy \
   --worker-sha256 "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["rdpWorkerSha256"])' "$paket/BUILD-INFO.json")"
 ```
 
-Auf Fedora stellen `freerdp-devel` und `libwinpr-devel` die Header bereit. Die Vorschau bindet die Bibliotheken dynamisch ein. Auf dem Zielrechner müssen die passenden Laufzeitbibliotheken verfügbar sein.
+**Entwicklungsvorschau.** Für den optionalen Helfer werden ein C-Compiler, Python 3, pkg-config und die Entwicklungsdateien von FreeRDP und WinPR ab 3.33.0 innerhalb der Serie 3 benötigt. Auf Fedora stellen `freerdp-devel` und `libwinpr-devel` die Header bereit. Die Vorschau bindet die Bibliotheken dynamisch ein. Auf dem Zielrechner müssen die passenden Laufzeitbibliotheken verfügbar sein.
 
 ```bash
 pkg-config --modversion freerdp3 winpr3
@@ -212,11 +217,13 @@ Der Prozess verwendet ausschließlich anonyme Standard-Ein- und Ausgabepipes. Er
 
 Ab 1.1.6 entwertet das Backend beim Schließen sofort die Sitzungskennung. Es liest eine bereits laufende Bildantwort zu Ende, verwirft die Pixel und sendet Kommando 4. Der Helfer signalisiert FreeRDP die lokale Trennung, damit es die [RDP-Trennanforderung](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/27915739-8f77-487e-9927-55008af7fd68) vor dem Abbau des Transports sendet. Ein erneutes Öffnen desselben Eintrags wartet auf den Prozessabschluss. Andere Tabs bleiben bedienbar.
 
-Das mitgelieferte Windows-Modul sendet für einen offenen Kanal am HTTP-basierten RD-Gateway die Anforderung `CLOSE_CHANNEL`. Es verarbeitet die restlichen Kontrollmeldungen und verwirft weitere Bilddaten, während es bis zu 1,2 Sekunden auf die Antwort oder das Transportende wartet. Danach gibt es den HTTPS-Transport frei. Eine lokale Bestätigung von `rdp-close` besagt, dass der Helfer regulär beendet wurde. Zur Kontrolle am Gateway die Ereignisse 302 und 303 sowie die aktiven Kanäle und TCP-Verbindungen gemeinsam prüfen.
+Unter Linux ab 1.1.11 soll derselbe [FreeRDP-Patch](freerdp-3.34.2-rdg-close.patch) wie unter Windows auch den HTTPS-Transport zum RD-Gateway geordnet schließen. Für die Abnahme sind ein geschlossener RDP-Kanal und der Abbau der zugehörigen TCP-Verbindung getrennt zu prüfen.
 
-Ab 1.1.10 beendet das Windows-Modul die bis zu 250 ms lange Lesephase für den [WebSocket-Abschluss](https://www.rfc-editor.org/rfc/rfc6455.html#section-5.5.1), sobald beide Close-Nachrichten vorliegen. Erkennt es auf der zum Senden genutzten TLS-Verbindung bereits den Abschluss, sendet es darüber keine weiteren RDG-, HTTP- oder WebSocket-Nachrichten. Die [TLS-Schlussmeldung](https://www.rfc-editor.org/rfc/rfc8446.html#section-6.1) bleibt erhalten. Hat ein TCP-Vermittler seine Gegenseite schon geschlossen, kann er beim Weiterleiten noch `Broken pipe` melden. Aus dieser Meldung allein lassen sich weder der Inhalt der verschlüsselten Daten noch der Anmeldestatus ableiten.
+Für einen offenen Kanal am HTTP-basierten RD-Gateway sendet das angepasste Modul die Anforderung `CLOSE_CHANNEL`. Es verarbeitet die restlichen Kontrollmeldungen und verwirft weitere Bilddaten, während es bis zu 1,2 Sekunden auf die Antwort oder das Transportende wartet. Danach gibt es den HTTPS-Transport frei. Eine lokale Bestätigung von `rdp-close` besagt, dass der Helfer regulär beendet wurde. Zur Kontrolle am Gateway die Ereignisse 302 und 303 sowie die aktiven Kanäle und TCP-Verbindungen gemeinsam prüfen.
 
-Reagiert der Helfer drei Sekunden lang nicht, beendet das Backend den Prozess und meldet das fehlgeschlagene Trennen. Ein bereits wartender Verbindungsversuch bricht ebenfalls ab. Prüfe in diesem Fall den Sitzungsstatus am Server und am Gateway, bevor du es erneut versuchst. Ab 1.1.8 schließt das Backend nach vollständiger Übergabe der Anmeldedaten bei einem Abbruch den Eingabekanal. Der Helfer erkennt das Ende während der Anmeldung und fordert FreeRDP zum Abbruch auf. Steht die HTTP-Verbindung schon, schließt das Windows-Modul den WebSocket oder den HTTP-Datenstrom auch vor der Kanalfreigabe. Bei einem Fehler am Ziel schließt es zusätzlich einen bereits geöffneten Gateway-Kanal. Die dreisekündige Grenze für das Beenden des Helfers bleibt bestehen.
+Das angepasste Modul für Windows ab 1.1.10 und Linux ab 1.1.11 beendet die bis zu 250 ms lange Lesephase für den [WebSocket-Abschluss](https://www.rfc-editor.org/rfc/rfc6455.html#section-5.5.1), sobald beide Close-Nachrichten vorliegen. Erkennt es auf der zum Senden genutzten TLS-Verbindung bereits den Abschluss, sendet es darüber keine weiteren RDG-, HTTP- oder WebSocket-Nachrichten. Die [TLS-Schlussmeldung](https://www.rfc-editor.org/rfc/rfc8446.html#section-6.1) bleibt erhalten. Hat ein TCP-Vermittler seine Gegenseite schon geschlossen, kann er beim Weiterleiten noch `Broken pipe` melden. Aus dieser Meldung allein lassen sich weder der Inhalt der verschlüsselten Daten noch der Anmeldestatus ableiten.
+
+Reagiert der Helfer drei Sekunden lang nicht, beendet das Backend den Prozess und meldet das fehlgeschlagene Trennen. Ein bereits wartender Verbindungsversuch bricht ebenfalls ab. Prüfe in diesem Fall den Sitzungsstatus am Server und am Gateway, bevor du es erneut versuchst. Ab 1.1.8 schließt das Backend nach vollständiger Übergabe der Anmeldedaten bei einem Abbruch den Eingabekanal. Der Helfer erkennt das Ende während der Anmeldung und fordert FreeRDP zum Abbruch auf. Steht die HTTP-Verbindung schon, schließt das angepasste Modul den WebSocket oder den HTTP-Datenstrom auch vor der Kanalfreigabe. Bei einem Fehler am Ziel schließt es zusätzlich einen bereits geöffneten Gateway-Kanal. Die dreisekündige Grenze für das Beenden des Helfers bleibt bestehen.
 
 Beim internen Aufruf `rdp-io` mit `binary: true` folgt auf die JSON-Antwort ein Block von exakt `payloadLength` Bytes. Die Oberfläche prüft Abmessungen und Grenzen und aktualisiert nur den betroffenen Texturbereich. Andere Antworten bleiben zeilenbasiertes JSON.
 

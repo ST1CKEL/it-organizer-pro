@@ -25,6 +25,9 @@ libssl-3-x64.dll libgcc_s_seh-1.dll libwinpthread-1.dll
 """.split()
 )
 LINUX_SYSTEM = {'libc.so.6', 'libfreerdp-client3.so.3', 'libfreerdp3.so.3', 'libwinpr3.so.3'}
+LINUX_STABLE_SYSTEM = {'libc.so.6', 'libm.so.6', 'libcrypto.so.3', 'libssl.so.3', 'libz.so.1'}
+LINUX_NOTICES_HASH = 'f7b1d81838afbdafefa18a91a8fbd24f97102ab4afa13104a8294f26f3111680'
+GATEWAY_PATCH_HASH = '3b1f504bf40cd5eb8c734ede157f45604c85d02d659d78986eb3163712582dbc'
 
 
 # Source review in PROVENANCE.md. Names and embedded version strings alone are insufficient.
@@ -67,8 +70,10 @@ def dependencies(path, windows):
     return sorted(set(re.findall(r'(?m)^\s*NEEDED\s+(\S+)', output)))
 
 
-def audit(worker, libgcc_source=None):
+def audit(worker, libgcc_source=None, *, linux_stable=False):
     windows = worker.name == 'itop-rdp.exe'
+    if windows and linux_stable:
+        raise ValueError('Linux-only audit requested for Windows')
     root = worker.parent
     files, problems = {}, []
     report = {'platform': 'windows-x64' if windows else 'linux-x64', 'files': files, 'problems': problems}
@@ -84,9 +89,22 @@ def audit(worker, libgcc_source=None):
         if path.is_symlink() or not path.is_file():
             raise ValueError(f'Expected regular file: {name}')
         files[name] = {'sha256': digest(path), 'imports': dependencies(path, windows)}
-    required = {'libfreerdp3.dll', 'libwinpr3.dll'} if windows else {'libfreerdp3.so.3', 'libwinpr3.so.3'}
-    if not required.issubset(files[worker.name]['imports']):
-        problems.append('Missing dynamic FreeRDP or WinPR dependency')
+    system = WINDOWS_SYSTEM if windows else LINUX_SYSTEM
+    if linux_stable:
+        system = LINUX_STABLE_SYSTEM
+        report['linuxStable'] = True
+        report['gatewayPatchSha256'] = digest(Path(__file__).with_name('freerdp-3.34.2-rdg-close.patch'))
+        if report['gatewayPatchSha256'] != GATEWAY_PATCH_HASH:
+            problems.append('Unreviewed RD Gateway patch')
+        notices = root / 'RDP-NOTICES.txt'
+        if not notices.is_file() or notices.is_symlink() or digest(notices) != LINUX_NOTICES_HASH:
+            problems.append('Missing or unreviewed Linux RDP notices')
+        if set(files[worker.name]['imports']) != system or b'FreeRDP/3.34.2' not in worker.read_bytes():
+            problems.append('Unexpected Linux stable worker version or dependencies')
+    else:
+        required = {'libfreerdp3.dll', 'libwinpr3.dll'} if windows else {'libfreerdp3.so.3', 'libwinpr3.so.3'}
+        if not required.issubset(files[worker.name]['imports']):
+            problems.append('Missing dynamic FreeRDP or WinPR dependency')
     todo = [worker.name]
     seen = set()
     while todo:
@@ -95,7 +113,7 @@ def audit(worker, libgcc_source=None):
             continue
         seen.add(name)
         for dependency in files[name]['imports']:
-            if dependency in (WINDOWS_SYSTEM if windows else LINUX_SYSTEM):
+            if dependency in system:
                 continue
             if dependency not in binaries:
                 problems.append(f'Unresolved import: {name} -> {dependency}')
@@ -172,12 +190,13 @@ def audit(worker, libgcc_source=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('worker', type=Path)
+    parser.add_argument('--linux-stable', action='store_true', help='Require the integrated Linux release module')
     parser.add_argument('--libgcc-source', type=Path, help='Exact source archive for separate distribution')
     args = parser.parse_args()
     if args.worker.name not in {'itop-rdp', 'itop-rdp.exe'}:
         parser.error('Pass the staged itop-rdp or itop-rdp.exe')
     try:
-        result = audit(args.worker, args.libgcc_source)
+        result = audit(args.worker, args.libgcc_source, linux_stable=args.linux_stable)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

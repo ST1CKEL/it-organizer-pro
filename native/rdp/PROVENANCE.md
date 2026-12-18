@@ -75,6 +75,14 @@ Seit 1.1.3 verwenden Windows-Pakete eine separat installierte .NET-Laufzeit. Der
 
 ## Linux x64
 
+### Stabiles Paket ab 1.1.11
+
+Der [Linux-Build](build-linux-stable.sh) prüft die SHA-256-Werte der unveränderten Archive FreeRDP 3.34.2 und OpenSSL 3.5.10 anhand der [gemeinsamen Eingabedatei](windows-inputs.sha256). Für die Bezugsquellen siehe [Nachbau auf Fedora](#nachbau-auf-fedora-45-x64). Aus OpenSSL entstehen nur Header für die Binärschnittstelle der Version 3. Die Bibliotheken für TLS und Kryptografie, zlib, libm und libc kommen vom Linux-System. Für den Paketbau werden keine DLLs oder vorinstallierten FreeRDP-Module übernommen.
+
+Der Helfer enthält FreeRDP, FreeRDP-Client und WinPR 3.34.2 einschließlich des [Gateway-Patches](freerdp-3.34.2-rdg-close.patch). Die geänderten Dateien sind rdg.c, http.c und websocket.c. Der [Gateway-Test](test_gateway.c) läuft vor dem Einbetten mit den erzeugten Bibliotheken. Die Apache-2.0-Lizenztexte, die Hinweise zu den Änderungen und der Hinweis von Unicode, Inc. aus winpr/libwinpr/crt/unicode_builtin.c stehen unter `licenses/THIRD-PARTY-NOTICES.txt`. Die Prüfung mit `check_distribution.py --linux-stable` kontrolliert Patch, Lizenzdatei, Binärformat und die erlaubten dynamischen Abhängigkeiten. Die Freigabe erfordert einen neuen Build bei Änderungen am eingebetteten FreeRDP- oder WinPR-Code.
+
+### Frühere Pakete
+
 Das stabile TAR.GZ von 1.1.10 enthält den aus `itop-rdp.c` gebauten Helfer als Ressource von `Organizer.Backend`. Der Build auf Fedora 45 verwendet die Header von FreeRDP und WinPR 3.34.2. Der Helfer lädt `libfreerdp-client3.so.3`, `libfreerdp3.so.3`, `libwinpr3.so.3` und `libc.so.6` vom Zielsystem. Die FreeRDP- und WinPR-Bibliotheken unter Apache-2.0 verbleiben bei der Distribution. Das Paket enthält den MIT-Projekttext in `LIESMICH.md` und den Hinweis auf die Systembibliotheken in `licenses/THIRD-PARTY-NOTICES.txt`.
 
 Der Paketbau prüft die dynamischen Importe vor dem Einbetten und protokolliert die SHA-256 des Helfers in `BUILD-INFO.json`. [Der Integrationstest](test_embedded.py) vergleicht sie im laufenden Prozess und kontrolliert die Schreib- und Größensperren des Kernels. Für das Frontend und die drei Rust-Hilfsprogramme dienten die dynamischen Bibliotheken `libc` und `libm` aus Debian 12 (glibc 2.36) als Linkziel. Das Archiv enthält keine Kopie dieser Bibliotheken.

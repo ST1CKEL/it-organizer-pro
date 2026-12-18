@@ -41,6 +41,7 @@ impl Canvas {
 
 #[derive(Default)]
 pub(super) struct VncInput {
+    pub(super) focus_after_shortcut: bool,
     pending: VecDeque<InputEvent>,
     held_keys: BTreeSet<u32>,
     buttons: u8,
@@ -112,7 +113,12 @@ impl VncInput {
             self.release();
             return;
         }
-        if response.clicked() || response.is_pointer_button_down_on() {
+        // The frame closing an RDP shortcut menu is intentionally view-only.
+        // Give the next keystroke to the same desktop, never forward that
+        // closing click, and respect a new click on another control.
+        let resume = std::mem::take(&mut self.focus_after_shortcut)
+            && ui.input(|i| i.focused && !i.pointer.any_pressed());
+        if resume || response.clicked() || response.is_pointer_button_down_on() {
             response.request_focus();
         }
         if ui.ctx().current_pass_index() == 0 {
@@ -136,6 +142,11 @@ impl VncInput {
             });
         }
         if response.has_focus() {
+            // egui accepts the focus filter only once focus has survived a
+            // pass. Install it before an immediate Escape can clear focus.
+            if response.gained_focus() {
+                ui.ctx().request_discard("lock remote desktop keys");
+            }
             ui.memory_mut(|memory| {
                 memory.set_focus_lock_filter(
                     response.id,

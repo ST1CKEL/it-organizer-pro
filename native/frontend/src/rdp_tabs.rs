@@ -251,7 +251,7 @@ impl App {
         }
         if self.snapshot["rdpAvailable"] != true {
             #[cfg(target_os = "linux")]
-            ui.weak("RDP im Tab ist nicht verfügbar. Prüfe FreeRDP 3 mit Client und WinPR ab 3.33 und starte die App neu. Im externen Client musst du Gateway und Anmeldung selbst einrichten.");
+            ui.weak("RDP im Tab ist nicht verfügbar. Das Linux-Paket ab 1.1.11 enthält FreeRDP. Prüfe OpenSSL 3, zlib und die Ausführung über memfd. Starte die App danach neu. Im externen Client richtest du Gateway und Anmeldung selbst ein.");
             #[cfg(not(target_os = "linux"))]
             ui.weak("Das FreeRDP-Modul fehlt. Im externen Client musst du Gateway und Anmeldung selbst einrichten.");
         }
@@ -1049,6 +1049,8 @@ const SHORTCUTS: &[(&str, &[u32])] = &[
     ("Fenster wechseln · Alt+Tab", &[0xffe9, 0xff09]),
     ("Desktop zeigen · Win+D", &[0xffeb, b'd' as u32]),
     ("Explorer öffnen · Win+E", &[0xffeb, b'e' as u32]),
+    ("Ausführen öffnen · Win+R", &[0xffeb, b'r' as u32]),
+    ("Escape · Esc", &[0xff1b]),
 ];
 
 fn chord(input: &mut VncInput, keys: &[u32]) {
@@ -1059,6 +1061,7 @@ fn chord(input: &mut VncInput, keys: &[u32]) {
     for &key in keys.iter().rev() {
         input.key(key, false);
     }
+    input.focus_after_shortcut = true;
 }
 
 fn paste(input: &mut VncInput, text: &str) -> bool {
@@ -1531,6 +1534,67 @@ mod tests {
             output.textures_delta.clear();
             assert!(!input.has_events());
         }
+    }
+
+    #[test]
+    fn menu_run_restores_remote_focus_before_escape_without_forwarding_the_click() {
+        let ctx = egui::Context::default();
+        let texture = ctx.load_texture(
+            "desktop",
+            egui::ColorImage::filled([160, 90], egui::Color32::BLACK),
+            egui::TextureOptions::LINEAR,
+        );
+        let mut input = VncInput::default();
+        let mut encoder = Encoder::default();
+        let mut frame = |menu: bool, events| {
+            let raw = egui::RawInput {
+                events,
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(320., 180.),
+                )),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(raw, |ui| {
+                if menu && ui.ctx().current_pass_index() == 0 {
+                    let (_, run) = SHORTCUTS
+                        .iter()
+                        .find(|(s, _)| s.ends_with("Win+R"))
+                        .unwrap();
+                    chord(&mut input, run);
+                }
+                input.desktop_region(ui, &texture, false, 0, true, menu);
+            });
+            output.textures_delta.clear();
+            encoder.batch(&mut input)
+        };
+        let click = egui::Event::PointerButton {
+            pos: egui::pos2(90., 70.),
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        assert_eq!(
+            frame(true, vec![click]),
+            [
+                [2, 0x100, 0x5b, 0],
+                [2, 0, 0x13, 0],
+                [2, 0x8000, 0x13, 0],
+                [2, 0x8100, 0x5b, 0],
+            ]
+        );
+        assert!(frame(false, vec![]).is_empty());
+        let escape = |pressed| egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: Some(egui::Key::Escape),
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        assert_eq!(frame(false, vec![escape(true)]), [[2, 0, 1, 0]]);
+        assert_eq!(frame(false, vec![escape(false)]), [[2, 0x8000, 1, 0]]);
+        assert!(frame(false, vec![]).is_empty());
+        assert!(encoder.releases.is_empty());
     }
 
     #[test]

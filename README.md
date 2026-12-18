@@ -6,11 +6,13 @@
 
 [![IT-Organizer Pro im dunklen Modus mit Serververzeichnis, Zugängen und Wartungsnotiz. Alle Daten sind Beispiele.](pages/assets/serveransicht.webp)](pages/assets/serveransicht.webp)
 
-## Linux 1.1.10 mit integriertem RDP
+## Linux 1.1.11 mit integriertem RDP
 
-[Linux x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.10-linux) · [Installation](native/README.md#start-unter-linux) · [Signaturen und Updates](native/distribution/README.md#linux-x64-mit-rdp)
+[Linux x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.11-linux) · [Installation](native/README.md#start-unter-linux) · [Signaturen und Updates](native/distribution/README.md#linux-x64-mit-rdp) · [Prüfstand](native/VALIDATION.md)
 
-In 1.1.2 öffnest du **Einstellungen → App-Info → Nach Updates suchen**. Wähle **Update installieren und neu starten** für den direkten Wechsel auf 1.1.10. Für RDP im Tab benötigt Linux die Systembibliotheken FreeRDP 3 einschließlich Client und WinPR 3, jeweils ab 3.33.0.
+Über **Sitzung → Tastenkombination senden** kannst du **Win+R** und **Esc** direkt an den Windows-Desktop schicken. Nach der Auswahl soll die nächste Taste wieder den aktiven RDP-Tab erreichen. Das integrierte Modul soll beim Trennen auch die HTTPS-Verbindung zum RD-Gateway schließen.
+
+Ab 1.1.2 öffnest du **Einstellungen → App-Info → Nach Updates suchen**. Wähle **Update installieren und neu starten**. Das Linux-Paket enthält FreeRDP und WinPR. Für RDP brauchst du glibc ab 2.34, OpenSSL 3 und zlib aus deiner Distribution.
 
 ## Windows 1.1.10 mit integriertem RDP
 
@@ -88,7 +90,7 @@ cargo test --locked --manifest-path native/frontend/Cargo.toml
 cargo test --locked --manifest-path native/migration/Cargo.toml
 ```
 
-Die [Lizenz- und Herkunftsprüfung](OPEN-SOURCE.md) läuft beim Build automatisch. Du kannst sie vorab ohne Paketcache mit `python3 native/scripts/collect-licenses.py --check-locks` ausführen. Für eingebettetes RDP benötigst du zusätzlich die [FreeRDP-Entwicklungsbibliotheken](native/rdp/README.md).
+Die [Lizenz- und Herkunftsprüfung](OPEN-SOURCE.md) läuft beim Build automatisch. Du kannst sie vorab ohne Paketcache mit `python3 native/scripts/collect-licenses.py --check-locks` ausführen. Für das stabile Linux-Paket mit eingebettetem RDP verwende die [Anleitung mit den festgelegten Quellarchiven](native/rdp/README.md#linux). Die Entwicklungsvorschau kann die FreeRDP-Bibliotheken der Distribution verwenden.
 
 Bei Pushes auf `main` und Pull Requests gegen `main` prüft GitHub Actions zuerst Classic, Python, die Lizenzen und die Grafiken. Anschließend baut und testet der native Workflow die Desktop-App für Linux, Windows und beide Mac-Architekturen. Nur ein manuell gestarteter Lauf stellt die Pakete als Actions-Artefakte bereit. [Nativer Build-Workflow](.github/workflows/native-desktop.yml) · [CI-Ergebnisse](https://github.com/ST1CKEL/it-organizer-pro/actions/workflows/main-checks.yml) · [Prüfstand](native/VALIDATION.md)
 

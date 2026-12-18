@@ -104,8 +104,10 @@ def check_worker(pid, expected, secrets):
             libraries = {
                 row.split('/')[-1].strip() for row in Path(f'/proc/{child}/maps').read_text().splitlines() if '/' in row
             }
-            if any(name.startswith('libfreerdp3.so.') for name in libraries):
-                workers.append((child, sorted(n for n in libraries if n.startswith(('libfreerdp', 'libwinpr')))))
+            if os.readlink(f'/proc/{child}/exe').startswith('/memfd:itop-rdp'):
+                assert not any(n.startswith(('libfreerdp', 'libwinpr')) for n in libraries)
+                assert {'libssl', 'libcrypto'} <= {name.split('.')[0] for name in libraries}
+                workers.append((child, sorted(n for n in libraries if n.startswith(('libssl', 'libcrypto')))))
         except FileNotFoundError:
             pass
     assert len(workers) == 1, 'Expected exactly one RDP worker'
@@ -257,11 +259,11 @@ def main():
         if args.decoy:
             broken = root / 'broken'
             broken.mkdir()
-            (broken / 'libfreerdp3.so.3').touch()
+            (broken / 'libz.so.1').touch()
             with desktop(backend, broken, dict(env, LD_LIBRARY_PATH=str(broken))) as (_, rpc):
                 assert rpc('unlock', dict(password=secrets.token_urlsafe(34), create=True))['rdpAvailable'] is False
             assert not (home / 'used-decoy').exists()
-            print('PASS stale adjacent worker ignored, broken FreeRDP disables RDP but vault still opens')
+            print('PASS stale adjacent worker ignored, missing worker dependency disables RDP but vault still opens')
     signal.alarm(0)
 
 

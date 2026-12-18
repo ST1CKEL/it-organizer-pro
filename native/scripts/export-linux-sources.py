@@ -29,6 +29,7 @@ vnc_pointer_tests wire workspace_ui
 """.split()
 INPUTS = """
 LICENSE scripts/check-artwork.py scripts/artwork-evidence.json
+native/linux-version.txt
 native/scripts/windows-resources.rs native/rdp/RdGatewayMfa.ps1 native/scripts/collect-licenses.py native/scripts/license-evidence.json
 native/frontend/Cargo.toml native/frontend/Cargo.lock native/migration/Cargo.toml native/migration/Cargo.lock
 native/backend/packages.lock.json native/team/client/packages.lock.json native/team/protocol/packages.lock.json

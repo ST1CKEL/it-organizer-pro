@@ -4,13 +4,15 @@ C#/.NET 10 enthält die Daten- und Sicherheitslogik. Rust/egui stellt die native
 
 Für Linux x64, Windows x64 und macOS ab Version 15 (Apple Silicon und Intel) gibt es fertige Desktop-Pakete. Im Downloadkatalog stehen die stabilen Versionen je Plattform. Die Mac-Apps tragen eine Ad-hoc-Signatur und werden ohne Apple-Notarisierung angeboten. [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) · [Prüfsummen und Plattformtests](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/distribution/README.md)
 
-## Linux x64 mit RDP · 1.1.10
+## Linux x64 mit RDP · 1.1.11
 
-**Update von 1.1.2** – Sichere den Arbeitsbereich, speichere Änderungen und beende offene Verbindungen. Wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. Bestätige den direkten Wechsel auf 1.1.10. Nach dem Neustart öffnest du den bisherigen Tresor mit deiner Passphrase. Du brauchst Schreibzugriff auf den Programmordner.
+**Update ab 1.1.2** – Sichere den Arbeitsbereich, speichere Änderungen und beende offene Verbindungen. Wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. Kontrolliere nach dem Neustart unter **App-Info**, ob 1.1.11 angezeigt wird. Du brauchst Schreibzugriff auf den Programmordner.
 
-**Neu installieren** – Entpacke das [Linux-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.10-linux) in einen eigenen Ordner. [Start unter Linux](#start-unter-linux)
+**Neu installieren** – Entpacke das [Linux-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.11-linux) in einen eigenen Ordner. [Prüfsummen und Signaturen](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.1.11-linux/native/distribution/README.md#linux-x64-mit-rdp) · [Start unter Linux](#start-unter-linux)
 
-**RDP im Tab** – Öffne die RDP-Schnellverbindung oder doppelklicke auf einen RDP-Server. Die App bringt das Verbindungsmodul mit. Die Distribution stellt FreeRDP 3 einschließlich Client und WinPR 3 ab 3.33.0 bereit. Wenn die Bibliotheken fehlen, installiere sie über die Paketverwaltung und starte die App neu. Unter Fedora heißen die Pakete `freerdp-libs` und `libwinpr`. Auch ohne diese Bibliotheken kannst du den Tresor öffnen.
+**RDP im Tab** – Öffne die RDP-Schnellverbindung oder doppelklicke auf einen RDP-Server. Das Paket enthält FreeRDP und WinPR 3.34.2. Die Änderung am Verbindungsmodul soll nach dem Trennen über ein RD-Gateway auch die HTTPS-Verbindung beenden.
+
+**Tastatur** – Unter **Sitzung → Tastenkombination senden → Ausführen öffnen · Win+R** kannst du den Windows-Dialog „Ausführen“ öffnen, auch wenn Linux die Tastenkombination selbst verwendet. Danach soll die Tastatur wieder den aktiven Remotedesktop bedienen. Zum Schließen drücke **Esc** oder wähle im selben Menü **Escape · Esc**.
 
 ## Windows x64 mit RDP · 1.1.10
 
@@ -73,6 +75,8 @@ Für gemeinsame Bestände mit Rollen, Einladungen, Konfliktvergleich und Version
 ## Start unter Linux
 
 Das TAR.GZ-Archiv in einen dauerhaften Ordner entpacken und `IT-Organizer-Pro` starten. Die .NET-Laufzeit liegt im Paket. `install-launcher.sh` erstellt optional einen Eintrag im Anwendungsmenü (benötigt Python 3). Die App selbst benötigt kein Python. Die Oberfläche benötigt einen Grafiktreiber mit OpenGL 2.0 oder neuer und eine X11- oder Wayland-Sitzung. Für Dateidialoge verwendet sie ein XDG-Desktop-Portal und für die Erkennung der Bildschirmsperre `dbus-monitor`.
+
+Für RDP im Tab benötigt das Linux-Paket glibc ab 2.34 sowie OpenSSL 3 (`libssl.so.3` und `libcrypto.so.3`) und zlib (`libz.so.1`) aus der Distribution. FreeRDP musst du nicht separat installieren. Der RDP-Prozess benötigt Zugriff auf `/proc` und muss aus einem versiegelten Speicherbereich (`memfd`) starten dürfen. Falls er nicht starten kann, bleibt der Tresor nutzbar.
 
 Diese Ausgabe verwendet ein eigenes Datenverzeichnis. Der bisherige Tauri-Arbeitsbereich wird weder geöffnet noch geändert. Unter Linux liegt der neue Bestand üblicherweise unter `~/.local/share/StickelbroeckLabs/ITOrganizerProNative/`.
 
@@ -167,7 +171,7 @@ Die lokale Datei `device-unlock.json` enthält den verschlüsselten Tresorschlü
 
 - **Windows 11** benötigt ein eingerichtetes [Windows Hello](https://learn.microsoft.com/en-us/windows/win32/api/userconsentverifierinterop/nf-userconsentverifierinterop-iuserconsentverifierinterop-requestverificationforwindowasync). Die Speicherung verwendet [DPAPI im Benutzerkontext](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata).
 - **macOS** verwendet Touch ID und den lokalen Schlüsselbund. Der signierte Helfer benötigt Zugriff auf den Datenschutztresor des Schlüsselbunds. Diese Variante ist noch nicht auf einem Mac abgenommen.
-- **Linux** benötigt Secret Service, `secret-tool`, einen aktiven [Polkit](https://www.freedesktop.org/software/polkit/docs/latest/polkit.8.html)-Agenten und die [Polkit-Aktion aus dem Quellcode](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.1.10-linux/native/linux/de.stickelbroeck.it-organizer.unlock.policy). Sie erlaubt nur eine erneute Authentifizierung des aktiven lokalen Benutzers. Die Administration installiert die Richtlinie einmalig aus dem Ordner mit der geprüften Richtliniendatei.
+- **Linux** benötigt Secret Service, `secret-tool`, einen aktiven [Polkit](https://www.freedesktop.org/software/polkit/docs/latest/polkit.8.html)-Agenten und die [Polkit-Aktion aus dem Quellcode](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.1.11-linux/native/linux/de.stickelbroeck.it-organizer.unlock.policy). Sie erlaubt nur eine erneute Authentifizierung des aktiven lokalen Benutzers. Die Administration installiert die Richtlinie einmalig aus dem Ordner mit der geprüften Richtliniendatei.
 
 ```bash
 sudo install -o root -g root -m 0644 de.stickelbroeck.it-organizer.unlock.policy /usr/share/polkit-1/actions/
@@ -177,7 +181,7 @@ Die App installiert keine systemweite Richtlinie automatisch. Ohne passende Syst
 
 ## Remotedesktop per RDP
 
-Die Linux- und Windows-Ausgaben enthalten ein eigenes Modul auf Basis von [FreeRDP](https://github.com/FreeRDP/FreeRDP). Linux verwendet die Systembibliotheken. Dem Windows-Paket liegen die Bibliotheken bei. [Bau des Moduls](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/rdp/README.md)
+Die Linux- und Windows-Ausgaben enthalten ein eigenes Modul auf Basis von [FreeRDP](https://github.com/FreeRDP/FreeRDP). Das Linux-Paket ab 1.1.11 enthält FreeRDP und WinPR direkt im Modul. Dem Windows-Paket liegen die Bibliotheken als DLLs bei. [Bau des Moduls](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/rdp/README.md)
 
 Die [Sitzungsübersicht](rdp/README.md#mehrere-sitzungen-verwalten) führt die offenen SSH-, VNC- und RDP-Tabs zusammen. Per Rechtsklick kannst du Tabs anheften, benennen und gruppieren. Für gespeicherte Server bleiben Tabnamen und Gruppen nach dem Neustart auf diesem Gerät erhalten. Sie sind im lokalen Tresor verschlüsselt und erscheinen beim nächsten Verbinden wieder. **Strg+Umschalt+O** beziehungsweise **Cmd+Umschalt+O** öffnet die Suche nach Name, Gruppe oder Protokoll. Das Monitorsymbol neben einem Server führt zu seinen offenen Tabs. Im internen RDP-Tab findest du **Nur ansehen** und unter **Sitzung** die Tastenkombinationen und das [Bildschirmfoto](rdp/README.md#bildschirmfoto-speichern).
 
@@ -312,6 +316,7 @@ Die vollständige plattformweise Bedienabnahme steht in der [Abnahmecheckliste](
 - `python3 native/tests/tui_test.py` – Linux-PTY mit echten Bash-, vim- und htop-Prozessen; alternativ `ITOP_TUI_CONTAINER` mit dem über `native/tests/Containerfile.tui` gebauten Podman-Testimage.
 - Die Python-Netzwerktests verwenden `native/tests/requirements.txt` und unterstützen `ITOP_TEST_BACKEND` für Paketprüfungen.
 - `native/scripts/build-linux.sh` – eigenständiges Linux-x64-Paket; benötigt .NET SDK 10.0.402 und Rust 1.98.1 oder neuer.
+- `ITOP_RDP_INPUTS=/pfad/zu/den/quellarchiven bash native/scripts/build-linux.sh --stable-candidate` baut das Linux-Paket mit eingebettetem RDP. [Quellen und Voraussetzungen](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.1.11-linux/native/rdp/README.md#linux)
 - `ITOP_OUTPUT_ROOT=/absoluter/vorschauordner ITOP_ARCHIVE_NAME=fluent-preview.tar.gz native/scripts/build-linux.sh` baut eine getrennte Linux-Vorschau. Die Ausgabe enthält Quellstand und Entwicklungsstatus in `BUILD-INFO.json`; der Produktions-Build enthält keinen UI-Testtreiber.
 - `python3 native/tests/gui_fluent_test.py --frontend /pfad/zum/ui-test-frontend --backend /pfad/zum/backend --output /pfad/zu/nachweisen` prüft 78 native Ansichten, darunter RDP-Profil und Schnellverbindung, Startseite, gefiltertes Serververzeichnis, Sammlungen, Einstellungen, Server- und Zugangsformulare sowie Prüf- und Wiederherstellungsdialoge in hellen, dunklen und schmalen Fenstern. Drei zusätzliche Abläufe prüfen die Tastaturbedienung der Befehlsübersicht, das Anlegen und Entsperren per Passphrase sowie den Umgang mit verspäteten Formularantworten. `--only szenario-name` wählt einen einzelnen Fall. Die Prüfung läuft auf einem getrennten Grafikdesktop mit temporären Beständen.
 - `python3 native/tests/gui_branding_test.py --frontend /pfad/zum/ui-test-frontend --production-frontend /pfad/zum/paket/IT-Organizer-Pro --backend /pfad/zum/paket/Organizer.Backend --xvfb /pfad/zu/Xvfb --output /pfad/zu/nachweisen` prüft vier App-Info-Darstellungen, den Herausgeberlink mit echtem Shift+Tab sowie das tatsächliche X11-Fenster-Icon, den gebündelten Backendstart und reguläres Schließen des Produktionspakets. Benötigt python-xlib, Pillow, Xvfb und xauth; Display, D-Bus und Daten werden temporär getrennt angelegt.

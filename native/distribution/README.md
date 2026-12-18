@@ -2,23 +2,23 @@
 
 ## Linux x64 mit RDP
 
-[Version 1.1.10 auf GitHub](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.10-linux) · [KICO-Paket](https://download.kico-dev.de/it-organizer-pro/1.1.10/IT-Organizer-Pro-1.1.10-linux-x86_64.tar.gz) · [Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.10/SHA256SUMS-linux) · [Signatur der Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.10/SHA256SUMS-linux.minisig) · [Frontend-Quellen](https://download.kico-dev.de/it-organizer-pro/1.1.10/IT-Organizer-Pro-1.1.10-linux-x86_64-frontend-sources.tar.gz)
+[Version 1.1.11 auf GitHub](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.11-linux) · [KICO-Paket](https://download.kico-dev.de/it-organizer-pro/1.1.11/IT-Organizer-Pro-1.1.11-linux-x86_64.tar.gz) · [Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.11/SHA256SUMS-linux) · [Signatur der Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.11/SHA256SUMS-linux.minisig) · [Frontend-Quellen](https://download.kico-dev.de/it-organizer-pro/1.1.11/IT-Organizer-Pro-1.1.11-linux-x86_64-frontend-sources.tar.gz)
 
-- **Ab 1.1.2** wechselt die Linux-App direkt auf 1.1.10. Vorher sichern und offene Sitzungen schließen. Unter **Einstellungen → App-Info → Nach Updates suchen** die Installation mit Neustart bestätigen. Für den ersten Download hat die alte Version fünf Minuten Zeit. Bei einem Zeitabbruch das vollständige Archiv herunterladen, überprüfen und in einen neuen Ordner entpacken. Den bisherigen Tresor mit demselben Benutzerkonto und der bisherigen Passphrase öffnen.
+- **Ab 1.1.2** ist das Update auf 1.1.11 in der Linux-App vorgesehen. Vorher sichern und offene Sitzungen schließen. Unter **Einstellungen → App-Info → Nach Updates suchen** die Installation mit Neustart bestätigen. Für den ersten Download hat 1.1.2 fünf Minuten Zeit. Bei einem Zeitabbruch das vollständige Archiv herunterladen, überprüfen und in einen neuen Ordner entpacken. Den bisherigen Tresor mit demselben Benutzerkonto und der bisherigen Passphrase öffnen.
 - **Bei 1.1.0** installiert der [einmalige Assistent](#linux-x86_64-112) zuerst 1.1.2. Anschließend in der neu gestarteten App noch einmal nach Updates suchen.
-- **RDP** benötigt FreeRDP 3 mit Client und WinPR 3, jeweils ab 3.33.0. Linux verwendet die installierten Bibliotheken. Für Ziel und Gateway gelten die [Linux-Zertifikatsprüfungen](../rdp/README.md#zertifikate-und-rd-gateway). Der Windows-spezifische Gateway-Patch gehört zum Windows-Paket.
+- **RDP** enthält FreeRDP und WinPR 3.34.2 mit einer Anpassung zum Schließen des Gateway-Kanals und der HTTPS-Verbindung. Linux benötigt glibc ab 2.34, OpenSSL 3 und zlib. Für Ziel und Gateway gelten die [Linux-Zertifikatsprüfungen](../rdp/README.md#zertifikate-und-rd-gateway). [Nachbau](../rdp/README.md#linux) · [Prüfstand](../VALIDATION.md)
 
 Zur manuellen Prüfung alle sechs Linux-Dateien in einem Verzeichnis speichern. Die Signatur des Archivs lässt sich auch einzeln mit dem im Projekt hinterlegten öffentlichen Schlüssel prüfen.
 
 ```bash
 pub=RWSbjDZ6jskBvBmclv/BfBliaeYlXm2ViIplpmVO3lNQVMfSMEs7gZSg
-minisign -VH -P "$pub" -m IT-Organizer-Pro-1.1.10-linux-x86_64.tar.gz
+minisign -VH -P "$pub" -m IT-Organizer-Pro-1.1.11-linux-x86_64.tar.gz
 minisign -VH -P "$pub" -m SHA256SUMS-linux && sha256sum --check SHA256SUMS-linux
 ```
 
 ### Paketbau für den Wechsel von 1.1.2
 
-Der laufende Linux-Updater aus 1.1.2 lädt `System.IO.Pipes.dll` nach dem Austausch über den ursprünglichen Dateipfad. Er liest dabei 64.014 Bytes ab Position 17.449.033 des neuen Backends. Der [Paketbau](../scripts/build-linux.sh) mit `--stable-candidate` legt die aktuelle Bibliothek vor dem Signieren in dieses Lesefenster. [Die Prüfung](../scripts/linux-update-layout.py) vergleicht alle entpackten Inhalte mit der SDK-Ausgabe und prüft das Lesefenster der alten Version. Nur die Anordnung und die Kompression ändern sich. Der Updater in 1.1.10 öffnet die Startbestätigung bereits vor dem Dateiaustausch.
+Der laufende Linux-Updater aus 1.1.2 lädt `System.IO.Pipes.dll` nach dem Austausch über den ursprünglichen Dateipfad. Er liest dabei 64.014 Bytes ab Position 17.449.033 des neuen Backends. Der [Paketbau](../scripts/build-linux.sh) mit `--stable-candidate` legt die aktuelle Bibliothek vor dem Signieren in dieses Lesefenster. [Die Prüfung](../scripts/linux-update-layout.py) vergleicht alle entpackten Inhalte mit der SDK-Ausgabe und prüft das Lesefenster der alten Version. Nur die Anordnung und die Kompression ändern sich. Der Updater ab 1.1.10 öffnet die Startbestätigung bereits vor dem Dateiaustausch.
 
 Für spätere Pakete den direkten Wechsel nur mit dem veröffentlichten 1.1.2-Client prüfen. Falls eine neue Laufzeit nicht in dieses Fenster passt, muss KICO die alte Version zuerst auf das kompatible Paket 1.1.10 führen. Für 1.1.0 bleibt der frühere Schritt über 1.1.2 erhalten.
 

@@ -3,6 +3,18 @@
 use eframe::egui;
 use std::time::Duration;
 
+// Linux patch releases can advance independently of the Windows Cargo package.
+pub(super) fn app_version() -> &'static str {
+    #[cfg(target_os = "linux")]
+    {
+        include_str!("../../linux-version.txt").trim()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        env!("CARGO_PKG_VERSION")
+    }
+}
+
 #[derive(Clone, Copy, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Details {
@@ -105,7 +117,7 @@ impl Notice {
     pub fn summary(&self) -> String {
         format!(
             "IT Organizer Pro {} · RDP-{:02} · {}",
-            env!("CARGO_PKG_VERSION"),
+            app_version(),
             self.details.code,
             self.status()
         )
@@ -231,7 +243,7 @@ mod tests {
             notice.summary(),
             format!(
                 "IT Organizer Pro {} · RDP-19 · RD-Gateway · Zugriffsprüfung · Dauer 55,0 s",
-                env!("CARGO_PKG_VERSION")
+                app_version()
             )
         );
         assert!(details.advice().unwrap().contains("dieselbe Meldung"));

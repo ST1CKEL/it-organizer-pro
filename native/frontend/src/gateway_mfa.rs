@@ -5,6 +5,18 @@ use std::path::Path;
 
 const SCRIPT: &[u8] = include_bytes!("../../rdp/RdGatewayMfa.ps1");
 
+fn gateway_manual_url() -> String {
+    let version = super::rdp_diagnosis::app_version();
+    let suffix = if cfg!(target_os = "linux") {
+        "-linux"
+    } else {
+        ""
+    };
+    format!(
+        "https://github.com/ST1CKEL/it-organizer-pro/blob/v{version}{suffix}/native/rdp/README.md#lange-mfa-freigaben-am-rd-gateway"
+    )
+}
+
 fn save_script(path: &Path) -> io::Result<()> {
     if !path
         .extension()
@@ -42,11 +54,7 @@ impl App {
                         Err(e) => self.error = format!("Skript konnte nicht gespeichert werden. {e}"),
                     }
                 }
-                ui.hyperlink_to("Anleitung und Rücknahme", concat!(
-                    "https://github.com/ST1CKEL/it-organizer-pro/blob/v",
-                    env!("CARGO_PKG_VERSION"),
-                    "/native/rdp/README.md#lange-mfa-freigaben-am-rd-gateway"
-                ));
+                ui.hyperlink_to("Anleitung und Rücknahme", gateway_manual_url());
             });
             ui.weak("Die Einstellung ist nicht öffentlich dokumentiert. Änderungen und einen Dienstneustart nur am Gateway im Wartungsfenster vornehmen.");
         });
@@ -56,6 +64,15 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_link_targets_the_platform_release() {
+        #[cfg(target_os = "linux")]
+        let tag = format!("v{}-linux", include_str!("../../linux-version.txt").trim());
+        #[cfg(not(target_os = "linux"))]
+        let tag = format!("v{}", env!("CARGO_PKG_VERSION"));
+        assert!(gateway_manual_url().contains(&format!("/blob/{tag}/native/rdp/README.md#")));
+    }
 
     #[test]
     fn script_export_uses_only_packaged_bytes_and_never_replaces_files() {
