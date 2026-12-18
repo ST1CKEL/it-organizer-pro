@@ -18,5 +18,9 @@ read -r -a libs <<< "$(pkg-config --libs freerdp3 winpr3 openssl)"
 cc -std=gnu11 -ffunction-sections -fdata-sections -Wl,--gc-sections \
   -I"$gateway" -I"$tmp/libfreerdp" -I"$tmp" "${cflags[@]}" \
   "$here/test_gateway.c" "$gateway"/{http,websocket}.c -o "$tmp/probe" "${libs[@]}" -pthread
+# The TLS peers share only memory BIOs. Trust just this temporary test certificate.
+openssl req -new -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc \
+  -subj /CN=rdgw.test -addext subjectAltName=DNS:rdgw.test -days 1 \
+  -out "$tmp/rdgw.crt" -keyout "$tmp/rdgw.key"
 # Expected error codes are injected deliberately and asserted by the probe.
-WLOG_LEVEL=OFF timeout 10 "$tmp/probe"
+WLOG_LEVEL=OFF timeout 10 "$tmp/probe" "$tmp/rdgw.crt" "$tmp/rdgw.key"

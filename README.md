@@ -6,15 +6,17 @@
 
 [![IT-Organizer Pro im dunklen Modus mit Serververzeichnis, Zugängen und Wartungsnotiz. Alle Daten sind Beispiele.](pages/assets/serveransicht.webp)](pages/assets/serveransicht.webp)
 
-## Windows 1.1.9 mit integriertem RDP
+## Windows 1.1.10 mit integriertem RDP
 
-[Windows x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.9) · [Installation und Update von 1.1.4 bis 1.1.8](native/README.md#windows-x64-mit-rdp--119)
+[Windows x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.10) · [Installation und Update von 1.1.4 bis 1.1.9](native/README.md#windows-x64-mit-rdp--1110)
 
-**Neu in 1.1.9** – Bei langen MFA-Anfragen zeigt der RDP-Tab an, dass die Anmeldung weiterläuft. Unter **Gateways** kannst du ein [PowerShell-Skript für die Gateway-Administration](native/rdp/README.md#lange-mfa-freigaben-am-rd-gateway) speichern. Die Wartezeit am Gateway lässt sich auf dem getesteten Windows Server 2025 separat anpassen. Das Update ändert keine Servereinstellungen.
+**Neu in 1.1.10** – Wenn die Anmeldung scheitert, zeigt die App den Verbindungsschritt, die Wartezeit und passende Hinweise. Mit **Diagnose kopieren** erhältst du Version, Fehlercode, Verbindungsweg, Schritt und Dauer. Namen, Serveradressen und Zugangsdaten bleiben außen vor. Der RDP-Client erkennt beim Verbindungsabbau, wenn das Gateway den Kanal bereits geschlossen hat.
+
+**MFA am Gateway** – Bei langen MFA-Anfragen zeigt der RDP-Tab an, dass die Anmeldung weiterläuft. Unter **Gateways** kannst du ein [PowerShell-Skript für die Gateway-Administration](native/rdp/README.md#lange-mfa-freigaben-am-rd-gateway) speichern. Die Wartezeit am Gateway lässt sich auf dem getesteten Windows Server 2025 separat anpassen. Das Update ändert keine Servereinstellungen.
 
 **Vor dem Update** – Für RDP im Tab müssen Windows aktuelle Sperrinformationen für den Server und gegebenenfalls das RD-Gateway vorliegen. Bei Widerruf oder unbekanntem Status stoppt die Anmeldung auch mit gespeichertem Fingerabdruck. [Zertifikate vorbereiten und Fehler beheben](native/rdp/README.md#zertifikate-und-rd-gateway)
 
-**In 1.1.4 bis 1.1.8 aktualisieren** – Sichere deinen Arbeitsbereich, schließe Sitzungen und wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert das vollständige Paket direkt. Ältere Versionen bieten zuerst die nötigen Zwischenschritte an. [Update und Signaturen](native/distribution/README.md#windows-x64-mit-rdp--119)
+**In 1.1.4 bis 1.1.9 aktualisieren** – Sichere deinen Arbeitsbereich, schließe Sitzungen und wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert das vollständige Paket direkt. Ältere Versionen bieten zuerst die nötigen Zwischenschritte an. [Update und Signaturen](native/distribution/README.md#windows-x64-mit-rdp--1110)
 
 Auf dem Sperrbildschirm und der Startseite begleitet dich jetzt die Serverkatze Ping. Die Bewegungen kannst du in den Einstellungen reduzieren.
 

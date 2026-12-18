@@ -203,6 +203,8 @@ internal static class RdpTests
                 foreach (var name in new[] { "approval", "denial", "cancel-start", "cancel-auth", "hang", "big", "disconnect", "slow", "drawing", "shutdown", "stuck", "failed",
                     "one", "two", "three", "four", "five", "six", "seven" })
                     d.Servers.Add(new() { Id = name, Name = name, Host = name + ".example", Protocol = "RDP" });
+                foreach (var code in new[] { 2, 19, 20, 21, 999 })
+                    d.Servers.Add(new() { Id = $"probe-{code}", Name = "Private name", Host = $"failure-{code}.example", Protocol = "RDP" });
                 d.Credentials.Add(new() { Id = "login", ServerId = target.Id, Name = "RDP login", Username = @"DOMAIN\müller", Secret = "Test🔒" });
                 d.Credentials.Add(new() { Id = "gw-login", ServerId = gateway.Id, Name = "Gateway login", Username = "gateway-user", Secret = "another-test-secret" });
                 return true;
@@ -246,6 +248,32 @@ internal static class RdpTests
                 catch (InvalidOperationException ex) when (ex.Message.Contains(endpoint) && ex.Message.Contains(cause))
                 {
                     Check(made == before + 1, $"terminal error {code} identifies {endpoint} and {cause}");
+                }
+            }
+            foreach (var (code, viaGateway) in new[] { (2, false), (2, true), (19, true), (20, true), (21, true), (999, true) })
+            {
+                string id = $"probe-{code}";
+                if (viaGateway)
+                    await Call("save-rdp-profile", new { id, profile.gatewayId, profile.gatewayCredentialId });
+                int before = made;
+                try
+                {
+                    await Open(id);
+                    throw new Exception("RDP diagnosis must never open a desktop");
+                }
+                catch (RdpSessions.ConnectionFailure ex)
+                {
+                    Check(made == before + 1, $"RDP failure {code} cannot trigger an implicit retry");
+                    if (code == 999)
+                    {
+                        Check(ex.Details is null, "unknown worker data is not exported");
+                        continue;
+                    }
+                    Check(Json.Write(ex.Details) == Json.Write(new { code, viaGateway }),
+                        $"diagnosis {code} contains only the code and resolved route");
+                    Check(ex.Message.Contains("RD-Gateway") == viaGateway &&
+                        !new[] { id, "Private name", ".example", "gateway-user", "another-test-secret", "manual", "once", "Duo" }
+                            .Any(ex.Message.Contains), $"message {code} omits private data and assumptions about the provider");
                 }
             }
             var layout = new { width = 1280, height = 720, monitors = 1, dynamic = true };

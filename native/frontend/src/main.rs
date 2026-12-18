@@ -21,6 +21,7 @@ mod preferences;
 mod preview_ui;
 mod read_access;
 mod rdp;
+mod rdp_diagnosis;
 mod remote_tabs;
 mod rdp_tabs;
 mod search;
@@ -495,7 +496,9 @@ impl App {
                     if reply.method == "rdp-io" {
                         self.remove_rdp(&reply.session);
                     }
-                    if reply.method == "rdp-open" && !self.rdp_failed(reply.form_id) {
+                    if reply.method == "rdp-open"
+                        && !self.rdp_failed(reply.form_id, reply.rdp_diagnosis, &e)
+                    {
                         continue;
                     }
                     if reply.method == "ssh-io" {
@@ -1583,6 +1586,7 @@ impl eframe::App for App {
                                 }
                             }
                         });
+                        self.rdp_diagnosis(ui);
                     });
             }
             if !rdp_fullscreen && (self.sessions.any() || self.ssh_connected || !self.ssh_session.is_empty() || self.vnc_connected || !self.rdp.tabs.is_empty()) {

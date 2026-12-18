@@ -190,13 +190,25 @@
 +		status = -1;
  	LeaveCriticalSection(&rdg->writeSection);
  
-@@ -2466,4 +2516,79 @@
+@@ -2466,4 +2516,99 @@
  }
  
++/* Do not add application bytes after a TLS shutdown on the writing side.
++ * Separate HTTP IN/OUT requests use independent TLS sessions. The TLS
++ * destructor still owns the outbound close_notify, including replies. */
++static BOOL rdg_writer_closed(const rdpRdg* rdg)
++{
++	const rdpTls* writer = rdg->transferEncoding.isWebsocketTransport ? rdg->tlsOut : rdg->tlsIn;
++	return writer->ssl &&
++	       (SSL_get_shutdown(writer->ssl) & (SSL_RECEIVED_SHUTDOWN | SSL_SENT_SHUTDOWN));
++}
++
 +/* The inner RDP TLS stream has been released. Its BIO can no longer be
 + * referenced here. The gateway still owns the outer HTTP(S) connections. */
 +static void rdg_finish_http(rdpRdg* rdg)
 +{
++	if (rdg_writer_closed(rdg))
++		return;
 +	if (rdg->transferEncoding.isWebsocketTransport)
 +	{
 +		/* RFC 6455, normal closure. Do not send HTTP chunks on a WebSocket. */
@@ -222,18 +234,26 @@
 +	while (GetTickCount64() < end)
 +	{
 +		ERR_clear_error();
-+		if (BIO_read(bio, discard, sizeof(discard)) > 0)
++		/* Use the existing frame state. A complete WebSocket Close ends
++		 * the wait even if the gateway keeps the underlying TLS open. */
++		const int rc = rdg->transferEncoding.isWebsocketTransport
++		                   ? websocket_context_read(rdg->transferEncoding.websocket, bio, discard,
++		                                            sizeof(discard))
++		                   : BIO_read(bio, discard, sizeof(discard));
++		if (rc > 0)
 +			continue;
 +		if (!BIO_should_retry(bio))
 +			break;
-+		BIO_wait_read(bio, 10);
++		if (!rdg->tlsOut->ssl || !SSL_pending(rdg->tlsOut->ssl))
++			BIO_wait_read(bio, 10);
 +	}
 +}
 +
 +static void rdg_disconnect_channel(rdpRdg* rdg)
 +{
 +	if (!rdg->httpReady || !rdg->tlsOut || !rdg->tlsOut->bio ||
-+	    (!rdg->transferEncoding.isWebsocketTransport && (!rdg->tlsIn || !rdg->tlsIn->bio)))
++	    (!rdg->transferEncoding.isWebsocketTransport && (!rdg->tlsIn || !rdg->tlsIn->bio)) ||
++	    rdg_writer_closed(rdg))
 +		return;
 +	if (rdg->state != RDG_CLIENT_STATE_OPENED)
 +	{
@@ -270,7 +290,7 @@
 +
  void rdg_free(rdpRdg* rdg)
  {
-@@ -2471,4 +2596,5 @@
+@@ -2471,4 +2616,5 @@
  		return;
  
 +	rdg_disconnect_channel(rdg);
@@ -288,3 +308,57 @@
 +
  				if ((size_t)status == size)
  					return effectiveDataLen;
+--- a/libfreerdp/core/gateway/websocket.c
++++ b/libfreerdp/core/gateway/websocket.c
+@@ -264,4 +264,6 @@
+ 	if (encodingContext->payloadLength == 0)
+ 	{
++		/* IT-Organizer Pro: an empty control frame has no bytes to echo. */
++		Stream_SealLength(s);
+ 		encodingContext->state = WebsocketStateOpcodeAndFin;
+ 		return 0;
+@@ -309,8 +311,6 @@
+ 		return TRUE;
+ 
+-	if (Stream_GetPosition(s) != 0)
+-		return websocket_context_write_wstream(context, bio, s, WebsocketPongOpcode);
+-
+-	return websocket_reply_close(bio, context, s);
++	/* IT-Organizer Pro: an empty Ping also requires Pong, not Close. */
++	return websocket_context_write_wstream(context, bio, s, WebsocketPongOpcode);
+ }
+ 
+@@ -413,4 +413,12 @@
+ 			case WebsocketStateOpcodeAndFin:
+ 			{
++				/* IT-Organizer Pro: both Close frames have been exchanged.
++				 * Report EOF even when the server keeps its TLS socket open. */
++				if (encodingContext->closeSent &&
++				    ((encodingContext->opcode & 0xf) == WebsocketCloseOpcode))
++				{
++					BIO_clear_retry_flags(bio);
++					return WINPR_ASSERTING_INT_CAST(int, effectiveDataLen);
++				}
+ 				BYTE buffer[1] = WINPR_C_ARRAY_INIT;
+ 
+@@ -497,4 +505,20 @@
+ 			case WebSocketStatePayload:
+ 			{
++				/* IT-Organizer Pro: after our Close, discard in bounded reads
++				 * without replying to late control frames or allocating their
++				 * declared payload. Return control for every deadline check. */
++				if (encodingContext->closeSent)
++				{
++					if (effectiveDataLen)
++						return WINPR_ASSERTING_INT_CAST(int, effectiveDataLen);
++					status = websocket_read_data(bio, pBuffer, size, encodingContext);
++					if (status < 0)
++						return status;
++					if (((encodingContext->opcode & 0xf) == WebsocketCloseOpcode) &&
++					    (encodingContext->payloadLength == 0))
++						continue;
++					BIO_set_retry_read(bio);
++					return -1;
++				}
+ 				status = websocket_handle_payload(bio, pBuffer, size, encodingContext);
+ 				if (status < 0)

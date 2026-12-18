@@ -31,6 +31,7 @@ pub struct Reply {
     pub epoch: u64,
     pub form_id: Option<u64>,
     pub value: Result<Value, String>,
+    pub rdp_diagnosis: Option<crate::rdp_diagnosis::Details>,
     pub pixels: zeroize::Zeroizing<Vec<u8>>,
 }
 pub struct Bridge {
@@ -127,6 +128,7 @@ impl Bridge {
                     pending.lock().unwrap().remove(&id);
                     let too_large = error.kind() == io::ErrorKind::InvalidInput;
                     let _ = errors.send(Reply {
+                        rdp_diagnosis: None,
                         pixels: Default::default(),
                         method,
                         session: String::new(),
@@ -157,6 +159,7 @@ impl Bridge {
                             "Backend wurde beendet. Bitte App neu starten; gespeicherte Daten bleiben erhalten."
                         };
                         let _ = replies.send(Reply {
+                            rdp_diagnosis: None,
                             pixels: Default::default(),
                             method: "fatal".into(),
                             session: String::new(),
@@ -171,6 +174,7 @@ impl Bridge {
                 if let Ok(mut v) = serde_json::from_str::<Value>(&line) {
                     if v["notification"] == "locked" || v["notification"] == "workspace-changed" {
                         let _ = replies.send(Reply {
+                            rdp_diagnosis: None,
                             pixels: Default::default(),
                             method: v["notification"].as_str().unwrap().into(),
                             session: String::new(),
@@ -203,6 +207,7 @@ impl Bridge {
                             line.zeroize();
                             let _ =
                                 replies.send(Reply {
+                                    rdp_diagnosis: None,
                                     method: "fatal".into(),
                                     session,
                                     epoch,
@@ -224,6 +229,11 @@ impl Bridge {
                                 .into())
                         };
                         let _ = replies.send(Reply {
+                            rdp_diagnosis: if method == "rdp-open" && value.is_err() {
+                                serde_json::from_value(v["rdpDiagnosis"].take()).ok()
+                            } else {
+                                None
+                            },
                             pixels,
                             method,
                             session,
@@ -235,7 +245,7 @@ impl Bridge {
                     }
                 } else {
                     line.zeroize();
-                    let _=replies.send(Reply{pixels:Default::default(),method:"fatal".into(),session:String::new(),epoch:0,form_id:None,value:Err("Backend-Antwort ist ungültig. Bitte App neu starten; gespeicherte Daten bleiben erhalten.".into())});
+                    let _=replies.send(Reply{rdp_diagnosis: None, pixels:Default::default(),method:"fatal".into(),session:String::new(),epoch:0,form_id:None,value:Err("Backend-Antwort ist ungültig. Bitte App neu starten; gespeicherte Daten bleiben erhalten.".into())});
                     ctx.request_repaint();
                     break;
                 }

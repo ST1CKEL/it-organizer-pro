@@ -156,14 +156,10 @@ try
                 || e is InvalidOperationException && e.Message.Contains("Sequence")
                     ? "Eintrag fehlt oder ist ungültig."
                 : e.Message;
-            response = Json.Write(
-                new
-                {
-                    id,
-                    ok = false,
-                    error,
-                }
-            );
+            response = e is RdpSessions.ConnectionFailure { Details: { } diagnosis }
+                    && Api.S(root, "method") == "rdp-open"
+                ? Json.Write(new { id, ok = false, error, rdpDiagnosis = diagnosis })
+                : Json.Write(new { id, ok = false, error });
         }
         Send(response, pixels);
         if (healthCheck && OperatingSystem.IsLinux()) LinuxUpdateInstaller.ConfirmStartup();

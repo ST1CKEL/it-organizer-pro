@@ -25,7 +25,8 @@ fn save_script(path: &Path) -> io::Result<()> {
 impl App {
     pub(super) fn gateway_mfa_help(&mut self, ui: &mut egui::Ui) {
         ui.collapsing("MFA bestätigt, aber kein Desktop?", |ui| {
-            ui.label("Wenn die Freigabe erst nach etwa 40 Sekunden erfolgt, kann die Wartezeit am RD-Gateway zu kurz sein. Prüfe mit der Administration, ob der NPS die Freigabe meldet und das Gateway sie übernimmt.");
+            ui.label("Lass die Administration im Gateway-Protokoll prüfen, ob der Zugriff erlaubt und eine Verbindung zum RDP-Server geöffnet wurde. Bei einem MFA-Plug-in am Gateway hilft auch das Protokoll des Anbieters.");
+            ui.label("Bei einem zentralen Netzwerkrichtlinienserver (NPS) kann die Wartezeit am Gateway zu kurz sein. Prüfe, ob der NPS die Freigabe meldet und das Gateway sie übernimmt. Das folgende Skript betrifft diese NPS-Konfiguration.");
             ui.label("Für Windows Server 2025 (Build 26100) kannst du das Prüfskript speichern. Es enthält keine Zugangsdaten. Die App führt es nicht aus.");
             ui.horizontal_wrapped(|ui| {
                 if ui.button("PowerShell-Skript speichern …").clicked()
@@ -41,7 +42,11 @@ impl App {
                         Err(e) => self.error = format!("Skript konnte nicht gespeichert werden. {e}"),
                     }
                 }
-                ui.hyperlink_to("Anleitung und Rücknahme", "https://github.com/ST1CKEL/it-organizer-pro/blob/v1.1.9/native/rdp/README.md#lange-mfa-freigaben-am-rd-gateway");
+                ui.hyperlink_to("Anleitung und Rücknahme", concat!(
+                    "https://github.com/ST1CKEL/it-organizer-pro/blob/v",
+                    env!("CARGO_PKG_VERSION"),
+                    "/native/rdp/README.md#lange-mfa-freigaben-am-rd-gateway"
+                ));
             });
             ui.weak("Die Einstellung ist nicht öffentlich dokumentiert. Änderungen und einen Dienstneustart nur am Gateway im Wartungsfenster vornehmen.");
         });

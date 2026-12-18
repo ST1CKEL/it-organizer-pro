@@ -11,6 +11,7 @@ use recording::{Recording, Snapshot};
 #[derive(Default)]
 pub(super) struct Tabs {
     pub tabs: Vec<Desktop>,
+    diagnosis: Option<rdp_diagnosis::Notice>,
     next_request: u64,
     pub fullscreen: bool,
     split: Option<split::Split>,
@@ -46,7 +47,7 @@ fn opening_status(elapsed: Duration, gateway: bool) -> String {
     } else if gateway && seconds >= 40 {
         format!("Verbindungsaufbau seit {seconds} s · MFA schon bestätigt? Bitte weiter warten.")
     } else if gateway {
-        format!("Verbindungsaufbau seit {seconds} s · MFA-Anfrage prüfen, falls vorhanden")
+        format!("Verbindungsaufbau seit {seconds} s · Bestätige nur die aktuelle MFA-Anfrage.")
     } else {
         format!("Verbindungsaufbau seit {seconds} s")
     }
@@ -379,6 +380,7 @@ impl App {
         });
         self.error.clear();
         self.message.clear();
+        self.rdp.diagnosis = None;
         self.enter_remote(Section::Rdp);
         self.selected = id;
         if let Some(b) = &self.bridge {
@@ -450,7 +452,12 @@ impl App {
         }
     }
 
-    pub(super) fn rdp_failed(&mut self, request: Option<u64>) -> bool {
+    pub(super) fn rdp_failed(
+        &mut self,
+        request: Option<u64>,
+        details: Option<rdp_diagnosis::Details>,
+        message: &str,
+    ) -> bool {
         let Some(t) = self
             .rdp
             .tabs
@@ -459,8 +466,56 @@ impl App {
         else {
             return false;
         };
-        self.drop_rdp_tab(&t.server.clone());
+        let server = t.server.clone();
+        self.rdp.diagnosis = details.and_then(|details| {
+            rdp_diagnosis::Notice::new(
+                details,
+                t.opening_since.elapsed(),
+                message,
+                t.quick.is_none().then(|| server.clone()),
+            )
+        });
+        self.drop_rdp_tab(&server);
         true
+    }
+
+    pub(super) fn rdp_diagnosis(&mut self, ui: &mut egui::Ui) {
+        let Some(notice) = self.rdp.diagnosis.as_ref() else {
+            return;
+        };
+        if !notice.matches(&self.error) {
+            self.rdp.diagnosis = None;
+            return;
+        }
+        let server = notice.server.as_deref().and_then(|id| {
+            server_in(&self.snapshot, id).filter(|s| {
+                s["protocol"] == "RDP"
+                    && !self.rdp.contains(id)
+                    && self.snapshot["rdpAvailable"] == true
+                    && !self.has_dialog()
+            })
+        });
+        match notice.show(ui, server.is_some()) {
+            Some(rdp_diagnosis::Action::Copy) => {
+                self.copy_text(notice.summary(), false);
+                if let Some(notice) = self.rdp.diagnosis.as_mut()
+                    && notice.matches(&self.error)
+                {
+                    notice.copied = true;
+                    self.message.clear();
+                }
+            }
+            Some(rdp_diagnosis::Action::Review) => {
+                if let Some(server) = server {
+                    // Re-resolve the current profile. Never repeat a login or
+                    // reuse manually typed credentials from the failed request.
+                    self.form = Some(login_form(server, &self.snapshot));
+                    self.rdp.diagnosis = None;
+                    self.error.clear();
+                }
+            }
+            None => {}
+        }
     }
 
     pub(super) fn rdp_opened(&mut self, request: Option<u64>, v: Value) {

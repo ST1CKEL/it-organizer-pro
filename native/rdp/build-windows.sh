@@ -98,7 +98,7 @@ licenses="$T/tool/usr/share/licenses"
     printf '%s\n' 'IT-Organizer Pro | RDP for Windows x64' \
         'FreeRDP and WinPR 3.34.2 (Apache-2.0)' \
         'https://github.com/FreeRDP/FreeRDP/tree/f7bb5b712d625c4213db35ec2b3d2688cf971ff7'
-    printf '%s\n' 'IT-Organizer Pro modifies libfreerdp/core/gateway/rdg.c and http.c to bound gateway setup responses and close RD Gateway channels and HTTP streams on cancellation or disconnect.'
+    printf '%s\n' 'IT-Organizer Pro modifies libfreerdp/core/gateway/rdg.c, http.c and websocket.c to bound gateway setup responses and close RD Gateway channels and HTTP streams on cancellation or disconnect.'
     cat "$T/freerdp/LICENSE"
     printf '\n=== OpenSSL 3.5.10 (Apache-2.0) ===\nhttps://github.com/openssl/openssl/releases/tag/openssl-3.5.10\n'
     cat "$T/verified/openssl-3.5.10/LICENSE.txt"

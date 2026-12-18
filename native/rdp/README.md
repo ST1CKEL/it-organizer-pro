@@ -38,6 +38,18 @@ Für einen Zugang über HTTPS unter **Verbindungen → RD-Gateway anlegen** eine
 
 ## Anmeldung und Wiederaufnahme prüfen
 
+### Diagnose bei einer fehlgeschlagenen Anmeldung
+
+Ab 1.1.10 zeigt die App bei Fehlern aus dem RDP-Modul den Verbindungsschritt und die bisherige Gesamtdauer. Diese Zeit beginnt beim Verbindungsversuch in der App. Sie enthält auch den Verbindungsaufbau und kann länger sein als die Zeit bis zur Entscheidung im MFA-Dienst.
+
+Mit **Diagnose kopieren** übernimmst du die App-Version, den Fehlercode, den Verbindungsweg, den Schritt und die Dauer in die Zwischenablage. Konten, Adressen, Passwörter und der Meldungstext werden dabei ausgelassen. Bei gespeicherten Servern führt **Anmeldung prüfen …** zurück zur Auswahl der Zugangsdaten. Das Öffnen des Dialogs löst keine weitere Anmeldung aus.
+
+| Code | Was das RD-Gateway meldet | Was du prüfen kannst |
+| --- | --- | --- |
+| RDP-19 | Zugriff verweigert | Berechtigungen prüfen und den Versuch anhand der Uhrzeit mit dem Gateway- und MFA-Protokoll abgleichen. Eine Ablehnung, eine unbeantwortete Anfrage und ein unerreichbarer MFA-Dienst können dieselbe Meldung auslösen. |
+| RDP-20 | Rechtzeitige Antwort fehlt | Keine alte Anfrage bestätigen. Bei bereits erteilter Freigabe den Weg der Antwort bis zum Gateway prüfen lassen. |
+| RDP-21 | Keine Verbindung zum Ziel | Zieladresse, Freigabe und Erreichbarkeit vom Gateway aus prüfen lassen. Blieb die MFA-Anfrage aus, auch den Weg zum Anbieter prüfen. |
+
 ### Lange MFA-Freigaben am RD-Gateway
 
 **MFA bestätigt, aber der Desktop fehlt?** Die App wartet auf die Antwort des RD-Gateways. Bestätige nur die aktuelle, selbst ausgelöste Anfrage. Eine Freigabe am Telefon kann beim Netzwerkrichtlinienserver (NPS) angekommen sein, während das Gateway bereits aufgehört hat, auf die Entscheidung zu warten. Eine längere Wartezeit am Client allein hilft in diesem Fall nicht.
@@ -188,7 +200,9 @@ Der Prozess verwendet ausschließlich anonyme Standard-Ein- und Ausgabepipes. Er
 
 Ab 1.1.6 entwertet das Backend beim Schließen sofort die Sitzungskennung. Es liest eine bereits laufende Bildantwort zu Ende, verwirft die Pixel und sendet Kommando 4. Der Helfer signalisiert FreeRDP die lokale Trennung, damit es die [RDP-Trennanforderung](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/27915739-8f77-487e-9927-55008af7fd68) vor dem Abbau des Transports sendet. Ein erneutes Öffnen desselben Eintrags wartet auf den Prozessabschluss. Andere Tabs bleiben bedienbar.
 
-Das mitgelieferte Windows-Modul sendet anschließend über ein HTTP-basiertes RD-Gateway die Anforderung `CLOSE_CHANNEL`. Es verarbeitet die restlichen Kontrollmeldungen und verwirft weitere Bilddaten, während es bis zu 1,2 Sekunden auf die Antwort oder das Transportende wartet. Danach gibt es den HTTPS-Transport frei. Eine lokale Bestätigung von `rdp-close` besagt, dass der Helfer regulär beendet wurde. Zur Kontrolle am Gateway die Ereignisse 302 und 303 sowie die aktiven Kanäle und TCP-Verbindungen gemeinsam prüfen.
+Das mitgelieferte Windows-Modul sendet für einen offenen Kanal am HTTP-basierten RD-Gateway die Anforderung `CLOSE_CHANNEL`. Es verarbeitet die restlichen Kontrollmeldungen und verwirft weitere Bilddaten, während es bis zu 1,2 Sekunden auf die Antwort oder das Transportende wartet. Danach gibt es den HTTPS-Transport frei. Eine lokale Bestätigung von `rdp-close` besagt, dass der Helfer regulär beendet wurde. Zur Kontrolle am Gateway die Ereignisse 302 und 303 sowie die aktiven Kanäle und TCP-Verbindungen gemeinsam prüfen.
+
+Ab 1.1.10 beendet das Windows-Modul die bis zu 250 ms lange Lesephase für den [WebSocket-Abschluss](https://www.rfc-editor.org/rfc/rfc6455.html#section-5.5.1), sobald beide Close-Nachrichten vorliegen. Erkennt es auf der zum Senden genutzten TLS-Verbindung bereits den Abschluss, sendet es darüber keine weiteren RDG-, HTTP- oder WebSocket-Nachrichten. Die [TLS-Schlussmeldung](https://www.rfc-editor.org/rfc/rfc8446.html#section-6.1) bleibt erhalten. Hat ein TCP-Vermittler seine Gegenseite schon geschlossen, kann er beim Weiterleiten noch `Broken pipe` melden. Aus dieser Meldung allein lassen sich weder der Inhalt der verschlüsselten Daten noch der Anmeldestatus ableiten.
 
 Reagiert der Helfer drei Sekunden lang nicht, beendet das Backend den Prozess und meldet das fehlgeschlagene Trennen. Ein bereits wartender Verbindungsversuch bricht ebenfalls ab. Prüfe in diesem Fall den Sitzungsstatus am Server und am Gateway, bevor du es erneut versuchst. Ab 1.1.8 schließt das Backend nach vollständiger Übergabe der Anmeldedaten bei einem Abbruch den Eingabekanal. Der Helfer erkennt das Ende während der Anmeldung und fordert FreeRDP zum Abbruch auf. Steht die HTTP-Verbindung schon, schließt das Windows-Modul den WebSocket oder den HTTP-Datenstrom auch vor der Kanalfreigabe. Bei einem Fehler am Ziel schließt es zusätzlich einen bereits geöffneten Gateway-Kanal. Die dreisekündige Grenze für das Beenden des Helfers bleibt bestehen.
 

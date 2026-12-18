@@ -340,7 +340,16 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
         catch { CryptographicOperations.ZeroMemory(bytes); throw; }
     }
 
-    static async Task<(uint Kind, uint A, uint B)> Header(Stream stream)
+    // The desktop bridge can show context without forwarding worker output, a
+    // server ID, a hostname or any part of either credential to the diagnostic.
+    internal sealed record Diagnosis(uint Code, bool ViaGateway);
+    internal sealed class ConnectionFailure(uint code, bool viaGateway, string message)
+        : InvalidOperationException(message)
+    {
+        internal Diagnosis? Details { get; } = code is >= 1 and <= 21 ? new(code, viaGateway) : null;
+    }
+
+    static async Task<(uint Kind, uint A, uint B)> Header(Stream stream, bool viaGateway = false)
     {
         var bytes = new byte[12];
         await stream.ReadExactlyAsync(bytes);
@@ -348,10 +357,12 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
         var a = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(4));
         var b = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(8));
         if (kind == 5 && a != 8)
-            throw new InvalidOperationException(a switch
+            throw new ConnectionFailure(a, viaGateway, a switch
             {
                 1 when OperatingSystem.IsWindows() => "RDP-Start fehlgeschlagen. Ziel, Anmeldedaten und Version des RDP-Moduls prüfen.",
                 1 => "RDP-Anmeldedaten oder Verbindungsziel prüfen.",
+                2 when viaGateway => "Die RDP-Verbindung über das RD-Gateway ist fehlgeschlagen. Prüfe beide Adressen, Ports und Anmeldedaten.",
+                2 => "Keine Verbindung zum RDP-Server. Prüfe Adresse, Port und Anmeldedaten.",
                 3 => "Die RDP-Sitzung wurde beendet.",
                 4 => "Die Auflösung der RDP-Sitzung wird nicht unterstützt.",
                 5 => "Das Zertifikat des RD-Gateways ist nicht vertrauenswürdig. Zertifikatskette prüfen lassen.",
@@ -367,9 +378,9 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
                 16 => "Der Name des RDP-Servers passt nicht zum Zertifikat. Serveradresse prüfen.",
                 17 => "Der Name des RD-Gateways passt nicht zum Zertifikat. Gateway-Adresse prüfen.",
                 18 => "Der Anzeigetreiber am RDP-Server konnte die Sitzung nicht starten. Mit fester Auflösung erneut verbinden. Bei erneutem Fehler die Remotesitzung am Server prüfen lassen.",
-                19 => "Das RD-Gateway hat den Zugriff verweigert. Gateway-Anmeldedaten, MFA-Bestätigung und Zugriffsrichtlinien prüfen.",
-                20 => "Das RD-Gateway hat nicht rechtzeitig geantwortet. MFA bereits bestätigt? Unter „Gateways“ findest du Hilfe zur Prüfung der Wartezeiten an Gateway und NPS.",
-                21 => "Über das RD-Gateway kam keine Verbindung zum Ziel zustande. Gateway-Freigabe, MFA und Erreichbarkeit des Ziels prüfen.",
+                19 => "Das RD-Gateway hat den Zugriff verweigert. Prüfe, ob dein Gateway-Konto für diesen Server berechtigt ist.",
+                20 => "Das RD-Gateway hat nicht rechtzeitig geantwortet. Lass die Wartezeit am Gateway prüfen, bei zentraler Anmeldung auch am NPS.",
+                21 => "Über das RD-Gateway kam keine Verbindung zum RDP-Server zustande. Prüfe die Freigabe und die Erreichbarkeit des Ziels.",
                 _ => "RDP-Verbindung fehlgeschlagen. Ziel, Gateway und Anmeldedaten prüfen.",
             });
         if (kind is 1 or 2 && (a is 0 or > 8192 || b is 0 or > 8192 || (ulong)a * b > 4_000_000))
@@ -408,7 +419,7 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
             await Task.Yield();
             if (!await previousClose) throw DisconnectFailed();
             await workspace.VerifyTeamAccess();
-            var (binding, bytes) = workspace.Read(d =>
+            var (binding, bytes, viaGateway) = workspace.Read(d =>
             {
                 lock (gate)
                 {
@@ -422,7 +433,7 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
                     s.Login = route.Login?.Id;
                     s.GatewayLogin = route.GatewayLogin?.Id;
                     s.PendingLogin = Login(route, args);
-                    return (route.Binding, s.PendingLogin);
+                    return (route.Binding, s.PendingLogin, route.Gateway is not null);
                 }
             });
             Process worker;
@@ -437,7 +448,7 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
             }
             finally { CryptographicOperations.ZeroMemory(bytes); }
             var output = worker.StandardOutput.BaseStream;
-            var (kind, width, height) = await Header(output);
+            var (kind, width, height) = await Header(output, viaGateway);
             if (kind == 4)
             {
                 var hash = new byte[64];
