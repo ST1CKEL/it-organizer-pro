@@ -58,19 +58,30 @@ def contents(data, entry):
     return body
 
 
+def compress_for_legacy(raw):
+    # 1.1.2 requires the entire window to be a single valid Deflate stream.
+    # Trailing padding is rejected. Vary the dictionary reset point to fit
+    # the current assembly without changing any decompressed bytes.
+    for split in range(0, len(raw), 64):
+        encoder = zlib.compressobj(9, zlib.DEFLATED, -15)
+        prefix = encoder.compress(raw[:split]) + encoder.flush(zlib.Z_FULL_FLUSH) if split else b''
+        packed = prefix + encoder.compress(raw[split:]) + encoder.flush()
+        if len(packed) == LIMIT:
+            return packed
+    raise ValueError('No exact Deflate stream for 1.1.2. Check the SDK and zlib versions before publishing.')
+
+
 def arrange(data):
     pointer, header, entries = manifest(data)
     require(min(e[1] for e in entries.values()) <= OFFSET and OFFSET + LIMIT <= header)
     raw = contents(data, entries[PIPES])
     require(len(raw) == RAW)
-    if entries[PIPES][1] == OFFSET and 0 < entries[PIPES][4] <= LIMIT:
+    if entries[PIPES][1] == OFFSET and entries[PIPES][4] == LIMIT:
         return data
 
     # Keep the new DLL byte-identical. The SDK's default compressed stream
     # can be slightly larger than the buffer allocated by the old reader.
-    encoder = zlib.compressobj(9, zlib.DEFLATED, -15, 6)
-    packed = encoder.compress(raw) + encoder.flush()
-    require(len(packed) <= LIMIT)
+    packed = compress_for_legacy(raw)
     payload = bytearray(data[:header])
     index = bytearray(data[header:])
     for name, (pos, start, end, _, compressed, kind) in entries.items():
@@ -94,7 +105,8 @@ def arrange(data):
     require(entries.keys() == updated.keys())
     for name, old in entries.items():
         require(contents(data, old) == contents(result, updated[name]))
-    require(zlib.decompress(result[OFFSET : OFFSET + LIMIT], -15) == raw)
+    decoder = zlib.decompressobj(-15)
+    require(decoder.decompress(result[OFFSET : OFFSET + LIMIT]) == raw and decoder.eof and not decoder.unused_data)
     return result
 
 

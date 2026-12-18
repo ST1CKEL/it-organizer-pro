@@ -26,9 +26,12 @@ def bundle():
 class LinuxLayout(unittest.TestCase):
     def test_move_only_affected_assemblies(self):
         data = bundle()
-        with patch.dict(arrange.__globals__, OFFSET=100, RAW=64, LIMIT=24):
+        limit = len(zlib.compress(b'p' * 64, 9, -15))
+        with patch.dict(arrange.__globals__, OFFSET=100, RAW=64, LIMIT=limit):
             result = arrange(data)
-            self.assertEqual(zlib.decompress(result[100:124], -15), b'p' * 64)
+            decoder = zlib.decompressobj(-15)
+            self.assertEqual(decoder.decompress(result[100 : 100 + limit]), b'p' * 64)
+            self.assertTrue(decoder.eof and not decoder.unused_data)
             self.assertEqual(arrange(result), result)
             entries = layout['manifest'](result)[2]
             self.assertEqual(layout['contents'](result, entries['first']), bytes(range(255)))
@@ -39,7 +42,10 @@ class LinuxLayout(unittest.TestCase):
         data = bundle()
         header = struct.unpack_from('<Q', data, 4)[0]
         for offset in (0, 12, header, header + 56 + 24):
-            with self.subTest(offset=offset), patch.dict(arrange.__globals__, OFFSET=100, RAW=64, LIMIT=24):
+            with (
+                self.subTest(offset=offset),
+                patch.dict(arrange.__globals__, OFFSET=100, RAW=64, LIMIT=len(zlib.compress(b'p' * 64, 9, -15))),
+            ):
                 changed = bytearray(data)
                 changed[offset] ^= 1
                 with self.assertRaises(ValueError):
