@@ -1,5 +1,28 @@
 # Prüfstand – native Ausgaben
 
+## Linux 1.1.10 am 18. Dezember 2026
+
+Das [Linux-x64-Archiv](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.10-linux) aus [7d3885a](https://github.com/ST1CKEL/it-organizer-pro/tree/7d3885a031b9d4553e01a3ce35ea118ec6fb55ad) umfasst 56.244.791 Bytes. Die SHA-256-Prüfsumme lautet `d7250091c5578657a5c4238a63b1bff51fb8914577a9279370a4cb4b0d7c455b`. Von GitHub und KICO wurden alle sechs Linux-Dateien erneut heruntergeladen. Die Dateien waren paarweise bytegleich. Die beiden Minisign-Signaturen und alle vier Einträge der [Prüfsummenliste](https://download.kico-dev.de/it-organizer-pro/1.1.10/SHA256SUMS-linux) stimmen.
+
+### Automatisches Update unter Fedora 45
+
+Die unveränderte Oberfläche aus dem veröffentlichten 1.1.2-Archiv lief unter Xvfb mit einem separaten Benutzerverzeichnis und einem verschlüsselten Testbestand. Der Test betätigte unter **Einstellungen → App-Info** die Schaltfläche **Update installieren und neu starten**. Er maß bis zum Prozesswechsel von Oberfläche und Backend und prüfte anschließend den angezeigten Versionsstand. Die Zeiten sind Einzelmessungen.
+
+| Ausgangslage | Isolierter KICO-Testdienst | Öffentlicher KICO-Dienst |
+| --- | --- | --- |
+| 1.1.2 direkt auf 1.1.10 | 2,09 s | 4,40 s |
+| 1.1.0 mit Original-Assistent auf 1.1.2, danach In-App-Update | 2,04 s für den zweiten Schritt | 4,21 s für den zweiten Schritt |
+
+Alle vier Durchläufe bestätigten dieselben 19 Dateien und Berechtigungen. Der verschlüsselte Tresor und eine zusätzliche persönliche Testdatei blieben bytegleich. Die ursprüngliche Passphrase öffnete den Bestand mit derselben Server-ID. Die erneute Suche unter 1.1.10 ergab HTTP 204.
+
+Im isolierten Test führte ein geändertes Bit im Download zur Ablehnung. Ein erster, unveröffentlichter Build scheiterte bei der Startbestätigung. Die Rücknahme stellte die 19 ursprünglichen Dateien und Rechte wieder her. Der [korrigierte Paketbau](distribution/README.md#paketbau-für-den-wechsel-von-112) erhält das genaue Lesefenster des alten Updaters. Der entpackte Inhalt von `System.IO.Pipes.dll` stimmt mit dem .NET-Laufzeitpaket 10.0.16 überein.
+
+### Integriertes RDP und Systembibliotheken
+
+Das aktualisierte Backend öffnete über die Desktop-Schnittstelle mit einem eigenen Testbestand echte NLA-Sitzungen zum lokalen FreeRDP-Shadow-Server. Der [Test](rdp/test_embedded.py) prüfte die Schnellverbindung, das Ablehnen eines falschen Fingerabdrucks und die automatische Anmeldung mit einem gespeicherten Profil nach erneutem Entsperren. Er empfing Bildwechsel mit 1280 × 720 Pixeln, sendete Maus- und Tastaturereignisse, forderte Layouts für einen und zwei Monitore an und prüfte den Sitzungsabbau. Die laufende Moduldatei stimmte mit der SHA-256 in `BUILD-INFO.json` überein. FreeRDP und WinPR hatten die Version 3.34.2.
+
+Ein alter Helfer im Programmordner blieb ungenutzt. Bei defekter FreeRDP-Bibliothek war internes RDP deaktiviert und der Tresor weiterhin zugänglich. Die dynamischen Verweise aller fünf Programme ließen sich in Debian 12 und Ubuntu 24.04 auflösen. Unter Ubuntu öffnete das Backend einen Testbestand ohne FreeRDP. Die vollständige Oberfläche wurde unter Fedora geprüft. Windows Server, Active Directory und MFA über ein RD-Gateway waren in diesem Linux-Test nicht beteiligt.
+
 ## Windows 1.1.10 am 18. Dezember 2026
 
 Das signierte [Windows-x64-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.10) wurde aus [2734a7d](https://github.com/ST1CKEL/it-organizer-pro/tree/2734a7d9fb19a7f5d8fb24d4253afc98f4d6950c) erstellt. Das ZIP enthält 23 Dateien und ist 27.963.399 Bytes groß. SHA-256 ist `b4f8c17a01677d60e7d806a0913a3aec94a21b3b84ecdd549699bf0b3f1b69f8`.
