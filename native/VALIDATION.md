@@ -1,5 +1,43 @@
 # Prüfstand – native Ausgaben
 
+## Windows 1.1.10 am 18. Dezember 2026
+
+Das signierte [Windows-x64-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.10) wurde aus [2734a7d](https://github.com/ST1CKEL/it-organizer-pro/tree/2734a7d9fb19a7f5d8fb24d4253afc98f4d6950c) erstellt. Das ZIP enthält 23 Dateien und ist 27.963.399 Bytes groß. SHA-256 ist `b4f8c17a01677d60e7d806a0913a3aec94a21b3b84ecdd549699bf0b3f1b69f8`.
+
+### Paket und automatische Prüfungen
+
+- Zwei getrennte Builds des unsignierten RDP-Moduls ergaben acht bytegleiche Dateien. Gegenüber 1.1.9 änderten sich `libfreerdp3.dll` und der Lizenzhinweis. Die [Quellen und Prüfsummen](rdp/PROVENANCE.md) beschreiben den Nachbau.
+- Sechs EXE-Dateien und sechs DLLs wurden mit dem selbst ausgestellten Herausgeberzertifikat signiert. Der Abgleich mit den unsignierten Programmen, die RFC-3161-Zeitstempel sowie die Minisign-Signaturen von ZIP und Prüfsummenliste bestanden die Prüfung.
+- 144 Oberflächentests und 105 RDP-Prüfungen mit Testprozess deckten unter anderem die Diagnose, den Verbindungsabbruch und das Ausbleiben automatischer Wiederholungen ab. Unter Linux bestanden 16 lokale TLS- und NLA-Fälle sowie die Tests mit einem und zwei Monitoren, Eingabe und Transportverlust.
+- 41 lokale KICO-Tests prüften Versionsauswahl, Paketintegrität und Rücknahme. Zwei HTTPS-Testrunden mit parallelen Anfragen und eigenen Testsignaturen prüften die Updatewege für 1.1.1 bis 1.1.10. Für 1.1.9 wurde direkt 1.1.10 angeboten. Für 1.1.10 gab es kein weiteres Update.
+
+### Verbindungsabbau unter kontrollierten Bedingungen
+
+Im [Gateway-Test](rdp/test_gateway.c) blieb TLS nach der vollständigen WebSocket-Schlussantwort geöffnet. Vor der Änderung wartete der Client noch 251 ms. Danach endete der Leseversuch im selben Millisekundentakt. Bei bereits empfangenem TLS-Abschluss schrieb der Client keine weiteren Gateway-Anwendungsdaten. Die reguläre TLS-Abschlussnachricht blieb erhalten. Diese Messungen stammen aus lokalen TLS-1.3-Verbindungen im Speicher. Sie beschreiben keine garantierte Dauer im Netzwerk.
+
+### In der App von 1.1.9 auf 1.1.10
+
+Die Windows-11-VM lud das vollständige signierte ZIP über einen isolierten HTTPS-Dienst mit den für KICO vorbereiteten Metadaten. Nach dem automatischen Neustart meldeten Frontend und Backend 1.1.10. Alle 23 Dateien entsprachen dem Paket, der verschlüsselte Tresor blieb bytegleich. Die Prüfung dieses Installationsvorgangs fand vor der öffentlichen Freigabe statt.
+
+### Active Directory und Duo am RD-Gateway
+
+Domänencontroller, Zielserver und RD-Gateway liefen in getrennten Windows-Server-2025-VMs. Der Client konnte nur über das Gateway zum RDP-Ziel gelangen. Gateway und Ziel verwendeten unterschiedliche Domänenkonten. Das Duo-Plug-in am Gateway verlangte MFA und sperrte den Zugriff bei Nichterreichbarkeit. Die Laborkonfiguration nutzte weder Entra MFA noch den zentralen NPS aus dem früheren Test.
+
+Die folgenden Werte stammen aus dem Windows-Anwendungsprotokoll des Gateway-Plug-ins, jeweils vom Benutzernamenseintrag bis zur Entscheidung. Die in der App angezeigte Dauer misst den vollständigen Verbindungsversuch ab dem Start am Client.
+
+| Fall | Dauer im Plug-in | Ergebnis |
+| --- | ---: | --- |
+| Verbindung zum Duo-Endpunkt am Gateway blockiert | 0,189 s | Kein Push, kein Zugang. Die API-Prüfung bestätigte vor und nach der Sperre HTTP 200 und währenddessen einen Verbindungsfehler. |
+| Duo erreichbar, Anwendung für alle gesperrt | 0,251 s | Der echte Duo-Dienst verweigerte den Zugriff wegen der Anwendungsrichtlinie. Im Duo-Protokoll kam genau eine Ablehnung ohne Push hinzu. |
+
+Beide Versuche erreichten die Domäne erfolgreich (Ereignis 4776 mit Status 0x0, am Gateway 4624 vom Typ 3). Das Gateway meldete jeweils Ereignis 201 mit Fehler 23003. Es gab keine Anmeldung am RDP-Ziel, keinen automatischen Folgeversuch und anschließend weder einen offenen Gateway-Kanal noch einen laufenden RDP-Hilfsprozess. Das Labor bildete einen sofortigen Verbindungsfehler nach. Ein längerer Ausfall bei Cisco wurde nicht simuliert.
+
+**Anzeige und Zwischenablage** – In beiden Fällen zeigte die App die verweigerte Zugriffsprüfung mit den möglichen MFA-Ursachen. Die tatsächliche Ursache war anhand der Dienstprotokolle zu erkennen. Nach dem Ausfalltest enthielt die kopierte Windows-Diagnose ausschließlich App-Version, RDP-19, Verbindungsweg, Schritt und Dauer. **Anmeldung prüfen …** öffnete den Dialog mit getrennten Konten für Gateway und Ziel. Öffnen und Abbrechen starteten keine neue Verbindung.
+
+**Hinweis zum Verbindungsende** – Beim Ausfalltest endete der lokale TCP-Vermittler regulär. Bei der Ablehnung durch die Anwendungsrichtlinie meldete er rund 238 ms nach dem Ende der Gegenrichtung einen Schreibfehler (`Broken pipe`) für 24 Byte. Eine reguläre TLS-Abschlussnachricht hatte im separaten Labortest dieselbe Länge. Der Inhalt der verschlüsselten Daten in der VM ist damit nicht nachgewiesen. Die Kontrolle am Gateway ergab null aktive Kanäle, null bestehende Testverbindungen und keinen Socket im Zustand `CLOSE_WAIT`.
+
+**Testgrenzen** – Die Ablehnung durch die Duo-Richtlinie ist von einer manuellen Ablehnung am Telefon zu unterscheiden. Eine bestätigte Duo-Anmeldung mit Desktop, eine manuelle Ablehnung und ein unbeantworteter echter Push wurden für dieses Paket bisher nicht geprüft.
+
 ## Windows 1.1.9 am 18. Dezember 2026
 
 Geprüft wurde das signierte [Windows-x64-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.9) aus [Commit c8324e01517ff97843d4c753afa7fdac37f10f8b](https://github.com/ST1CKEL/it-organizer-pro/tree/c8324e01517ff97843d4c753afa7fdac37f10f8b). Das ZIP umfasst 27.940.415 Bytes. SHA-256 ist `752cd3080b09db1a6d918a5ebb2a58c227ba883503a2de8c4a46d89fa8f8c154`.
