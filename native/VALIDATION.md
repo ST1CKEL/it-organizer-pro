@@ -1,5 +1,71 @@
 # Prüfstand – native Ausgaben
 
+## Windows 1.1.8 am 18. Dezember 2026
+
+Geprüft wurde das signierte [Windows-x64-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.8) aus [diesem Quellstand](https://github.com/ST1CKEL/it-organizer-pro/tree/5f226f8559569de47bf9badbf771e948ba6fce70). Das ZIP umfasst 27.934.456 Bytes. SHA-256 ist `3ec4acf61e4fcd6455cc8058ec4697d57e4cfcb6c5113f16d713c3d2931ea494`.
+
+### Vorprüfung
+
+Die 85 RDP-Prüfungen mit simuliertem Helfer unter Windows und Linux deckten unter anderem die verspätete Freigabe, den Abbruch während der Anmeldung, die Sperre des Tresors und die Fehlermeldungen für Gateway und Ziel ab. Weitere 16 TLS-Prüfungen umfassten auch das Beenden des Helfers, während der HTTPS-Testserver seine Antwort zurückhielt. Die Tests am lokalen FreeRDP-Server bestanden mit einem und zwei Monitoren.
+
+Ein [separater Test](rdp/test_gateway.c) baute den gepatchten Gateway-Code unter Linux gegen FreeRDP 3.34.2. Er prüfte im Speicher die HTTP- und WebSocket-Abschlüsse vor und nach Kanalöffnung, den Erhalt des Treiberfehlers bei der Trennung und die Frist bei fehlender Tunnelantwort. Für die letzte Messung wurde die Antwortfrist auf 100 ms verkürzt. Im ausgelieferten Windows-Modul gilt eine Frist von 120 Sekunden je Antwort während des Aufbaus.
+
+Zwei getrennte Builds des Windows-RDP-Moduls ergaben identische Bytes für den Helfer, die sechs DLLs und die Lizenzdatei. Alle zwölf ausgelieferten Programme und Bibliotheken bestanden die Prüfung von Authenticode-Signatur und RFC-3161-Zeitstempel. Die Minisign-Signaturen des ZIP und der Prüfsummenliste wurden separat verifiziert.
+
+### Update von 1.1.7 auf 1.1.8
+
+Die frisch installierte Windows-11-Enterprise-VM (Evaluierung, Build 26300, .NET 10.0.16 x64) verwendete Mesa außerhalb des App-Ordners. Die isolierte Windows-Evaluierung war nicht aktiviert und zeigte einen Lizenzhinweis. Die Lizenzkonfiguration blieb unverändert.
+
+Über einen isolierten HTTPS-Dienst mit den KICO-Metadaten aktualisierte die veröffentlichte 1.1.7 die Installation nach **Update installieren und neu starten** ohne weitere Rückfrage. Oberfläche und Backend liefen danach aus demselben Verzeichnis mit Version 1.1.8. Die Prüfsummen aller 23 Dateien entsprachen dem Release-ZIP. Der verschlüsselte Tresor blieb bytegleich, beide RDP-Profile und der Gateway-Eintrag waren nach dem Entsperren sichtbar. Eine erneute Updatesuche lieferte HTTP 204. Die temporäre Test-CA des Updatedienstes und seine lokale Namensauflösung wurden vor den Verbindungsversuchen entfernt.
+
+### Active Directory und zweiter Faktor
+
+Drei weitere VMs mit Windows Server 2025 stellten die Domäne, den Zielserver mit zentralem Netzwerkrichtlinienserver (NPS) und das RD-Gateway bereit. Ziel und Gateway waren Mitglieder derselben Domäne. Für beide TLS-Verbindungen gab es eine Test-PKI mit signierten Sperrlisten. Der Windows-Client erreichte das Gateway über eine TCP-Weiterleitung. Die TLS-Verbindung endete am Gateway.
+
+Für die Anmeldung am Ziel diente ein eigenes Domänenkonto. Bei der Gegenprobe mit 1.1.7 lehnten Domänencontroller und Ziel das deaktivierte Konto mit `0xc0000072` ab. Danach wurde das Konto mit demselben Kennwort aktiviert.
+
+Für das Gateway diente ein zweites Domänenkonto. Der lokale NPS leitete die Anfragen zur Entscheidung an den zentralen NPS weiter. Beide Zeitwerte für die RADIUS-Weiterleitung waren auf 60 Sekunden eingestellt. Zusätzlich zur Kennwortprüfung verlangte der Testanbieter eine neue, separat signierte Entscheidung für jede Anfrage. Der private Schlüssel für den zweiten Faktor lag außerhalb der Windows-Gäste. Microsoft Entra MFA und Duo wurden nicht geprüft.
+
+Der erste Versuch scheiterte vor der zweiten Prüfung. Der Testanbieter erkannte die von AD gelieferte kanonische Schreibweise des Kontos nicht. Nach Korrektur der Namenszuordnung im Testanbieter blieben die Prüfung des Kontos und seiner Gruppenmitgliedschaft aktiv. Das installierte Paket blieb unverändert.
+
+### Anmeldung und Wiederaufnahme
+
+Nach schneller Freigabe funktionierten Kennwortprüfung, MFA, Tunnelaufbau und AD-Anmeldung im eingebetteten Desktop. Der Test am Ziel bestätigte Eingaben nach automatischer Anpassung auf 976 × 536 Pixel. Die erste reguläre Trennung und die anschließende Wiederaufnahme derselben Sitzung gelangen. Nach einer weiteren bestätigten Eingabe trennte der Zielserver die Sitzung mit `tsdiscon`. Die App meldete „Die RDP-Sitzung wurde beendet.“ Das Gateway bestätigte den Abschluss in beiden Fällen mit Ereignis 303. Bei beiden Trennungen blieb kein zugehöriger HTTPS-Socket offen.
+
+Die folgenden Versuche starteten jeweils aus einer frisch geöffneten App mit 35 Sekunden Verzögerung vor TLS. Beim ersten Versuch fuhr die Windows-Evaluierung automatisch herunter (Ereignis 1074, `wlms.exe`). Der Kanal wurde geschlossen. Dieser Versuch zählt nicht als Wiederaufnahme. Nach dem regulären Start derselben VM wurden Programmdateien und Sperrlisten erneut geprüft.
+
+| Wartezeit vor TLS | Zweite Prüfung am zentralen NPS | Erstes sichtbares Desktopbild ab Start des Versuchs | Eingabe am Ziel |
+| --- | ---: | ---: | --- |
+| 35 s | 3,532 s | 43,7 s | Test 3 bestätigt |
+| 35 s | 24,937 s | 63,7 s | Test 4 bestätigt |
+
+Beide Wiederaufnahmen erreichten dieselbe Windows-Sitzung. Nach mehr als 15 Sekunden im sichtbaren Desktop bestätigte die Testanwendung jeweils die Eingabe bei 976 × 536 Pixeln. Die dynamische Anpassung war aktiv. Der Server verwendete weiterhin `RdpIdd.dll`. Bei beiden Versuchen gab es keinen protokollierten Treiberfehler. Die regulären Trennungen hinterließen keine offenen Kanäle oder HTTPS-Verbindungen.
+
+Die direkte AD-Anmeldung an derselben Sitzung nutzte TCP 3389. Das Testfenster bestätigte Eingabe 5, blieb unter **Nur ansehen** bei 5 und bestätigte nach Freigabe der Bedienung Eingabe 6. Nach der Trennung lief kein RDP-Helfer mehr. Der verschlüsselte Tresor blieb bytegleich.
+
+### Ablehnung, Abbruch und ausbleibende Antwort
+
+- Bei der schnellen signierten Ablehnung nach rund drei Sekunden meldeten beide NPS-Stationen 6273 und das Gateway 201. Die App zeigte „Das RD-Gateway hat den Zugriff verweigert.“ und nannte Anmeldedaten, MFA und Zugriffsrichtlinien als mögliche Ursachen.
+- Beim Klick auf **Abbrechen** nach rund zehn Sekunden endete der RDP-Helfer innerhalb einer Sekunde. Die spätere Freigabe nach 20,4 Sekunden erreichte noch die Gateway-Richtlinie (200). Die Ressourcenfreigabe (300), der Tunnel (302) und die Zielanmeldung blieben aus. Der zugehörige HTTPS-Socket verschwand selbstständig.
+- Bei 41,282 Sekunden bis zur Bestätigung am zentralen NPS meldeten zentraler NPS und lokaler Proxy jeweils 6272. Das Gateway meldete keine Zugriffsentscheidung. Bei einer Ablehnung nach 41,125 Sekunden meldeten beide NPS-Stationen 6273, das Gateway wiederum keine Entscheidung. In beiden Fällen entstand kein Kanal. Die App beendete die Anmeldung nach ihrer Antwortfrist mit einem Hinweis auf die ausbleibende Antwort des Gateways. Sie erhielt keine Information, anhand derer sie die zwei Entscheidungen unterscheiden konnte.
+
+Trotz der eingestellten 60 Sekunden für die RADIUS-Weiterleitung fehlte in beiden Fällen die Entscheidung des Gateways. Die App kann eine fehlende Autorisierung des Gateways nicht ersetzen. Eine allgemeine Zeitgrenze für MFA lässt sich aus den Versuchen nicht ableiten.
+
+### Verbindungszustände am Gateway
+
+Das signierte Paket öffnete fünf Kanäle (302). Zu jedem lag ein Abschluss (303) vor, auch beim Herunterfahren der Windows-VM. Bei den zwei Anfragen mit rund 41 Sekunden bis zur NPS-Entscheidung gab es keine Kanalöffnung und keine Anmeldung am Ziel. Nach Ende dieser Anfragen zeigte Windows am Gateway für je einen HTTPS-Socket `CLOSE_WAIT`. Die Sockets verschwanden ohne Eingriff nach etwa 24 Minuten bei der Zustimmung und 19 Minuten bei der Ablehnung. Diese Zeit wurde am Gateway ab dem Ende des jeweiligen Datenstroms ermittelt.
+
+### Getrennte Vergleichsversuche
+
+Zwei isolierte Testverzeichnisse enthielten jeweils einen abweichenden, unsignierten RDP-Helfer. Die übrigen 22 Dateien stimmten mit dem signierten Paket überein. Beide Varianten dienten nur der Diagnose. Keine davon wurde in die aktualisierte Installation oder das Release-ZIP übernommen.
+
+- Mit RDG über zwei HTTPS-Verbindungen ohne WebSocket bestätigte der zentrale NPS nach 40,969 Sekunden die signierte Freigabe. Der Proxy bestätigte sie ebenfalls. Das Gateway öffnete keinen Kanal. Der Versuch endete nach rund 120 Sekunden.
+- Mit RPC über HTTPS protokollierte Windows die Anmeldungen am Gateway. Es kam keine Anfrage beim zentralen NPS an. Der Versuch endete nach rund 121 Sekunden ohne Tunnel. Auf diesem Weg ließ sich eine verzögerte MFA daher nicht prüfen.
+
+Abschließend nahm auch die veröffentlichte 1.1.7 dieselbe Sitzung zweimal mit jeweils 35 Sekunden Verzögerung vor TLS und schneller zweiter Freigabe auf. In beiden Fällen funktionierte die Eingabe. Beim zweiten Versuch blieb die Auflösung trotz automatischer Anpassung bis zum Ende auf 1280 × 720 Pixeln. Der frühere Treiberabsturz trat in diesem Durchlauf auch mit 1.1.7 nicht auf. Die erfolgreichen Versuche mit 1.1.8 belegen daher keinen ursächlichen Zusammenhang zwischen der geänderten Wartezeit und dem Ausbleiben des Absturzes.
+
+Insgesamt wurden zwölf verschiedene signierte Entscheidungen geprüft. Alle sieben geöffneten Kanäle der beiden signierten Versionen hatten einen bestätigten Abschluss. Die experimentellen Verbindungen öffneten keinen Kanal.
+
 ## Windows 1.1.7 am 18. Dezember 2026
 
 Geprüft wurde das signierte [Windows-x64-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.7) aus [diesem Quellstand](https://github.com/ST1CKEL/it-organizer-pro/tree/9ff739f8afe49d82f49cbb8f45475f023e0328b4). SHA-256 des ZIP mit 27.938.286 Bytes ist `bb8b183fd1a5d86c209ecd4dfabd960f23e85afbe7b9acb2b05c151d49349c20`.
