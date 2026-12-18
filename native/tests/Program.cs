@@ -1,6 +1,7 @@
 if (args is ["--test-device"]) { await Organizer.DeviceUnlockTests.Run(); return; }
 if (args is ["--rdp-test-worker"]) { Organizer.RdpTests.Worker(); return; }
 if (args is ["--test-rdp"]) { await Organizer.RdpTests.Run(); return; }
+if (args is ["--test-rdp-slow"]) { await Organizer.RdpTests.Run(slowLogin: true); return; }
 if (args.Length == 2 && args[0] == "--data-dir" && Environment.GetEnvironmentVariable("ITOP_TEST_PROTOCOL_FAILURE") == "1")
 {
     await Organizer.ProtocolTests.FaultBackend(args[1]);

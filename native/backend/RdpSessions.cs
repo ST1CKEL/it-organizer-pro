@@ -32,6 +32,7 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
         internal readonly string Id = id;
         internal readonly string Token = Guid.NewGuid().ToString("N");
         internal Process? Worker;
+        internal byte[]? PendingLogin;
         internal int Width, Height;
         internal readonly bool Quick = quick, Extended = extended;
         internal bool HasFrame;
@@ -56,7 +57,7 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
         }
     }
 
-    Process Start()
+    Process Start(Session s)
     {
         if (!Available) throw new InvalidOperationException("Das integrierte RDP-Modul ist nicht installiert.");
         var start = workerFactory?.Invoke() ?? new ProcessStartInfo(WorkerPath) { WorkingDirectory = AppContext.BaseDirectory };
@@ -66,7 +67,21 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
         start.StandardInputEncoding = new UTF8Encoding(false);
         var process = Process.Start(start) ?? throw new IOException("RDP-Modul konnte nicht gestartet werden.");
         _ = DiscardErrors(process.StandardError.BaseStream);
-        return process;
+        // Process.Start may wait for a cold executable scan. Keep the session
+        // gate free so a close, lock or profile change can revoke this request.
+        lock (gate)
+        {
+            if (sessions.GetValueOrDefault(s.Id) == s)
+            {
+                s.PendingLogin = null; // Open now owns the write and zeroes the buffer.
+                return s.Worker = process;
+            }
+        }
+
+        // Revoked before publication. No login bytes have reached this worker.
+        Kill(process);
+        process.Dispose();
+        throw Stale();
     }
 
     static async Task DiscardErrors(Stream errors)
@@ -146,7 +161,12 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
     {
         if (sessions.GetValueOrDefault(s.Id) != s) return;
         sessions.Remove(s.Id);
-        if (s.Worker is not { } process) return;
+        if (s.Worker is not { } process)
+        {
+            // A blocked Process.Start must not retain an encoded password after lock.
+            if (s.PendingLogin is { } pending) CryptographicOperations.ZeroMemory(pending);
+            return;
+        }
         // A worker still authenticating cannot read commands. Interrupt the
         // handshake and wait for Open to release its pipe before disposing it.
         bool connected = s.Width != 0;
@@ -392,15 +412,17 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
                     if (profile is not null && profile.Binding != route.Binding) throw Stale();
                     s.Login = route.Login?.Id;
                     s.GatewayLogin = route.GatewayLogin?.Id;
-                    return (route.Binding, Login(route, args));
+                    s.PendingLogin = Login(route, args);
+                    return (route.Binding, s.PendingLogin);
                 }
             });
             Process worker;
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            using var cancel = timeout.Token.Register(() => { lock (gate) Stop(s); });
+            // There is no single deadline covering process creation, the
+            // gateway's MFA challenge and target logon. FreeRDP bounds its
+            // network operations. Stop interrupts a pending login via the pipe.
             try
             {
-                lock (gate) { Current(s); worker = s.Worker = Start(); }
+                worker = Start(s);
                 await worker.StandardInput.BaseStream.WriteAsync(bytes);
             }
             finally { CryptographicOperations.ZeroMemory(bytes); }

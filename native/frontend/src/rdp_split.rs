@@ -303,6 +303,7 @@ mod tests {
             texture: None,
             input: Default::default(),
             encoder: Default::default(),
+            opening_since: Instant::now(),
             poll: Instant::now(),
         }
     }

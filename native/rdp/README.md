@@ -38,6 +38,10 @@ Für einen Zugang über HTTPS unter **Verbindungen → RD-Gateway anlegen** eine
 
 ## Am Remotedesktop arbeiten
 
+Ab 1.1.7 gilt beim Öffnen eines Tabs keine gemeinsame Zeitgrenze für den Start des RDP-Moduls, die Gateway-Freigabe und die Anmeldung am Ziel. Nach fünf Sekunden zeigt der Tab die bisherige Wartezeit an. Bei einem Gateway-Profil erinnert er an mögliche MFA-Anfragen. Der Hinweis erscheint unabhängig davon, ob der Anbieter bereits eine Anfrage gesendet hat.
+
+Falls keine Antwort kommt, kannst du **Abbrechen** wählen. Auch beim Sperren des Tresors oder Schließen des Tabs wird ein laufender Versuch verworfen. Ein verspätet gestarteter Helfer erhält dann keine Anmeldedaten. Die Netzwerkfristen bleiben getrennt. Für den TCP-Aufbau setzt die App zehn Sekunden, für einzelne HTTP-Antworten des Gateways bis zu 120 Sekunden. Der Gateway- oder MFA-Dienst kann einen Versuch früher beenden. Im Tunnel kann der Tab bis zum Abbruch auf eine ausstehende Entscheidung warten.
+
 Pro gespeichertem Server kann ein Tab geöffnet sein. Insgesamt sind bis zu sechs interne RDP-Sitzungen gleichzeitig möglich. Klicke in das Bild, um die Tastatur an diesen Desktop zu richten. **Sitzung → Strg+Alt+Entf** sendet die Tastenkombination an das Ziel.
 
 - **Vollbild** oder **F11** vergrößert die Ansicht. Über **Fenster** oder erneut **F11** kehrst du zurück.
@@ -147,5 +151,7 @@ bash native/rdp/build.sh native/output/rdp-test
 python3 native/rdp/test_tls.py --worker native/output/rdp-test/itop-rdp
 python3 native/rdp/test_shadow.py --worker native/output/rdp-test/itop-rdp
 dotnet run --project native/tests/Organizer.Tests.csproj -- --test-rdp
+# Simulierte Anmeldefreigabe nach 32 Sekunden
+dotnet run --project native/tests/Organizer.Tests.csproj -- --test-rdp-slow
 cargo test --locked --manifest-path native/frontend/Cargo.toml rdp
 ```

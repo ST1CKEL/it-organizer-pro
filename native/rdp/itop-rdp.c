@@ -338,6 +338,9 @@ static BOOL configure(Session *session, char fields[][MAX_BYTES + 1])
         freerdp_settings_set_string(s, FreeRDP_CertificateAcceptedFingerprints, NULL) &&
         freerdp_settings_set_uint32(s, FreeRDP_ClusterInfoFlags, 0) &&
         freerdp_settings_set_uint32(s, FreeRDP_TcpConnectTimeout, 10000) &&
+        /* An RD Gateway may be waiting for human approval. Keep the short
+         * TCP dial timeout independent of each gateway response timeout. */
+        (!session->use_gateway || freerdp_settings_set_uint32(s, FreeRDP_GatewayResponseTimeout, 120000)) &&
         layout(session, width, height, monitors, dynamic != 0) &&
         freerdp_settings_set_uint32(s, FreeRDP_ColorDepth, 32) &&
         freerdp_settings_set_bool(s, FreeRDP_SoftwareGdi, TRUE);

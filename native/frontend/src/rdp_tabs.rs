@@ -35,7 +35,19 @@ pub(super) struct Desktop {
     texture: Option<egui::TextureHandle>,
     input: VncInput,
     encoder: Encoder,
+    opening_since: Instant,
     poll: Instant,
+}
+
+fn opening_status(elapsed: Duration, gateway: bool) -> String {
+    let seconds = elapsed.as_secs();
+    if seconds < 5 {
+        "Verbindung wird aufgebaut …".into()
+    } else if gateway {
+        format!("Verbindungsaufbau seit {seconds} s · MFA-Anfrage prüfen, falls vorhanden")
+    } else {
+        format!("Verbindungsaufbau seit {seconds} s")
+    }
 }
 
 impl Desktop {
@@ -360,6 +372,7 @@ impl App {
             texture: None,
             input: Default::default(),
             encoder: Default::default(),
+            opening_since: Instant::now(),
             poll: Instant::now(),
         });
         self.error.clear();
@@ -617,12 +630,17 @@ impl App {
         let target = workspace_ui::endpoint(server);
         ui.horizontal_wrapped(|ui| {
             ui.strong(s(server, "name")).on_hover_text(&target);
-            if let Some(g) = server_in(&self.snapshot, &s(&server["rdp"], "gatewayId")) {
+            let gateway = server_in(&self.snapshot, &s(&server["rdp"], "gatewayId"));
+            if let Some(g) = gateway {
                 ui.label(format!("über {}", s(g, "name")));
             }
             if opening {
                 ui.spinner();
-                ui.label(if t.retry_at.is_some() { "Einmaliger Neuversuch in Kürze …" } else { "Verbindung wird aufgebaut …" });
+                if t.retry_at.is_some() {
+                    ui.label("Einmaliger Neuversuch in Kürze …");
+                } else {
+                    ui.label(opening_status(t.opening_since.elapsed(), gateway.is_some()));
+                }
             } else {
                 if ui.button(if self.rdp.fullscreen { "Fenster" } else { "Vollbild" }).on_hover_text("F11").clicked() {
                     self.rdp.fullscreen = !self.rdp.fullscreen;
@@ -771,6 +789,7 @@ impl App {
                 && when <= Instant::now()
             {
                 if let (Some(b), Some(args)) = (&self.bridge, t.retry.take()) {
+                    t.opening_since = Instant::now();
                     b.call("rdp-open", args, self.epoch, Some(t.request));
                 }
                 t.retry_at = None;
@@ -1275,6 +1294,15 @@ mod tests {
                 {"id":"gc","kind":"password","serverId":"g","name":"Gateway"},
                 {"id":"tk","kind":"token","serverId":"s"},
                 {"id":"git","kind":"password","serverId":"s","repositoryId":"repo"}]})
+    }
+
+    #[test]
+    fn delayed_open_shows_elapsed_time_and_only_suggests_mfa_for_gateways() {
+        assert_eq!(opening_status(Duration::from_secs(2), true), "Verbindung wird aufgebaut …");
+        let waiting = Duration::from_secs(37);
+        assert!(opening_status(waiting, true).contains("37 s"));
+        assert!(opening_status(waiting, true).contains("MFA"));
+        assert!(!opening_status(waiting, false).contains("MFA"));
     }
 
     #[test]

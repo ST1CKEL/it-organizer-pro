@@ -66,6 +66,12 @@ internal static class RdpTests
             Header(5, 2);
             return;
         }
+        if (fields[0] == "approval.example")
+        {
+            File.WriteAllText("awaiting-approval", "ok");
+            if (!SpinWait.SpinUntil(() => File.Exists("approved"), TimeSpan.FromSeconds(60))) return;
+        }
+        if (fields[0] == "cancel-start.example") File.WriteAllText("unexpected-login", "failed");
         if (fields[0] == "hang.example")
         {
             File.WriteAllText("connecting", "ok");
@@ -128,13 +134,20 @@ internal static class RdpTests
         }
     }
 
-    internal static async Task Run()
+    internal static async Task Run(bool slowLogin = false)
     {
         var root = Directory.CreateTempSubdirectory("itop-rdp-").FullName;
         var made = 0;
+        using var releaseStart = new ManualResetEventSlim(true);
+        var starting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         ProcessStartInfo WorkerStart()
         {
             Interlocked.Increment(ref made);
+            if (!releaseStart.IsSet)
+            {
+                starting.TrySetResult();
+                if (!releaseStart.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("Test launch gate");
+            }
             var app = "Organizer.Tests" + (OperatingSystem.IsWindows() ? ".exe" : "");
             var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, app)) { WorkingDirectory = root };
             start.ArgumentList.Add("--rdp-test-worker");
@@ -176,7 +189,7 @@ internal static class RdpTests
             workspace.Change(d =>
             {
                 d.Servers.AddRange([target, gateway]);
-                foreach (var name in new[] { "hang", "big", "disconnect", "slow", "drawing", "shutdown", "stuck", "failed",
+                foreach (var name in new[] { "approval", "cancel-start", "hang", "big", "disconnect", "slow", "drawing", "shutdown", "stuck", "failed",
                     "one", "two", "three", "four", "five", "six", "seven" })
                     d.Servers.Add(new() { Id = name, Name = name, Host = name + ".example", Protocol = "RDP" });
                 d.Credentials.Add(new() { Id = "login", ServerId = target.Id, Name = "RDP login", Username = @"DOMAIN\müller", Secret = "Test🔒" });
@@ -287,6 +300,35 @@ internal static class RdpTests
             Check(workspace.Clone().Servers[0].Rdp is null, "generic server edits cannot reinstall a stale profile");
             await Reject(Io(Token(await Open("big"))), "oversized worker frame");
             await Reject(Io(Token(await Open("disconnect"))), "worker disconnect");
+
+            var otherTab = Token(await Open("one"));
+            releaseStart.Reset();
+            var coldStart = Open("cancel-start");
+            try
+            {
+                await starting.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                var cancel = Task.Run(() => Call("rdp-close", new { id = "cancel-start" }));
+                Check((await cancel.WaitAsync(TimeSpan.FromSeconds(3))).GetBoolean(),
+                    "a slow process launch does not block cancellation");
+                await Io(otherTab).WaitAsync(TimeSpan.FromSeconds(3));
+                Check(!coldStart.IsCompleted, "another tab works while the launcher is blocked");
+            }
+            finally { releaseStart.Set(); }
+            await Reject(coldStart, "cancelled cold launch cannot return a session");
+            Check(!File.Exists(Marker("unexpected-login")), "a revoked worker never receives credentials");
+
+            var waiting = Open("approval");
+            await WaitForMarker("awaiting-approval");
+            if (slowLogin) await Task.Delay(TimeSpan.FromSeconds(32));
+            await Io(otherTab);
+            Check(!waiting.IsCompleted, "a pending sign-in remains open and does not block other tabs");
+            File.WriteAllText(Marker("approved"), "ok");
+            var approved = Token(await waiting.WaitAsync(TimeSpan.FromSeconds(5)));
+            await Io(approved);
+            Check((await Close(approved)).GetBoolean(), slowLogin
+                ? "approval after 32 seconds reaches the first frame"
+                : "delayed approval reaches the first frame");
+            await Close(otherTab);
 
             var slow = Token(await Open("slow"));
             await Io(slow);
