@@ -55,6 +55,7 @@ jobs:
       - name: Check native version numbers and frontend/backend method names
         run: |
           python3 native/tests/version_test.py
+          python3 native/tests/linux_update_layout_test.py
           python3 native/tests/api_contract_test.py
           python3 scripts/check-artwork.py
           python3 native/tests/distribution_policy_test.py

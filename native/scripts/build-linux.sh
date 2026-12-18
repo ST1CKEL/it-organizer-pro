@@ -61,6 +61,9 @@ fi
     -p:DebugType=None -p:DebugSymbols=false -o "$STAGING/publish"
 )
 install_binary "$STAGING/publish/Organizer.Backend" Organizer.Backend
+if [[ "$SCOPE" == stable-release-candidate ]]; then
+  python3 "$ROOT/native/scripts/linux-update-layout.py" "$OUT/Organizer.Backend"
+fi
 if [[ "$SCOPE" == development-build ]]; then
   install -m 644 "$ROOT/LICENSE" "$OUT/LICENSE"
   install -m 644 "$ROOT/native/linux/de.stickelbroeck.it-organizer.unlock.policy" "$OUT/"

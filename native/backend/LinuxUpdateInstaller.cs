@@ -57,7 +57,7 @@ internal static class LinuxUpdateInstaller
         using var backend = Process.GetCurrentProcess();
         var frontend = CheckPair(gui, backend);
         CheckVersion(frontend, Updates.Current);
-        // Linux keeps the executing inode alive after an atomic rename.
+        // The worker sets up its restart pipe before replacing the bundle.
         await DesktopUpdateWorker.Start(Path.Combine(Path.GetDirectoryName(frontend)!, Backend), gui.Id,
             backend.Id, version, hash, workspace, stillUnlocked);
     }
@@ -201,16 +201,19 @@ internal static class LinuxUpdateInstaller
         await closeOldApp();
         CheckNoRunningFrontend(frontend);
         CheckVersion(frontend, from);
+        // The .NET single-file loader may reopen the original filename for
+        // lazy assembly loads. Initialize System.IO.Pipes while that name
+        // still identifies the running worker's own bundle.
+        var token = Guid.NewGuid().ToString("N");
+        using var ready = new NamedPipeServerStream("itop-health-" + token, PipeDirection.In, 1,
+            PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        using var reader = new StreamReader(ready);
         Process? launched = null;
         try
         {
             transaction.Apply(() =>
             {
-                var token = Guid.NewGuid().ToString("N");
-                using var ready = new NamedPipeServerStream("itop-health-" + token, PipeDirection.In, 1,
-                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 using var timeout = new CancellationTokenSource(StartupTimeout);
-                using var reader = new StreamReader(ready);
                 launched = Launch(frontend, token);
                 async Task<bool> WaitReady()
                 {

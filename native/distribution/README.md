@@ -16,6 +16,12 @@ minisign -VH -P "$pub" -m IT-Organizer-Pro-1.1.10-linux-x86_64.tar.gz
 minisign -VH -P "$pub" -m SHA256SUMS-linux && sha256sum --check SHA256SUMS-linux
 ```
 
+### Paketbau für den Wechsel von 1.1.2
+
+Der laufende Linux-Updater aus 1.1.2 lädt `System.IO.Pipes.dll` nach dem Austausch über den ursprünglichen Dateipfad. Er liest dabei 64.014 Bytes ab Position 17.449.033 des neuen Backends. Der [Paketbau](../scripts/build-linux.sh) mit `--stable-candidate` legt die aktuelle Bibliothek vor dem Signieren in dieses Lesefenster. [Die Prüfung](../scripts/linux-update-layout.py) vergleicht alle entpackten Inhalte mit der SDK-Ausgabe und prüft das Lesefenster der alten Version. Nur die Anordnung und die Kompression ändern sich. Der Updater in 1.1.10 öffnet die Startbestätigung bereits vor dem Dateiaustausch.
+
+Für spätere Pakete den direkten Wechsel nur mit dem veröffentlichten 1.1.2-Client prüfen. Falls eine neue Laufzeit nicht in dieses Fenster passt, muss KICO die alte Version zuerst auf das kompatible Paket 1.1.10 führen. Für 1.1.0 bleibt der frühere Schritt über 1.1.2 erhalten.
+
 ## Windows x64 mit RDP · 1.1.10
 
 **Update in der App.** Sichere den Arbeitsbereich, speichere Änderungen und beende offene Verbindungen. Wähle in 1.1.4 bis 1.1.9 **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. Entsperre nach dem Neustart deinen Arbeitsbereich und kontrolliere die Version unter **App-Info**. Der Programmordner muss beschreibbar sein. Frühere Versionen erhalten nacheinander die benötigten Zwischenschritte über 1.1.3 und 1.1.4. Nach jedem Neustart erneut suchen.
