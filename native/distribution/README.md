@@ -20,6 +20,7 @@
 
 | Paket | Bytes | SHA-256 |
 | --- | ---: | --- |
+| [1.1.9 · Direktdownload und Update](https://download.kico-dev.de/it-organizer-pro/1.1.9/SHA256SUMS) | 27.940.415 | `752cd3080b09db1a6d918a5ebb2a58c227ba883503a2de8c4a46d89fa8f8c154` |
 | [1.1.8 · Direktdownload und Update](https://download.kico-dev.de/it-organizer-pro/1.1.8/SHA256SUMS) | 27.934.456 | `3ec4acf61e4fcd6455cc8058ec4697d57e4cfcb6c5113f16d713c3d2931ea494` |
 | [1.1.7 · Direktdownload und Update](https://download.kico-dev.de/it-organizer-pro/1.1.7/SHA256SUMS) | 27.938.286 | `bb8b183fd1a5d86c209ecd4dfabd960f23e85afbe7b9acb2b05c151d49349c20` |
 | [1.1.6 · Direktdownload und Update](https://download.kico-dev.de/it-organizer-pro/1.1.6/SHA256SUMS) | 27.938.958 | `b58f564a80248ff30d9dc83ff7d3b16dc80e28f5b7a407c28dcd638063441492` |
@@ -35,6 +36,10 @@ minisign -VH -P RWSbjDZ6jskBvBmclv/BfBliaeYlXm2ViIplpmVO3lNQVMfSMEs7gZSg -m IT-O
 ```
 
 Der signierte Kommentar lautet `it-organizer-pro 1.1.9 windows x86_64`. Die sechs EXE-Dateien und sechs DLLs tragen Authenticode-Signaturen mit RFC-3161-Zeitstempeln. Das selbst ausgestellte Herausgeberzertifikat hat den SHA-256-Fingerabdruck `9975d603f4b1dd1acea832c643bbf4b5f5dc9e8db695f10cdc49bd181b6cc611`. Windows kann vor einem unbekannten Herausgeber warnen. Das Zertifikat nicht als Stammzertifizierungsstelle installieren.
+
+### Nachbau von 1.1.9
+
+Den [Quellstand des Pakets](https://github.com/ST1CKEL/it-organizer-pro/tree/c8324e01517ff97843d4c753afa7fdac37f10f8b) auschecken, das [Windows-Modul](../rdp/PROVENANCE.md#nachbau-auf-fedora-45-x64) bauen und `bash native/scripts/build-windows-rdp.sh native/output/rdp-windows native/output/windows-119` ausführen. Das erneut gebaute RDP-Modul ist bytegleich mit dem unsignierten Modul aus 1.1.8. Die Oberfläche enthält das [PowerShell-Skript für das RD-Gateway](../rdp/RdGatewayMfa.ps1) als feste Datei. Die sechs Programme und sechs DLLs im veröffentlichten ZIP sind zusätzlich signiert und mit Zeitstempeln versehen.
 
 ### Nachbau von 1.1.8
 

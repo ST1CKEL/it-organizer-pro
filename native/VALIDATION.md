@@ -1,5 +1,65 @@
 # Prüfstand – native Ausgaben
 
+## Windows 1.1.9 am 18. Dezember 2026
+
+Geprüft wurde das signierte [Windows-x64-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.9) aus [Commit c8324e01517ff97843d4c753afa7fdac37f10f8b](https://github.com/ST1CKEL/it-organizer-pro/tree/c8324e01517ff97843d4c753afa7fdac37f10f8b). Das ZIP umfasst 27.940.415 Bytes. SHA-256 ist `752cd3080b09db1a6d918a5ebb2a58c227ba883503a2de8c4a46d89fa8f8c154`.
+
+### Testaufbau
+
+Vier getrennte VMs dienten als Windows-11-Client (Enterprise Evaluation, Build 26300, .NET 10.0.16 x64), Domänencontroller, RDP-Ziel mit zentralem Netzwerkrichtlinienserver (NPS) und Microsoft RD-Gateway. Die drei Server liefen mit Windows Server 2025, Build 26100. Der Client nutzte Mesa außerhalb der App. Die isolierte Windows-Evaluierung war nicht aktiviert. Die Lizenzkonfiguration blieb unverändert.
+
+Das Gateway und das Ziel verlangten getrennte AD-Konten. Die direkte Gegenprobe mit einem deaktivierten Domänenkonto scheiterte am Domänencontroller und am Ziel mit `0xc0000072`. Der zusätzliche Prozessbeobachter erfasste den rasch beendeten Helfer beim Negativtest mit 1.1.8 nicht vollständig. Die wiederholte Anmeldung im Tab bestätigte die Ablehnung. Anschließend wurde das Konto mit demselben Kennwort aktiviert. Die Test-PKI stellte Zertifikate und signierte Sperrlisten für beide Endpunkte bereit.
+
+Die Verbindungsrichtlinie (RD CAP) lag auf dem zentralen NPS. Der lokale NPS leitete die Anfragen weiter. Die beiden RADIUS-Zeitwerte blieben bei 60 Sekunden. Eine separate Ressourcenrichtlinie (RD RAP) beschränkte den Zugriff auf das Testziel. Nach der ersten Anmeldung prüfte ein NPS-Testanbieter für jede Anfrage eine eigene, außerhalb der Windows-Gäste signierte Entscheidung. Microsoft Entra MFA und Duo wurden nicht getestet.
+
+### Was bei verspäteter MFA passiert
+
+Die Messung beginnt am zweiten Faktor. Es gab keine zusätzliche Wartezeit vor TLS. Der Testanbieter prüfte auch die Bindung der Signatur an die jeweilige Anfrage. Eine Freigabe am NPS (6272) galt erst nach den Gateway-Ereignissen 200, 300 und 302 sowie einer bestätigten Eingabe am Ziel als erfolgreicher Desktopzugriff.
+
+| Client | IasTimeout am Gateway, dezimal | Bis zur signierten Entscheidung | Ergebnis |
+| --- | ---: | ---: | --- |
+| 1.1.8 | fehlte | 47,149 s | NPS und Proxy meldeten 6272, keine Gateway-Entscheidung. Die App meldete eine Zeitüberschreitung. |
+| Microsoft mstsc | fehlte | 47,317 s | NPS und Proxy meldeten 6272. Der Client meldete `0x204`, kein Tunnel. |
+| 1.1.8 | 75 | 47,386 s | Keine Gateway-Entscheidung und kein Tunnel. |
+| 1.1.8 | 75 | 2,615 s | Auch die schnelle Freigabe erreichte das Gateway nicht rechtzeitig. |
+| 1.1.8 | 75000 | 50,897 s | Desktop bedienbar, Trennung mit Ereignis 303 und ohne verbleibende HTTPS-Verbindung. |
+| 1.1.8 | nach Rücknahme wieder fehlend | 4,591 s | Wiederaufnahme und Eingabe in derselben Sitzung erfolgreich. |
+
+Die erste Anmeldung über das Gateway in 1.1.8 nutzte NTLMv2. Der Microsoft-Client und die anschließenden Anmeldungen über IT-Organizer verwendeten Kerberos. Konto, Richtlinien und zweiter Faktor blieben gleich. Am Gateway waren nach den fehlgeschlagenen Versuchen HTTPS-Verbindungen in `CLOSE_WAIT` zu sehen, die beim jeweiligen Dienstneustart verschwanden. Es gab dabei keine RDP-Kanäle.
+
+### Lokale Einstellung des Gateways
+
+Die Windows-Ereignisaufzeichnung zeigte beim Dienststart den Abruf von `IasTimeout` durch den Prozess von `TSGateway`. Beim ersten Start fehlte der Wert. Beim späteren Abruf des neu gesetzten DWORD meldete Windows Erfolg. Die [Microsoft-Anleitung für die zentralen RADIUS-Zeiten](https://learn.microsoft.com/en-us/entra/identity/authentication/howto-mfa-nps-extension-rdg) betrifft eine andere Einstellung. Für `IasTimeout` haben wir keine öffentlich dokumentierte Vorgabe gefunden. Die Wirkung von 75 und 75000 in diesem Aufbau spricht für Millisekunden. Eine allgemeine Aussage über die Einheit, den Standardwert oder andere Serverversionen lässt sich daraus nicht ableiten.
+
+Das [Skript](rdp/RdGatewayMfa.ps1) ist in der signierten Desktop-App enthalten. Seine SHA-256-Prüfsumme im Windows-Paket lautet `eef2a17b7fcdc48c16919a9e981b30970bfb4efa1a2c3946f52f9b448a3c0215`. Der [Ablauf für die Administration](rdp/README.md#lange-mfa-freigaben-am-rd-gateway) trennt die Änderung des Werts vom Dienstneustart. Bei der ersten Rücknahme dauerte der reguläre Neustart des Dienstes rund 76 Sekunden.
+
+Unter Windows PowerShell 5.1 las der Statusaufruf den ursprünglichen Zustand aus. `-Action Apply -WhatIf` änderte nichts. `-Action Apply` setzte den fehlenden Eintrag auf 75000, der nächste identische Aufruf meldete `Changed = False`. Nach dem regulären Neustart las der Dienst die Einstellung erfolgreich. Die Prüfung von CAP, RAP und NPS ergab unveränderte Richtlinien.
+
+### Update und Skriptexport
+
+Die veröffentlichte 1.1.8 erhielt die neuen KICO-Metadaten und das signierte ZIP über einen isolierten HTTPS-Dienst. Nach **Update installieren und neu starten** lief 1.1.9 ohne separaten Assistenten aus demselben Verzeichnis. Alle 23 Dateien entsprachen dem Release-ZIP. Der verschlüsselte Tresor war bytegleich und die erneute Updatesuche lieferte HTTP 204. Unter **Gateways → MFA bestätigt, aber kein Desktop?** speicherte der Windows-Dateidialog das Skript mit 3.656 Bytes. Die exportierte Datei, die eingebettete Datei im signierten Programm, der Quellstand und das am Gateway geprüfte Skript stimmten bytegenau überein.
+
+### MFA mit der aktualisierten App
+
+- **Freigabe** – Die externe Entscheidung erfolgte nach 47,764 Sekunden. Der zentrale NPS bestätigte sie nach 47,828 Sekunden. Der lokale Proxy meldete 6272, das Gateway 200, 300 und 302. Der erste sichtbare Desktop erschien nach 93,47 Sekunden seit dem Aufruf einschließlich der Wartezeit vor der TCP-Verbindung. Die bestehende AD-Sitzung wurde bei automatischer Auflösung von 976 × 536 Pixeln bedienbar. Das Testfenster bestätigte Eingabe 3, blieb unter **Nur ansehen** bei 3 und bestätigte nach Freigabe der Bedienung Eingabe 4.
+- **Trennung** – Das Gateway bestätigte den Kanalabschluss mit 303. Die lokale TCP-Weiterleitung meldete nach Datenstromende auf der Serverseite noch einen fehlgeschlagenen Schreibversuch von 24 Bytes. Der Helfer beendete sich mit Exitcode 0. Es blieb weder ein Gateway-Kanal noch ein zugehöriger Socket in `CLOSE_WAIT`.
+- **Ablehnung** – Die externen Entscheidungen nach 51,256 und 47,708 Sekunden wurden nach 51,313 und 48,391 Sekunden am NPS bestätigt. NPS und Proxy meldeten jeweils 6273. Das Gateway meldete 201. Die App zeigte die Zugriffsverweigerung im Tab an. Es gab weder einen Tunnel noch eine Anmeldung am Ziel. Die lokale TCP-Weiterleitung registrierte auch bei beiden Ablehnungen nach dem Verbindungsende noch einen Schreibversuch von 24 Bytes.
+- **Abbruch** – Der Client schloss die Verbindung 0,509 Sekunden nach dem Klick auf **Abbrechen** während der laufenden MFA. Am Gateway blieb sie bis zur Entscheidung in `CLOSE_WAIT`. Die anschließende Freigabe nach 47,582 Sekunden (NPS nach 47,625 Sekunden) führte zu 200 und unmittelbar danach zur Abmeldung. Es folgten weder Ressourcenfreigabe noch Tunnel oder Anmeldung am Ziel. Der Helfer blieb beendet.
+- **Direkte Verbindung** – Die direkte AD-Anmeldung mit 1.1.9 gelang im Tab. Der Helfer verband sich nur zum Ziel auf TCP 3389. Zwei weitere HTTPS-Verbindungen zum Gateway gehörten zum Windows-Sicherheitsdienst. Es gab dabei keinen neuen RDP-Tunnel. Das Testfenster bestätigte Eingabe 5 in derselben Sitzung. Die Sitzung ließ sich regulär trennen.
+
+Für alle zehn Entscheidungen wurde die Signatur unabhängig überprüft. Für alle drei geöffneten Gateway-Tunnel der Testreihe lag das zugehörige Abschlussereignis 303 vor.
+
+### Rücknahme am Testgateway
+
+Nach den Tests zeigte das mit der exportierten Datei bytegleiche Skript den DWORD-Wert 75000 an. Bei `-Action RestoreDefault -WhatIf` blieb er unverändert. `-Action RestoreDefault` entfernte ihn und meldete `Changed = True`. Die Wiederholung meldete `Changed = False`. Der abschließende Status zeigte den ursprünglichen Zustand ohne Eintrag. Nach dem regulären Neustart bestätigte die Windows-Ereignisaufzeichnung den erfolglosen Lesezugriff auf den entfernten Wert (`0xC0000034`). Gateway, NPS und Webdienst liefen wieder. Am Gateway gab es keine offenen Kanäle, etablierten HTTPS-Verbindungen oder Verbindungen in `CLOSE_WAIT`.
+
+### Automatische Prüfungen
+
+- Unter Windows und Linux bestanden jeweils 88 RDP-Prüfungen. Dazu gehörten zwei gleichzeitige Verbindungen mit getrennten Freigabe- und Ablehnungsentscheidungen nach mehr als 40 Sekunden.
+- Unter Linux bestanden alle 16 TLS-Prüfungen sowie die lokalen Verbindungs-, Anzeige- und Gateway-Tests. Bei einem ersten Lauf neben parallelen Builds lief eine Prüfung in ein Zeitlimit. Der separate Lauf bestand mit unverändertem Code.
+- 141 Tests der Oberfläche sowie sechs Tests der Migrationskomponenten bestanden. Der erneute Bau des Windows-RDP-Moduls ergab dieselben unsignierten Dateien wie bei 1.1.8.
+- Die Prüfung des ZIP und der Prüfsummen mit Minisign sowie der Authenticode-Signaturen und RFC-3161-Zeitstempel aller sechs Programme und sechs DLLs war erfolgreich. Das selbst ausgestellte Herausgeberzertifikat kann eine Windows-Warnung auslösen.
+
 ## Windows 1.1.8 am 18. Dezember 2026
 
 Geprüft wurde das signierte [Windows-x64-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.8) aus [diesem Quellstand](https://github.com/ST1CKEL/it-organizer-pro/tree/5f226f8559569de47bf9badbf771e948ba6fce70). Das ZIP umfasst 27.934.456 Bytes. SHA-256 ist `3ec4acf61e4fcd6455cc8058ec4697d57e4cfcb6c5113f16d713c3d2931ea494`.
