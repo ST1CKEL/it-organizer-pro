@@ -31,12 +31,12 @@ LINUX_SYSTEM = {'libc.so.6', 'libfreerdp-client3.so.3', 'libfreerdp3.so.3', 'lib
 # A matching hash does not waive the additional lifecycle, dependency or notices checks.
 OPENSSL_VERSION = '3.5.10'
 OPENSSL_SUPPORT_END = datetime.date(2030, 4, 8)
-WINDOWS_WORKER_HASH = '4b7cc0bc71d74720dc10e4154051940525002a720538c9b2cbb7f93ad61aa762'
-WINDOWS_NOTICES_HASH = '86bca493b5e33844e104f0a7f2030b87b51c03c17c498e3948d434a27461e327'
+WINDOWS_WORKER_HASH = '91533dfbb6c8d921284f83c74176be91ec1fd7517497e9e96b7ef61ebadfa102'
+WINDOWS_NOTICES_HASH = 'b4766435ddef5b179d1e0120e0b06bec7dae8006b70ae807af745187861248c2'
 WINDOWS_DLL_HASHES = {
     'libcrypto-3-x64.dll': '22875fd51c4ad97c7f17c3325095d93e67fcb4688ccc58c9f84ad3a1be2d9092',
     'libfreerdp-client3.dll': 'aa2f85884041f4d270be182e46b30ed9903c207a9f947971e1d7a543d5b28194',
-    'libfreerdp3.dll': '0073c6ae33e4f6886dc4badb03451cd9e308c040ae76af5468638208fcbafbbd',
+    'libfreerdp3.dll': 'd96d747d7a03b8a98bf42288175636a58cd692d001e51ceb1ba1a4cf34f75877',
     'libgcc_s_seh-1.dll': '45e7411dedbdc7237383e3fcb87a7361e487c8bd69608caeed2a22864286a55d',
     'libssl-3-x64.dll': '0b2c73807c89dda1cd681b5d87d592f17cb74345a159c829fc0fe6ecaeb54a17',
     'libwinpr3.dll': '526ac40f099571b99e9801303c85bbd13ecc0058ad921a2e3906c2734ecb5681',

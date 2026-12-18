@@ -3,24 +3,25 @@
 @@ -29,4 +29,6 @@
  #include <winpr/crt.h>
  #include <winpr/synch.h>
-+/* Modified for IT-Organizer Pro: bounded [MS-TSGU] 3.7.5.4 channel shutdown. */
++/* Modified for IT-Organizer Pro: RDG response deadlines and [MS-TSGU] 3.7.5.4 shutdown. */
 +#include <winpr/sysinfo.h>
  #include <winpr/print.h>
  #include <winpr/stream.h>
-@@ -130,4 +132,5 @@
+@@ -130,4 +132,6 @@
  
  	int state;
 +	UINT64 closeDeadline;
++	BOOL httpReady;
  	UINT16 packetRemainingCount;
  	UINT16 reserved1;
-@@ -163,4 +166,6 @@
+@@ -163,4 +167,6 @@
  	RDG_CLIENT_STATE_CHANNEL_CREATE,
  	RDG_CLIENT_STATE_OPENED,
 +	RDG_CLIENT_STATE_CLOSING,
 +	RDG_CLIENT_STATE_CLOSED,
  };
  
-@@ -419,5 +424,9 @@
+@@ -419,10 +425,23 @@
  {
  	WINPR_ASSERT(rdg);
 -	return freerdp_shall_disconnect_context(rdg->context);
@@ -29,22 +30,83 @@
 +	if (rdg->state == RDG_CLIENT_STATE_CLOSING)
 +		return GetTickCount64() >= rdg->closeDeadline;
 +	return rdg->state == RDG_CLIENT_STATE_CLOSED || freerdp_shall_disconnect_context(rdg->context);
++}
++
++WINPR_ATTR_NODISCARD
++static UINT64 rdg_response_deadline(const rdpContext* context)
++{
++	/* A CAP/MFA decision can arrive long after the HTTP upgrade. Apply the
++	 * configured response limit to each setup packet, never to the session. */
++	const UINT32 ms = freerdp_settings_get_uint32(context->settings, FreeRDP_GatewayResponseTimeout);
++	return ms ? GetTickCount64() + ms : UINT64_MAX;
  }
  
-@@ -1884,32 +1893,45 @@
+ WINPR_ATTR_NODISCARD
+ static BOOL rdg_read_all(rdpContext* context, rdpTls* tls, wStream* s, size_t size,
+-                         rdg_http_encoding_context* transferEncoding)
++                         rdg_http_encoding_context* transferEncoding, UINT64 deadline)
+ {
+ 	size_t readCount = 0;
+@@ -436,4 +455,9 @@
+ 		if (freerdp_shall_disconnect_context(context))
+ 			return FALSE;
++		if (GetTickCount64() >= deadline)
++		{
++			freerdp_set_last_error_log(context, ERROR_TIMEOUT);
++			return FALSE;
++		}
+ 
+ 		int status =
+@@ -459,4 +483,5 @@
+ {
+ 	const size_t header = sizeof(RdgPacketHeader);
++	const UINT64 deadline = rdg_response_deadline(rdg->context);
+ 	size_t packetLength = 0;
+ 	wStream* s = Stream_New(nullptr, 1024);
+@@ -465,5 +490,5 @@
+ 		return nullptr;
+ 
+-	if (!rdg_read_all(rdg->context, rdg->tlsOut, s, header, &rdg->transferEncoding))
++	if (!rdg_read_all(rdg->context, rdg->tlsOut, s, header, &rdg->transferEncoding, deadline))
+ 		goto fail;
+ 
+@@ -481,5 +506,5 @@
+ 			block = packetLength - offset;
+ 
+-		if (!rdg_read_all(rdg->context, rdg->tlsOut, s, block, &rdg->transferEncoding))
++		if (!rdg_read_all(rdg->context, rdg->tlsOut, s, block, &rdg->transferEncoding, deadline))
+ 			goto fail;
+ 
+@@ -847,5 +872,6 @@
+ 		if (!s)
+ 			return FALSE;
+-		const BOOL rc = rdg_read_all(context, tls, s, size - lastResponseLength, transferEncoding);
++		const BOOL rc = rdg_read_all(context, tls, s, size - lastResponseLength, transferEncoding,
++		                             rdg_response_deadline(context));
+ 		Stream_Free(s, TRUE);
+ 		return rc;
+@@ -1784,4 +1810,5 @@
+ 	}
+ 
++	rdg->httpReady = TRUE;
+ 	status = rdg_tunnel_connect(rdg);
+ 
+@@ -1884,32 +1911,45 @@
  
  WINPR_ATTR_NODISCARD
 -static BOOL rdg_process_close_packet(rdpRdg* rdg, wStream* s)
--{
++static BOOL rdg_send_close(rdpRdg* rdg, UINT16 type)
+ {
 -	int status = -1;
 -	wStream* sClose = nullptr;
-+static BOOL rdg_send_close(rdpRdg* rdg, UINT16 type)
-+{
+-	UINT32 errorCode = 0;
+-	UINT32 packetSize = 12;
 +	const UINT32 packetSize = 12;
 +	wStream* s = Stream_New(nullptr, packetSize);
 +	if (!s)
 +		return FALSE;
-+
+ 
+-	/* Read error code */
 +	Stream_Write_UINT16(s, type);
 +	Stream_Write_UINT16(s, 0);
 +	Stream_Write_UINT32(s, packetSize);
@@ -59,10 +121,7 @@
 +WINPR_ATTR_NODISCARD
 +static BOOL rdg_process_close_packet(rdpRdg* rdg, wStream* s, int type)
 +{
- 	UINT32 errorCode = 0;
--	UINT32 packetSize = 12;
--
--	/* Read error code */
++	UINT32 errorCode = 0;
  	if (!Stream_CheckAndLogRequiredLengthWLog(rdg->log, s, 4))
  		return FALSE;
  	Stream_Read_UINT32(s, errorCode);
@@ -81,8 +140,6 @@
 -	Stream_SealLength(sClose);
 -	status = rdg_write_packet(rdg, sClose);
 -	Stream_Free(sClose, TRUE);
--
--	return ((status >= 0));
 +	if (type == PKT_TYPE_CLOSE_CHANNEL_RESPONSE)
 +	{
 +		if (rdg->state != RDG_CLIENT_STATE_CLOSING || errorCode != 0)
@@ -90,7 +147,8 @@
 +		rdg->state = RDG_CLIENT_STATE_CLOSED;
 +		return TRUE;
 +	}
-+
+ 
+-	return ((status >= 0));
 +	/* A peer close can cross our own request. Respond exactly once. */
 +	if (!rdg_send_close(rdg, PKT_TYPE_CLOSE_CHANNEL_RESPONSE))
 +		return FALSE;
@@ -98,7 +156,7 @@
 +	return TRUE;
  }
  
-@@ -1988,4 +2010,10 @@
+@@ -1988,4 +2028,10 @@
  	WINPR_ASSERT(sizeof(RdgPacketHeader) < INT_MAX);
  
 +	if ((type == PKT_TYPE_CLOSE_CHANNEL || type == PKT_TYPE_CLOSE_CHANNEL_RESPONSE) &&
@@ -109,20 +167,20 @@
 +
  	if (payloadSize)
  	{
-@@ -2030,4 +2058,5 @@
+@@ -2030,4 +2076,5 @@
  	{
  		case PKT_TYPE_CLOSE_CHANNEL:
 +		case PKT_TYPE_CLOSE_CHANNEL_RESPONSE:
  			if (!s)
  			{
-@@ -2037,5 +2066,5 @@
+@@ -2037,5 +2084,5 @@
  			}
  			EnterCriticalSection(&rdg->writeSection);
 -			status = rdg_process_close_packet(rdg, s);
 +			status = rdg_process_close_packet(rdg, s, type);
  			LeaveCriticalSection(&rdg->writeSection);
  			break;
-@@ -2174,5 +2203,8 @@
+@@ -2174,5 +2221,8 @@
  	BIO_clear_flags(bio, BIO_FLAGS_WRITE);
  	EnterCriticalSection(&rdg->writeSection);
 -	status = rdg_write_data_packet(rdg, (const BYTE*)buf, num);
@@ -132,7 +190,7 @@
 +		status = -1;
  	LeaveCriticalSection(&rdg->writeSection);
  
-@@ -2466,4 +2498,81 @@
+@@ -2466,4 +2516,79 @@
  }
  
 +/* The inner RDP TLS stream has been released. Its BIO can no longer be
@@ -174,19 +232,19 @@
 +
 +static void rdg_disconnect_channel(rdpRdg* rdg)
 +{
-+	if ((rdg->state != RDG_CLIENT_STATE_OPENED && rdg->state != RDG_CLIENT_STATE_CLOSED) ||
-+	    !rdg->tlsOut || !rdg->tlsOut->bio ||
++	if (!rdg->httpReady || !rdg->tlsOut || !rdg->tlsOut->bio ||
 +	    (!rdg->transferEncoding.isWebsocketTransport && (!rdg->tlsIn || !rdg->tlsIn->bio)))
 +		return;
-+	if (rdg->state == RDG_CLIENT_STATE_CLOSED)
++	if (rdg->state != RDG_CLIENT_STATE_OPENED)
 +	{
-+		/* We already replied to the gateway's close before teardown. */
++		/* Before CHANNEL_RESPONSE there is no channel to close. A peer
++		 * close has already been answered. Both still own the HTTP stream. */
 +		rdg_finish_http(rdg);
 +		return;
 +	}
-+	if (freerdp_get_last_error(rdg->context) != FREERDP_ERROR_CONNECT_CANCELLED)
-+		return;
 +
++	/* A target-side disconnect (including SetErrorInfo) does not close
++	 * the outer channel. Preserve the target error and finish RDG too. */
 +	rdg->closeDeadline = GetTickCount64() + 1200;
 +	EnterCriticalSection(&rdg->writeSection);
 +	rdg->state = RDG_CLIENT_STATE_CLOSING;
@@ -201,9 +259,7 @@
 +	while (rdg->state == RDG_CLIENT_STATE_CLOSING && !rdg_shall_abort(rdg))
 +	{
 +		const int rc = rdg_read_data_packet(rdg, discard, sizeof(discard));
-+		if (rc < 0)
-+			return;
-+		if (rdg->state == RDG_CLIENT_STATE_CLOSED)
++		if (rc < 0 || rdg->state == RDG_CLIENT_STATE_CLOSED)
 +			break;
 +		if (rc == 0)
 +			BIO_wait_read(rdg->tlsOut->bio, 10);
@@ -214,7 +270,7 @@
 +
  void rdg_free(rdpRdg* rdg)
  {
-@@ -2471,4 +2580,5 @@
+@@ -2471,4 +2596,5 @@
  		return;
  
 +	rdg_disconnect_channel(rdg);
@@ -222,19 +278,13 @@
  	freerdp_tls_free(rdg->tlsIn);
 --- a/libfreerdp/core/gateway/http.c
 +++ b/libfreerdp/core/gateway/http.c
-@@ -31,4 +31,5 @@
- 
- #include <freerdp/log.h>
-+#include <freerdp/error.h>
- #include <freerdp/crypto/crypto.h>
- 
-@@ -1066,4 +1067,9 @@
- 				}
+@@ -1067,4 +1067,9 @@
  				effectiveDataLen += status;
-+
+ 
 +				/* IT-Organizer Pro: during RDG shutdown, return partial payloads
 +				 * before a later retry can observe the context abort event. */
-+				if (freerdp_get_last_error(context) == FREERDP_ERROR_CONNECT_CANCELLED)
++				if (freerdp_shall_disconnect_context(context))
 +					return effectiveDataLen;
- 
++
  				if ((size_t)status == size)
+ 					return effectiveDataLen;

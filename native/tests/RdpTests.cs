@@ -35,7 +35,7 @@ internal static class RdpTests
         }
         var fields = Enumerable.Range(0, 9)
             .Select(i => Encoding.UTF8.GetString(input.ReadBytes(i == 0 ? firstLength : input.ReadInt32()))).ToArray();
-        if (fields[0].StartsWith("certificate-", StringComparison.Ordinal))
+        if (fields[0].StartsWith("failure-", StringComparison.Ordinal))
         {
             Header(5, int.Parse(fields[0].Split('-', '.')[1]));
             return;
@@ -72,6 +72,13 @@ internal static class RdpTests
             if (!SpinWait.SpinUntil(() => File.Exists("approved"), TimeSpan.FromSeconds(60))) return;
         }
         if (fields[0] == "cancel-start.example") File.WriteAllText("unexpected-login", "failed");
+        if (fields[0] == "cancel-auth.example")
+        {
+            File.WriteAllText("waiting-for-eof", "ok");
+            if (input.BaseStream.ReadByte() == -1)
+                File.WriteAllText("login-cancelled", "ok");
+            return;
+        }
         if (fields[0] == "hang.example")
         {
             File.WriteAllText("connecting", "ok");
@@ -189,7 +196,7 @@ internal static class RdpTests
             workspace.Change(d =>
             {
                 d.Servers.AddRange([target, gateway]);
-                foreach (var name in new[] { "approval", "cancel-start", "hang", "big", "disconnect", "slow", "drawing", "shutdown", "stuck", "failed",
+                foreach (var name in new[] { "approval", "cancel-start", "cancel-auth", "hang", "big", "disconnect", "slow", "drawing", "shutdown", "stuck", "failed",
                     "one", "two", "three", "four", "five", "six", "seven" })
                     d.Servers.Add(new() { Id = name, Name = name, Host = name + ".example", Protocol = "RDP" });
                 d.Credentials.Add(new() { Id = "login", ServerId = target.Id, Name = "RDP login", Username = @"DOMAIN\müller", Secret = "Test🔒" });
@@ -220,19 +227,21 @@ internal static class RdpTests
                 (10, "RDP-Server", "widerrufen"), (11, "RD-Gateway", "widerrufen"),
                 (12, "RDP-Server", "Sperrliste"), (13, "RD-Gateway", "Sperrliste"),
                 (14, "RDP-Server", "abgelaufen"), (15, "RD-Gateway", "abgelaufen"),
-                (16, "RDP-Server", "Name"), (17, "RD-Gateway", "Name")
+                (16, "RDP-Server", "Name"), (17, "RD-Gateway", "Name"),
+                (18, "RDP-Server", "Anzeigetreiber"), (19, "RD-Gateway", "verweigert"),
+                (20, "RD-Gateway", "NPS"), (21, "RD-Gateway", "Erreichbarkeit")
             })
             {
                 int before = made;
                 try
                 {
                     await Call("rdp-open", new { id = "quick-rdp-99", quick = true,
-                        host = $"certificate-{code}.example", port = 3389, username = "manual", password = "once" });
-                    throw new Exception($"Certificate failure {code} must not create a session or offer an override");
+                        host = $"failure-{code}.example", port = 3389, username = "manual", password = "once" });
+                    throw new Exception($"Failure {code} must not create a session or offer an override");
                 }
                 catch (InvalidOperationException ex) when (ex.Message.Contains(endpoint) && ex.Message.Contains(cause))
                 {
-                    Check(made == before + 1, $"terminal certificate error {code} identifies {endpoint} and {cause}");
+                    Check(made == before + 1, $"terminal error {code} identifies {endpoint} and {cause}");
                 }
             }
             var layout = new { width = 1280, height = 720, monitors = 1, dynamic = true };
@@ -379,11 +388,11 @@ internal static class RdpTests
             await Reject(Io(Token(open[0])), "closed session");
             await Call("archive-server", new { id = "two" });
             await Reject(Io(Token(open[1])), "archiving invalidates an active target");
-            var interrupted = Open("hang");
-            await WaitForMarker("connecting");
-            Check((await Call("rdp-close", new { id = "hang" })).GetBoolean(), "close waits for interrupted login");
+            var interrupted = Open("cancel-auth");
+            await WaitForMarker("waiting-for-eof");
+            Check((await Call("rdp-close", new { id = "cancel-auth" })).GetBoolean(), "close waits for interrupted login");
+            Check(File.Exists(Marker("login-cancelled")), "worker receives EOF and can finish gateway shutdown during login");
             await Reject(interrupted, "interrupted login cannot publish a session");
-            File.Delete(Marker("connecting"));
             var opening = Open("hang");
             for (int i = 0; i < 250 && !File.Exists(Path.Combine(root, "connecting")); i++) await Task.Delay(20);
             Check(File.Exists(Path.Combine(root, "connecting")), "worker is blocked connecting");

@@ -22,10 +22,12 @@
 #endif
 
 #include <freerdp/freerdp.h>
+#include <freerdp/error.h>
 #include <freerdp/version.h>
 #include <winpr/crt.h>
 #include <winpr/string.h>
 #include <winpr/synch.h>
+#include <winpr/thread.h>
 #include <winpr/ssl.h>
 #include <freerdp/config.h>
 #if defined(ITOP_RDP_DISP) && (!defined(WITH_CHANNELS) || !defined(CHANNEL_DISP_CLIENT) || !defined(CHANNEL_DRDYNVC_CLIENT))
@@ -48,13 +50,15 @@ enum { READY = 1, FRAME, UNCHANGED, CERTIFICATE, FAILURE, PATCH };
 enum { BAD_OPTIONS = 1, CONNECT_FAILED, DISCONNECTED, BAD_SIZE, BAD_GATEWAY_CERT,
        PIN_MISMATCH, REDIRECT_DENIED, NETWORK_LOST, BAD_TARGET_CERT,
        TARGET_REVOKED, GATEWAY_REVOKED, TARGET_STATUS_UNKNOWN, GATEWAY_STATUS_UNKNOWN,
-       TARGET_TIME_INVALID, GATEWAY_TIME_INVALID, TARGET_NAME_INVALID, GATEWAY_NAME_INVALID };
+       TARGET_TIME_INVALID, GATEWAY_TIME_INVALID, TARGET_NAME_INVALID, GATEWAY_NAME_INVALID,
+       DISPLAY_FAILED, GATEWAY_DENIED, GATEWAY_TIMEOUT, GATEWAY_UNAVAILABLE };
 enum { MAX_BYTES = 65536, MAX_AXIS = 8192, MAX_PIXELS = 4000000 };
 
 typedef struct {
     rdpContext base;
     BOOL dirty, verified, gateway_verified, use_gateway;
     BOOL extended, fullscreen_update;
+    HANDLE login_done;
     UINT32 left, top, right, bottom;
 #ifdef ITOP_RDP_DISP
     UINT32 next_width, next_height, next_count;
@@ -642,6 +646,59 @@ static int command_pending(void)
 #endif
 }
 
+/* No commands precede READY. While freerdp_connect owns the calling
+ * thread, observe the parent closing its end of stdin without consuming
+ * any bytes. Only the connecting thread may tear down the transport. */
+static DWORD WINAPI watch_login(LPVOID arg)
+{
+    Session *session = arg;
+    while (WaitForSingleObject(session->login_done, 25) == WAIT_TIMEOUT) {
+        if (command_pending() != 0) {
+            freerdp_abort_connect_context(&session->base);
+            break;
+        }
+    }
+    return 0;
+}
+
+static BOOL connect_session(Session *session)
+{
+    session->login_done = CreateEvent(NULL, TRUE, FALSE, NULL);
+    if (!session->login_done)
+        return FALSE;
+    HANDLE watcher = CreateThread(NULL, 0, watch_login, session, 0, NULL);
+    BOOL active = FALSE;
+    if (watcher) {
+        active = freerdp_connect(session->base.instance);
+        SetEvent(session->login_done);
+        WaitForSingleObject(watcher, INFINITE);
+        CloseHandle(watcher);
+    }
+    CloseHandle(session->login_done);
+    session->login_done = NULL;
+    return active;
+}
+
+static uint32_t connection_error(Session *session, uint32_t fallback)
+{
+    if (session->error)
+        return session->error;
+    rdpContext *context = &session->base;
+    UINT32 last = freerdp_get_last_error(context);
+    if (freerdp_error_info(context->instance) == ERRINFO_CLOSE_STACK_ON_DRIVER_FAILURE ||
+        last == FREERDP_ERROR_CLOSE_STACK_ON_DRIVER_FAILURE)
+        return DISPLAY_FAILED;
+    if (session->use_gateway && session->gateway_verified && !session->verified) {
+        if (last == ERROR_TIMEOUT)
+            return GATEWAY_TIMEOUT;
+        if (last == FREERDP_ERROR_CONNECT_ACCESS_DENIED || last == E_ACCESSDENIED ||
+            last == 0x800759DAu || last == 0x800759DBu) /* RDG RAP / NAP */
+            return GATEWAY_DENIED;
+        return GATEWAY_UNAVAILABLE;
+    }
+    return fallback;
+}
+
 /* Pump FreeRDP independently of the frontend's frame rate. Only a frame
  * request elicits a post-connect response, including a terminal error. */
 static void run(Session *session)
@@ -657,9 +714,9 @@ static void run(Session *session)
             DWORD status = count ? WaitForMultipleObjects(count, events, FALSE, pending ? 0 : 10) : WAIT_FAILED;
             if (status == WAIT_FAILED || (status != WAIT_TIMEOUT && !freerdp_check_event_handles(context)) ||
                 freerdp_shall_disconnect_context(context)) {
-                if (!session->error)
-                    session->error = freerdp_get_last_error(context) == FREERDP_ERROR_CONNECT_TRANSPORT_FAILED
-                        ? NETWORK_LOST : DISCONNECTED;
+                session->error = connection_error(session,
+                    freerdp_get_last_error(context) == FREERDP_ERROR_CONNECT_TRANSPORT_FAILED
+                        ? NETWORK_LOST : DISCONNECTED);
             }
         }
         if (!pending && !session->error)
@@ -734,7 +791,7 @@ int main(int argc, char **argv)
     static char fields[FIELD_COUNT][MAX_BYTES + 1];
     BOOL valid = configure(session, fields);
     SecureZeroMemory(fields, sizeof(fields));
-    BOOL active = valid && freerdp_connect(rdp);
+    BOOL active = valid && connect_session(session);
     BOOL cleared = clear_passwords(rdp->context);
     if (!valid)
         header(FAILURE, BAD_OPTIONS, 0);
@@ -742,7 +799,7 @@ int main(int argc, char **argv)
         if (header(CERTIFICATE, 0, 0))
             fwrite(session->untrusted, 1, 64, output);
     } else if (!active || !cleared || !rdp->context->gdi || session->error)
-        header(FAILURE, session->error ? session->error : CONNECT_FAILED, 0);
+        header(FAILURE, connection_error(session, CONNECT_FAILED), 0);
     else if (header(READY, rdp->context->gdi->width, rdp->context->gdi->height) && fflush(output) == 0)
         run(session);
     fflush(output);

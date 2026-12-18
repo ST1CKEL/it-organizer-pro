@@ -926,6 +926,9 @@ impl App {
             self.error = "Ungültiges RDP-Bild. Verbindung getrennt.".into();
             return;
         };
+        if previous.is_none() {
+            t.display.first_frame(size);
+        }
         if let Some(recording) = &mut t.recording
             && !recording.update(size, pos, patch, bytes)
         {
@@ -1086,6 +1089,7 @@ struct Display {
     desired: [usize; 2],
     sent: [usize; 2],
     changed: Instant,
+    first_image: Option<Instant>,
 }
 
 impl Display {
@@ -1103,6 +1107,7 @@ impl Display {
             desired: [0; 2],
             sent: [0; 2],
             changed: Instant::now(),
+            first_image: None,
         }
     }
     fn initial(&self) -> Value {
@@ -1114,8 +1119,16 @@ impl Display {
         json!({"width":w,"height":h,"monitors":self.monitors,"dynamic":self.monitors==1})
     }
     fn reset(&mut self) {
+        self.first_image = None;
+        self.desired = [0; 2];
         self.sent = [0; 2];
         self.changed = Instant::now();
+    }
+    fn first_frame(&mut self, size: [usize; 2]) {
+        // A resumed Windows session may still be starting its remote display
+        // driver. Start the settling period at the first image, not at login.
+        self.first_image = Some(Instant::now());
+        self.sent = size;
     }
     fn observe(&mut self, available: egui::Vec2) {
         if !self.dynamic || !available.is_finite() {
@@ -1131,7 +1144,9 @@ impl Display {
     }
     fn pending(&mut self) -> Option<Value> {
         if !self.dynamic
+            || self.desired.contains(&0)
             || self.desired == self.sent
+            || self.first_image?.elapsed() < Duration::from_secs(5)
             || self.changed.elapsed() < Duration::from_millis(650)
         {
             return None;
@@ -1298,7 +1313,10 @@ mod tests {
 
     #[test]
     fn delayed_open_shows_elapsed_time_and_only_suggests_mfa_for_gateways() {
-        assert_eq!(opening_status(Duration::from_secs(2), true), "Verbindung wird aufgebaut …");
+        assert_eq!(
+            opening_status(Duration::from_secs(2), true),
+            "Verbindung wird aufgebaut …"
+        );
         let waiting = Duration::from_secs(37);
         assert!(opening_status(waiting, true).contains("37 s"));
         assert!(opening_status(waiting, true).contains("MFA"));
@@ -1532,12 +1550,25 @@ mod tests {
     fn resize_is_coalesced_and_monitor_layout_is_bounded() {
         let mut display = Display::new("auto");
         display.observe(egui::vec2(5120., 2880.));
+        display.changed -= Duration::from_secs(40);
+        assert!(display.pending().is_none());
+        display.first_frame([1280, 720]);
+        assert!(display.pending().is_none());
+        display.first_image = Some(Instant::now() - Duration::from_secs(6));
+        display.observe(egui::vec2(1280., 720.));
+        display.changed -= Duration::from_secs(1);
+        assert!(display.pending().is_none());
+        display.observe(egui::vec2(5120., 2880.));
         assert!(display.pending().is_none());
         display.changed -= Duration::from_secs(1);
         assert_eq!(
             display.pending().unwrap(),
             json!({"width":2560,"height":1440,"monitors":1})
         );
+        assert!(display.pending().is_none());
+        display.reset();
+        display.observe(egui::vec2(800., 600.));
+        display.changed -= Duration::from_secs(1);
         assert!(display.pending().is_none());
         assert_eq!(Display::new("dual").initial()["monitors"], 2);
     }

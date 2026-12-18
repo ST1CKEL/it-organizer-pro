@@ -33,6 +33,7 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
         internal readonly string Token = Guid.NewGuid().ToString("N");
         internal Process? Worker;
         internal byte[]? PendingLogin;
+        internal bool LoginSent;
         internal int Width, Height;
         internal readonly bool Quick = quick, Extended = extended;
         internal bool HasFrame;
@@ -130,7 +131,7 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
     }
 
-    static async Task<bool> Finish(Process process, Task pipeReleased, bool connected)
+    static async Task<bool> Finish(Process process, Task pipeReleased, bool connected, bool loginSent)
     {
         using (process)
         using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
@@ -138,6 +139,11 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
         {
             try
             {
+                // Before READY no input can follow the login. EOF tells the
+                // worker to cancel FreeRDP and close the gateway transport.
+                // Do this before waiting for Open, which is awaiting the header.
+                if (!connected && loginSent)
+                    process.StandardInput.Close();
                 // The in-flight reader must consume the whole frame. Otherwise the
                 // worker can block on stdout before seeing the disconnect command.
                 await pipeReleased.WaitAsync(deadline.Token);
@@ -167,14 +173,13 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
             if (s.PendingLogin is { } pending) CryptographicOperations.ZeroMemory(pending);
             return;
         }
-        // A worker still authenticating cannot read commands. Interrupt the
-        // handshake and wait for Open to release its pipe before disposing it.
+        // Never race closing stdin against a partial write of credentials.
         bool connected = s.Width != 0;
-        if (!connected) Kill(process);
+        if (!s.LoginSent) Kill(process);
         if (s.Busy) s.PipeReleased = new(TaskCreationOptions.RunContinuationsAsynchronously);
         closing.Add(s.Id, Task.Run(async () =>
         {
-            try { return await Finish(process, s.PipeReleased?.Task ?? Task.CompletedTask, connected); }
+            try { return await Finish(process, s.PipeReleased?.Task ?? Task.CompletedTask, connected, s.LoginSent); }
             finally { lock (gate) closing.Remove(s.Id); }
         }));
     }
@@ -361,6 +366,10 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
                 15 => "Zertifikat des RD-Gateways ist abgelaufen oder noch nicht gültig. Systemzeit und Laufzeit prüfen.",
                 16 => "Der Name des RDP-Servers passt nicht zum Zertifikat. Serveradresse prüfen.",
                 17 => "Der Name des RD-Gateways passt nicht zum Zertifikat. Gateway-Adresse prüfen.",
+                18 => "Der Anzeigetreiber am RDP-Server konnte die Sitzung nicht starten. Mit fester Auflösung erneut verbinden. Bei erneutem Fehler die Remotesitzung am Server prüfen lassen.",
+                19 => "Das RD-Gateway hat den Zugriff verweigert. Gateway-Anmeldedaten, MFA-Bestätigung und Zugriffsrichtlinien prüfen.",
+                20 => "Das RD-Gateway hat nicht rechtzeitig geantwortet. MFA-Anfrage und die Antwortfrist des NPS-Servers prüfen lassen.",
+                21 => "Über das RD-Gateway kam keine Verbindung zum Ziel zustande. Gateway-Freigabe, MFA und Erreichbarkeit des Ziels prüfen.",
                 _ => "RDP-Verbindung fehlgeschlagen. Ziel, Gateway und Anmeldedaten prüfen.",
             });
         if (kind is 1 or 2 && (a is 0 or > 8192 || b is 0 or > 8192 || (ulong)a * b > 4_000_000))
@@ -424,6 +433,7 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
             {
                 worker = Start(s);
                 await worker.StandardInput.BaseStream.WriteAsync(bytes);
+                lock (gate) { Current(s); s.LoginSent = true; }
             }
             finally { CryptographicOperations.ZeroMemory(bytes); }
             var output = worker.StandardOutput.BaseStream;

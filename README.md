@@ -6,15 +6,15 @@
 
 [![IT-Organizer Pro im dunklen Modus mit Serververzeichnis, Zugängen und Wartungsnotiz. Alle Daten sind Beispiele.](pages/assets/serveransicht.webp)](pages/assets/serveransicht.webp)
 
-## Windows 1.1.7 mit integriertem RDP
+## Windows 1.1.8 mit integriertem RDP
 
-[Windows x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.7) · [Installation und Update von 1.1.4, 1.1.5 oder 1.1.6](native/README.md#windows-x64-mit-rdp--117)
+[Windows x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.8) · [Installation und Update von 1.1.4 bis 1.1.7](native/README.md#windows-x64-mit-rdp--118)
 
-**Neu in 1.1.7** – Der erste RDP-Verbindungsaufbau bricht nach 30 Sekunden nicht mehr automatisch ab. Nach fünf Sekunden zeigt der Tab die Wartezeit an. Prüfe bei einer Verbindung über das RD-Gateway, ob eine MFA-Anfrage vorliegt. Mit **Abbrechen** kannst du den Versuch jederzeit beenden.
+**Neu in 1.1.8** – RDP wartet nach dem ersten Bild fünf Sekunden mit der automatischen Größenanpassung. Beim Abbrechen während der Anmeldung kann der Helfer die Gateway-Verbindung geordnet schließen. Bei Problemen mit der Anzeige oder der Gateway-Freigabe gibt es [Hinweise zur Fehlersuche](native/rdp/README.md#anmeldung-und-wiederaufnahme-prüfen).
 
 **Vor dem Update** – Für RDP im Tab müssen Windows aktuelle Sperrinformationen für den Server und gegebenenfalls das RD-Gateway vorliegen. Bei Widerruf oder unbekanntem Status stoppt die Anmeldung auch mit gespeichertem Fingerabdruck. [Zertifikate vorbereiten und Fehler beheben](native/rdp/README.md#zertifikate-und-rd-gateway)
 
-**In 1.1.4, 1.1.5 oder 1.1.6 aktualisieren** – Sichere deinen Arbeitsbereich, schließe Sitzungen und wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert das vollständige Paket direkt. Ältere Versionen bieten zuerst die nötigen Zwischenschritte an. [Update und Signaturen](native/distribution/README.md#windows-x64-mit-rdp--117)
+**In 1.1.4 bis 1.1.7 aktualisieren** – Sichere deinen Arbeitsbereich, schließe Sitzungen und wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert das vollständige Paket direkt. Ältere Versionen bieten zuerst die nötigen Zwischenschritte an. [Update und Signaturen](native/distribution/README.md#windows-x64-mit-rdp--118)
 
 Auf dem Sperrbildschirm und der Startseite begleitet dich jetzt die Serverkatze Ping. Die Bewegungen kannst du in den Einstellungen reduzieren.
 

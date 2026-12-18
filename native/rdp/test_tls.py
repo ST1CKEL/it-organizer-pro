@@ -49,7 +49,7 @@ def server(folder, address):
     return context, fingerprint
 
 
-def check(worker, folder, context, *, pin='', trusted=False, gateway=False, expected, nla=True):
+def check(worker, folder, context, *, pin='', trusted=False, gateway=False, expected, nla=True, cancel=False):
     env = dict(
         os.environ,
         HOME=str(folder),
@@ -108,6 +108,13 @@ def check(worker, folder, context, *, pin='', trusted=False, gateway=False, expe
                                 received |= bool(tls.recv(1))
                             except (ssl.SSLError, ConnectionResetError):
                                 pass
+                            if cancel:
+                                assert received and gateway and trusted
+                                # Hold the HTTPS response open. The worker must
+                                # notice EOF during authentication, before READY.
+                                p.stdin.close()
+                                p.stdin = None
+                                p.wait(timeout=3)
                 response, errors = p.communicate()
                 assert p.returncode == 0 and not errors, 'Worker failed or wrote diagnostic output'
                 # The stub stops after TLS. A valid certificate must allow the next
@@ -117,7 +124,7 @@ def check(worker, folder, context, *, pin='', trusted=False, gateway=False, expe
                 else:
                     wanted = struct.pack('<III', 5, expected, 0)
                 assert response == wanted, (gateway, trusted, expected, response[:12])
-                assert received == (expected == 2 and nla), 'Incorrect TLS acceptance'
+                assert received == (expected in (2, 21) and nla), 'Incorrect TLS acceptance'
             finally:
                 if p.poll() is None:
                     p.kill()
@@ -137,12 +144,13 @@ def main():
                 else:
                     expected = 2 if trusted else fingerprint
                 check(worker, folder, context, pin=pin, trusted=trusted, expected=expected)
-                check(worker, folder, context, pin=pin, trusted=trusted, gateway=True, expected=2 if trusted else 5)
+                check(worker, folder, context, pin=pin, trusted=trusted, gateway=True, expected=21 if trusted else 5)
+        check(worker, folder, context, trusted=True, gateway=True, expected=21, cancel=True)
         check(worker, folder, context, trusted=True, nla=False, expected=2)
         context, fingerprint = server(folder, '192.0.2.1')
         check(worker, folder, context, trusted=True, expected=fingerprint)
         check(worker, folder, context, trusted=True, gateway=True, expected=5)
-    print('PASS 15 RDP TLS cases: CA, hostname, pin, gateway separation and NLA')
+    print('PASS 16 RDP TLS cases: CA, hostname, pin, gateway separation, pending login cancellation and NLA')
 
 
 if __name__ == '__main__':
