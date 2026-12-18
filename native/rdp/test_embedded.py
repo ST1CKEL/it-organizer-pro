@@ -6,6 +6,8 @@ Run python3 native/rdp/test_embedded.py PACKAGE_DIR --worker-sha256 HASH [--deco
 """
 
 import argparse
+import ctypes
+import errno
 import fcntl
 import hashlib
 import json
@@ -55,9 +57,15 @@ def shadow(root, env):
 
 
 @contextmanager
-def desktop(backend, home, env):
+def desktop(backend, home, env, *, reject_seals=False):
     p = sp.Popen(
-        [backend, '--data-dir', home / 'workspace'], env=env, cwd=home, stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE
+        [backend, '--data-dir', home / 'workspace'],
+        env=env,
+        cwd=home,
+        stdin=sp.PIPE,
+        stdout=sp.PIPE,
+        stderr=sp.PIPE,
+        preexec_fn=deny_sealing if reject_seals else None,
     )
     seq = 0
 
@@ -88,6 +96,31 @@ def desktop(backend, home, env):
             except sp.TimeoutExpired:
                 p.kill()
                 p.wait()
+
+
+def deny_sealing():
+    """Only in the disposable test child, simulate a kernel denying F_ADD_SEALS.
+
+    Breaking a system library like zlib can disable the .NET runtime itself.
+    This exercises the worker's fail-closed path without damaging the vault.
+    """
+
+    class Comparison(ctypes.Structure):
+        _fields_ = [('arg', ctypes.c_uint), ('op', ctypes.c_int), ('a', ctypes.c_uint64), ('b', ctypes.c_uint64)]
+
+    lib = ctypes.CDLL('libseccomp.so.2')
+    lib.seccomp_init.restype = ctypes.c_void_p
+    context = ctypes.c_void_p(lib.seccomp_init(0x7FFF0000))  # SCMP_ACT_ALLOW
+    assert context.value
+    try:
+        syscall = lib.seccomp_syscall_resolve_name(b'fcntl')
+        assert syscall >= 0
+        match = Comparison(1, 4, fcntl.F_ADD_SEALS, 0)  # SCMP_CMP_EQ, second argument
+        deny = 0x50000 | errno.EPERM  # SCMP_ACT_ERRNO
+        assert lib.seccomp_rule_add_array(context, deny, syscall, 1, ctypes.byref(match)) == 0
+        assert lib.seccomp_load(context) == 0
+    finally:
+        lib.seccomp_release(context)
 
 
 def check_worker(pid, expected, secrets):
@@ -224,7 +257,7 @@ def main():
     parser.add_argument(
         '--decoy',
         action='store_true',
-        help='Test a copy alongside a stale worker and simulate a broken system library.',
+        help='Test a stale worker and denial of memfd sealing in a child (requires libseccomp.so.2).',
     )
     args = parser.parse_args()
     if not __debug__:
@@ -259,11 +292,10 @@ def main():
         if args.decoy:
             broken = root / 'broken'
             broken.mkdir()
-            (broken / 'libz.so.1').touch()
-            with desktop(backend, broken, dict(env, LD_LIBRARY_PATH=str(broken))) as (_, rpc):
+            with desktop(backend, broken, env, reject_seals=True) as (_, rpc):
                 assert rpc('unlock', dict(password=secrets.token_urlsafe(34), create=True))['rdpAvailable'] is False
             assert not (home / 'used-decoy').exists()
-            print('PASS stale adjacent worker ignored, missing worker dependency disables RDP but vault still opens')
+            print('PASS stale adjacent worker ignored, denial of sealing disables RDP but vault still opens')
     signal.alarm(0)
 
 

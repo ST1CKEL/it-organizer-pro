@@ -137,7 +137,7 @@ Im **Serververzeichnis** zeigt ein Monitor mit Zahl die laufenden Sitzungen. Ein
 - Während einer SFTP-Übertragung bleibt das Trennen betroffener SSH-Sitzungen gesperrt. Warte laufende SSH- und VNC-Verbindungsversuche ab oder brich sie im Verbindungsfenster ab. Eine RDP-Aufnahme musst du vor dem Verwalten beenden.
 - **Nur ansehen** sperrt für diesen RDP-Tab die lokale Weiterleitung von Maus, Tastatur und Zwischenablage. Das Bild bleibt sichtbar. Die Einstellung ändert keine Berechtigungen auf dem Server. Bei geteilter Ansicht gilt sie für den ausgewählten Tab.
 - Mit **Sitzung → Tastenkombination senden** erreichst du am Ziel den Task-Manager, den Fensterwechsel, den Desktop und den Explorer. **Strg+Alt+Entf** steht direkt im Sitzungsmenü.
-- Unter Linux ab 1.1.11 findest du dort auch **Ausführen öffnen · Win+R** und **Escape · Esc**. So sendest du die Tasten gezielt an den aktiven Remotedesktop, auch wenn Linux sie lokal abfängt. Nach der Auswahl soll der Desktop den Tastaturfokus zurückbekommen. Der Klick zum Schließen des Menüs bleibt lokal.
+- Unter Linux ab 1.1.11 findest du dort auch **Ausführen öffnen · Win+R** und **Escape · Esc**. So sendest du die Tasten gezielt an den aktiven Remotedesktop, auch wenn Linux sie lokal abfängt. Nach der Auswahl erhält der Desktop den Tastaturfokus zurück. Der Klick zum Schließen des Menüs bleibt lokal.
 
 ### Text einmalig übertragen
 
@@ -177,7 +177,7 @@ Der [Build des RDP-Moduls](build-linux-stable.sh) prüft die Quellarchive, wende
 
 Beim ersten Entsperren prüft ein kurzer Testprozess die Bibliotheken. Linux benötigt dafür ein zugängliches `/proc` und muss die Ausführung aus einem versiegelten `memfd` zulassen. Falls das fehlschlägt, bleiben interne Sitzungen deaktiviert. Eine alte Datei namens `itop-rdp` neben dem Backend wird ignoriert. Nach Installation der Systembibliotheken die Anwendung neu starten.
 
-Der Integrationstest verwendet dieselbe lokale Testumgebung wie `test_shadow.py`. Er vergleicht den laufenden Prozess mit der Prüfsumme des eingebetteten Moduls und prüft das Verhalten bei einem alten Helfer im Programmordner.
+Der Integrationstest verwendet dieselbe lokale Testumgebung wie `test_shadow.py`. Er vergleicht den laufenden Prozess mit der Prüfsumme des eingebetteten Moduls. Die Option `--decoy` benötigt zusätzlich `libseccomp.so.2`. Sie prüft einen alten Helfer im Programmordner und blockiert die Versiegelung per `F_ADD_SEALS` in einem separaten Testprozess. In diesem Fall muss der Tresor ohne internes RDP zugänglich bleiben.
 
 ```bash
 paket=native/output/linux/IT-Organizer-Pro
@@ -217,7 +217,7 @@ Der Prozess verwendet ausschließlich anonyme Standard-Ein- und Ausgabepipes. Er
 
 Ab 1.1.6 entwertet das Backend beim Schließen sofort die Sitzungskennung. Es liest eine bereits laufende Bildantwort zu Ende, verwirft die Pixel und sendet Kommando 4. Der Helfer signalisiert FreeRDP die lokale Trennung, damit es die [RDP-Trennanforderung](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/27915739-8f77-487e-9927-55008af7fd68) vor dem Abbau des Transports sendet. Ein erneutes Öffnen desselben Eintrags wartet auf den Prozessabschluss. Andere Tabs bleiben bedienbar.
 
-Unter Linux ab 1.1.11 soll derselbe [FreeRDP-Patch](freerdp-3.34.2-rdg-close.patch) wie unter Windows auch den HTTPS-Transport zum RD-Gateway geordnet schließen. Für die Abnahme sind ein geschlossener RDP-Kanal und der Abbau der zugehörigen TCP-Verbindung getrennt zu prüfen.
+Linux verwendet ab 1.1.11 denselben [FreeRDP-Patch](freerdp-3.34.2-rdg-close.patch) wie Windows, um auch den HTTPS-Transport zum RD-Gateway geordnet zu schließen. Der [Gateway-Test](../VALIDATION.md#linux-1111-am-18-dezember-2026) prüfte den RDP-Kanal und die zugehörigen TCP-Verbindungen getrennt.
 
 Für einen offenen Kanal am HTTP-basierten RD-Gateway sendet das angepasste Modul die Anforderung `CLOSE_CHANNEL`. Es verarbeitet die restlichen Kontrollmeldungen und verwirft weitere Bilddaten, während es bis zu 1,2 Sekunden auf die Antwort oder das Transportende wartet. Danach gibt es den HTTPS-Transport frei. Eine lokale Bestätigung von `rdp-close` besagt, dass der Helfer regulär beendet wurde. Zur Kontrolle am Gateway die Ereignisse 302 und 303 sowie die aktiven Kanäle und TCP-Verbindungen gemeinsam prüfen.
 

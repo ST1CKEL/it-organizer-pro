@@ -10,7 +10,7 @@
 
 [Linux x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.11-linux) · [Installation](native/README.md#start-unter-linux) · [Signaturen und Updates](native/distribution/README.md#linux-x64-mit-rdp) · [Prüfstand](native/VALIDATION.md)
 
-Über **Sitzung → Tastenkombination senden** kannst du **Win+R** und **Esc** direkt an den Windows-Desktop schicken. Nach der Auswahl soll die nächste Taste wieder den aktiven RDP-Tab erreichen. Das integrierte Modul soll beim Trennen auch die HTTPS-Verbindung zum RD-Gateway schließen.
+Über **Sitzung → Tastenkombination senden** kannst du **Win+R** und **Esc** direkt an den Windows-Desktop schicken. Nach der Auswahl hat der aktive RDP-Tab wieder den Tastaturfokus. Beim Trennen schließt das integrierte Modul auch die HTTPS-Verbindung zum RD-Gateway.
 
 Ab 1.1.2 öffnest du **Einstellungen → App-Info → Nach Updates suchen**. Wähle **Update installieren und neu starten**. Das Linux-Paket enthält FreeRDP und WinPR. Für RDP brauchst du glibc ab 2.34, OpenSSL 3 und zlib aus deiner Distribution.
 

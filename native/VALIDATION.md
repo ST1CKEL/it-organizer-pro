@@ -1,5 +1,23 @@
 # Prüfstand – native Ausgaben
 
+## Linux 1.1.11 am 18. Dezember 2026
+
+Das signierte [Linux-x64-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.11-linux) aus [be9354d](https://github.com/ST1CKEL/it-organizer-pro/tree/be9354d71e77e636656572c5a49f6b3ce93a0964) umfasst 57.376.269 Bytes. Die SHA-256-Prüfsumme lautet `f5a26f1e06ac851706e350eedeea0fd35eb835a8d27cb645cc719a98db517b5c`.
+
+### Windows Server, Active Directory und Duo
+
+Der Test steuerte das unveränderte Linux-Backend über die Desktop-Schnittstelle. Er öffnete je eine RDP-Sitzung zu Windows Server 2025 direkt und über ein isoliertes RD-Gateway. Für den zweiten Lauf war der direkte Netzwerkpfad gesperrt. Die Ereignisprotokolle bestätigten die AD-Anmeldung am Gateway und am Ziel. Duo protokollierte eine bestätigte Push-Anfrage. Das Plug-in meldete den Erfolg nach 10,86 Sekunden. Vom Verbindungsaufruf bis zum ersten Bild mit 1280 × 720 Pixeln vergingen 23,61 Sekunden. Die Zeiten sind Einzelmessungen.
+
+In beiden Sitzungen öffnete **Win+R** den Dialog **Ausführen** und **Esc** schloss ihn. Die Texterkennung bestätigte jeden Zustand anhand von zwei aufeinanderfolgenden Bildern. Über das Gateway erkannte sie den geschlossenen Dialog nach 1,12 Sekunden. Ein separater [Oberflächentest](frontend/src/rdp_tabs.rs) prüfte die Rückgabe des Tastaturfokus und dass der Menüklick lokal bleibt. Im Serverlauf wurden die Tasten direkt über die Desktop-Schnittstelle gesendet.
+
+Während der Gateway-Sitzung waren ein Kanal und zwei TCP-Verbindungen aktiv. Nach Ereignis 303 zeigte der laufende Gateway-Dienst in drei Messungen zwischen 1,44 und 8,18 Sekunden weder aktive Kanäle noch verbundene oder in `CLOSE_WAIT` verbliebene Testsockets. Der RDP-Prozess endete. Anschließend wurde die getrennte Sitzung auf dem Ziel abgemeldet.
+
+### Paket und Aktualisierung
+
+Unter Ubuntu 24.04 und Arch Linux öffnete das Backend einen Testtresor und meldete internes RDP ohne installierte FreeRDP- oder WinPR-Bibliotheken. Auf Debian 12 beschränkte sich die Prüfung auf das Auflösen der dynamischen Verweise der fünf Programme. Der [lokale RDP-Test](rdp/test_embedded.py) prüfte unter anderem die automatische Anmeldung nach erneutem Entsperren, einen falschen Zertifikatfingerabdruck und das Verhalten bei verweigerter Versiegelung des RDP-Moduls.
+
+Die unveränderten Linux-Backends 1.1.2 und 1.1.10 luden das signierte Archiv vom isolierten KICO-Testdienst und prüften die Signatur. Für 1.1.11 antwortete der Dienst mit HTTP 204. Diese Prüfung umfasste den Download und die Verifikation, ohne die Anwendung zu ersetzen oder neu zu starten.
+
 ## Linux 1.1.10 am 18. Dezember 2026
 
 Das [Linux-x64-Archiv](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.10-linux) aus [7d3885a](https://github.com/ST1CKEL/it-organizer-pro/tree/7d3885a031b9d4553e01a3ce35ea118ec6fb55ad) umfasst 56.244.791 Bytes. Die SHA-256-Prüfsumme lautet `d7250091c5578657a5c4238a63b1bff51fb8914577a9279370a4cb4b0d7c455b`. Von GitHub und KICO wurden alle sechs Linux-Dateien erneut heruntergeladen. Die Dateien waren paarweise bytegleich. Die beiden Minisign-Signaturen und alle vier Einträge der [Prüfsummenliste](https://download.kico-dev.de/it-organizer-pro/1.1.10/SHA256SUMS-linux) stimmen.
