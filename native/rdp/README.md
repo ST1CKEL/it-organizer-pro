@@ -2,7 +2,7 @@
 
 [Bedienung](../README.md#remotedesktop-per-rdp) · [Prüfstand](../VALIDATION.md)
 
-Jeder RDP-Tab verwendet einen eigenen Prozess. Die stabilen Pakete für Linux 1.1.11 und Windows 1.1.10 enthalten [FreeRDP und WinPR](https://github.com/FreeRDP/FreeRDP) 3.34.2. Windows startet den Helfer im Programmverzeichnis. Linux startet die im Backend enthaltene Kopie. Ohne Modul bleibt die externe Schnellverbindung verfügbar. Externe Clients verwenden ihre eigenen Zertifikatsrichtlinien.
+Jeder RDP-Tab verwendet einen eigenen Prozess. Die Pakete für Linux, Windows und macOS ab 1.2.0 enthalten [FreeRDP und WinPR](https://github.com/FreeRDP/FreeRDP) 3.34.2. Windows startet den Helfer im Programmverzeichnis. Linux startet die im Backend enthaltene Kopie. Ohne Modul bleibt die externe Schnellverbindung verfügbar. Externe Clients verwenden ihre eigenen Zertifikatsrichtlinien.
 
 ## Verbindung aufbauen
 
@@ -32,7 +32,7 @@ Interne Verbindungen benötigen Netzwerkauthentifizierung (NLA). **Ab Windows 1.
 | Name stimmt nicht überein | Den im Zertifikat eingetragenen Servernamen verwenden. |
 | Fingerabdruck stimmt nicht überein | Bei einem geplanten Tausch alle 64 SHA-256-Stellen unabhängig vergleichen, etwa über die Serverkonsole. Erst dann das Profil ändern. |
 
-Ein gespeicherter Fingerabdruck ist unter Windows eine zusätzliche Einschränkung. Er hebt keine fehlgeschlagene Prüfung auf. Unter Linux und im macOS-Entwicklungsmodul kann bei unbekanntem Zielzertifikat weiterhin die Abfrage zum unabhängigen Vergleich erscheinen. Die Bestätigung ist dort für ein Profil oder einmalig für eine Schnellverbindung möglich und die Abfrage verfällt nach fünf Minuten.
+Ein gespeicherter Fingerabdruck ist unter Windows eine zusätzliche Einschränkung. Er hebt keine fehlgeschlagene Prüfung auf. Unter Linux und macOS kann bei unbekanntem Zielzertifikat weiterhin die Abfrage zum unabhängigen Vergleich erscheinen. Die Bestätigung ist dort für ein Profil oder einmalig für eine Schnellverbindung möglich und die Abfrage verfällt nach fünf Minuten.
 
 Für einen Zugang über HTTPS unter **Verbindungen → RD-Gateway anlegen** einen Server mit der Rolle **RD-Gateway** anlegen. Beim Gateway ein eigenes Passwort hinterlegen. Dann am Zielserver im RDP-Profil dieses Gateway und seinen Zugang auswählen. Für das Gateway ist ein regulär vertrauenswürdiges Zertifikat erforderlich. Der Fingerabdruck des Zielservers gilt ausschließlich für das Ziel. Bei einem Gateway-Fehler bricht der Aufbau ab. Die App weicht dabei nicht auf eine Direktverbindung aus.
 
@@ -197,7 +197,21 @@ Der Entwicklungsbuild ohne `--stable-candidate` erkennt die Entwicklungsdateien 
 
 ### macOS
 
-`ITOP_RDP=1 bash native/scripts/build-macos.sh` baut den Helfer vor dem Signieren des lokalen Bundles. FreeRDP und WinPR müssen auf dem Entwicklungs-Mac über pkg-config auffindbar sein. Der Build setzt dieselben dynamischen Bibliotheken am Ziel voraus. Ein portables macOS-Paket mit eingebetteten Bibliotheken wurde nicht getestet.
+**Portables Modul für macOS.** Zusätzlich zur [Mac-Werkzeugkette](../README.md#lokaler-build-unter-macos) brauchst du CMake, Ninja, Perl, Make und den Befehl `openssl`. Lade die beiden festgelegten Quellarchive in einen eigenen Ordner. Du kannst einen vorhandenen Ordner mit den gleichen Archiven wiederverwenden.
+
+```bash
+inputs="$(mktemp -d)"
+curl -fLsS https://codeload.github.com/FreeRDP/FreeRDP/tar.gz/f7bb5b712d625c4213db35ec2b3d2688cf971ff7 -o "$inputs/FreeRDP-3.34.2.tar.gz"
+curl -fLsS https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz -o "$inputs/openssl-3.5.10.tar.gz"
+ITOP_RDP_INPUTS="$inputs" bash native/scripts/build-macos.sh --stable-candidate
+npm start
+```
+
+Der Build prüft beide SHA-256-Werte und bindet FreeRDP, WinPR und OpenSSL statisch in den Helfer ein. Auf dem Ziel-Mac genügt die vollständige App. `RDP-BUILD.json` nennt die Bibliotheken, die Prüfsumme des signierten Helfers und die Versionen. [Herkunft und Tests](PROVENANCE.md#macos)
+
+Für die Vertrauensprüfung verwendet das portable Modul den OpenSSL-Zertifikatsbestand mit `/etc/ssl/cert.pem` als Standarddatei. Ein ausschließlich im macOS-Schlüsselbund hinterlegtes Unternehmenszertifikat reicht für ein internes RD-Gateway unter Umständen nicht aus. Lass in diesem Fall die Zertifikatskette und den verwendeten CA-Bestand durch die Administration prüfen.
+
+**Weitere Buildvarianten.** Ohne Quellordner verwendet die App den externen Client. Mit `ITOP_RDP=0` lässt sich das interne Modul auch bei gesetztem Quellordner abschalten. Für die dynamisch verknüpfte Entwicklungsversion setze `ITOP_RDP=1` und lasse `ITOP_RDP_INPUTS` frei. Dafür müssen FreeRDP und WinPR ab 3.33 innerhalb der Serie 3 über `pkg-config` auffindbar sein. Diese Variante benötigt dieselben Bibliotheken auf dem Ziel-Mac.
 
 ### Windows x64
 

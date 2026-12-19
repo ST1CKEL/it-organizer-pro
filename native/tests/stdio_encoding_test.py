@@ -38,13 +38,13 @@ with tempfile.TemporaryDirectory(prefix='itop-stdio-encoding-') as directory:
                 return response['result']
 
     try:
-        call('unlock', dict(password=expected, create=True))
+        call('unlock', dict(password=expected + '-Test', create=True))
         server = call('save-server', dict(server=dict(name=expected, host='192.0.2.50')), split=True)
         credential = call(
             'save-credential', dict(credential=dict(name=expected, username=expected, secret=expected, serverId=server))
         )
         call('lock')
-        call('unlock', dict(password=expected))
+        call('unlock', dict(password=expected + '-Test'))
         snapshot = call('snapshot')
         assert snapshot['servers'][0]['name'] == expected
         assert snapshot['credentials'][0]['name'] == expected

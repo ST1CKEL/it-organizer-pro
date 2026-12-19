@@ -69,8 +69,22 @@ def backend_session(workspace):
 with tempfile.TemporaryDirectory(prefix='itop-package-test-') as temp:
     workspace = pathlib.Path(temp) / 'workspace'
     with backend_session(workspace) as call:
-        assert call('status')['workspace']['exists'] is False
-        call('unlock', dict(password='packaged-test-passphrase', create=True))
+        initial = call('status')['workspace']
+        assert initial['exists'] is False
+        opened = call('unlock', dict(password='packaged-test-passphrase', create=True))
+        if args.platform.startswith('macos'):
+            package = args.output_root / args.platform
+            info = json.loads((package / 'BUILD-INFO.json').read_text())
+            assert initial['version'] == json.loads((package / 'build-status.json').read_text())['version']
+            assert (backend.parent.parent / 'Frameworks/libitop-touch-id.dylib').is_file()
+            assert backend.with_name('itop-device-key').is_file()
+            # The Mac may have Touch ID. Only query availability, never enroll or authenticate.
+            assert isinstance(initial['deviceUnlock']['available'], bool)
+            assert initial['deviceUnlock']['enabled'] is False
+            assert opened['rdpAvailable'] == info['embeddedRdp']
+            if info['embeddedRdp']:
+                subprocess.run([backend.with_name('itop-rdp'), '--check-runtime'], check=True, timeout=10, env=env)
+            print('PASS macOS package version, Touch ID components and status, RDP availability')
         team = call('team-prepare')
         assert len(team['id']) == 32 and team['recipient'].startswith('age1')
         assert call('snapshot')['context']['profiles'][0]['id'] == team['id']
@@ -89,8 +103,8 @@ with tempfile.TemporaryDirectory(prefix='itop-package-test-') as temp:
             assert label in saved['tabLabels']
         call('generate-key', dict(name='Package key', serverId=sid))
         backup = temp + '/portable.itbackup'
-        call('backup', dict(path=backup, password='portable-backup-password'))
-        assert call('preview-backup', dict(path=backup, password='portable-backup-password'))['privateKeys'] == 1
+        call('backup', dict(path=backup))
+        assert call('preview-backup', dict(path=backup, password='packaged-test-passphrase'))['privateKeys'] == 1
         assert 'PRIVATE KEY' not in pathlib.Path(backup).read_text()
         call('lock')
         call('unlock', dict(password='packaged-test-passphrase'))

@@ -26,6 +26,6 @@ await Organizer.SystemLockTests.Run();
 await Organizer.DeviceUnlockTests.Run();
 await Organizer.RdpTests.Run();
 Organizer.HostKeyTests.Run();
-Organizer.KeyDerivationTests.Run();
+await Organizer.KeyDerivationTests.Run();
 
 await Organizer.ProtocolTests.Run();

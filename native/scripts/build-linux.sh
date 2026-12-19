@@ -86,10 +86,6 @@ install_binary "$ROOT/native/migration/target/release/itop-key-export" itop-key-
 install_binary "$ROOT/native/migration/target/release/itop-team-crypto" itop-team-crypto
 install -m 644 "$ROOT/assets/app-icon/icon-256.png" "$OUT/icon.png"
 install -m 644 "$ROOT/native/README.md" "$OUT/LIESMICH.md"
-if [[ "$SCOPE" == stable-release-candidate ]]; then
-  # The updater's allowlist has no rdp/ subdirectory.
-  sed -i "s|](rdp/|](https://github.com/ST1CKEL/it-organizer-pro/blob/v$VERSION-linux/native/rdp/|g" "$OUT/LIESMICH.md"
-fi
 # Existing Linux updaters require an exact set of archive members.
 printf '\n\n## Projektlizenz\n\n' >> "$OUT/LIESMICH.md"
 cat "$ROOT/LICENSE" >> "$OUT/LIESMICH.md"
@@ -147,6 +143,14 @@ if stable:
 frontend=(out/'IT-Organizer-Pro').read_bytes()
 assert not any(marker in frontend for marker in [b'ITOP_UI_CLIPBOARD_TEST',b'ui-test-passphrase-only',b'ITOP_UI_TEAM_CONFIG',b'ITOP_UI_COMPARISON_CONFIG',b'ITOP_UI_LARGE_RPC_REPORT',b'ITOP_UI_SYSTEM_THEME_CONFIG']), 'UI harness must not be packaged'
 commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+if stable:
+    # These guides are outside the 1.1.2 update allowlist. Link to the exact
+    # source revision for both shared releases and Linux-only patch releases.
+    guide=out/'LIESMICH.md'
+    text=guide.read_text()
+    for path in ('rdp/', 'TEAM-MCP.md', 'PASSWORTMANAGER.md'):
+        text=text.replace(f']({path}', f'](https://github.com/ST1CKEL/it-organizer-pro/blob/{commit}/native/{path}')
+    guide.write_text(text)
 modified=bool(subprocess.check_output(['git','status','--porcelain','--untracked-files=normal','--','native'],cwd=root,text=True).strip())
 (out/'BUILD-INFO.json').write_text(json.dumps(dict(version=sys.argv[3],codeCommit=commit,sourceModified=modified,platform='linux-x64',completionScope=sys.argv[4],embeddedRdp=rdp,**details,completePlatformAcceptance=False,publiclyPublished=False),indent=2)+'\n')
 PYINFO

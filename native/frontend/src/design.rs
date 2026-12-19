@@ -20,13 +20,17 @@ pub(super) struct Shortcut {
 
 impl Shortcut {
     pub const COMMANDS: Self = Self { letter: "P", shift: true };
+    pub const SESSIONS: Self = Self { letter: "O", shift: true };
     pub const SERVERS: Self = Self { letter: "K", shift: false };
     pub const REMOTE: Self = Self { letter: "K", shift: true };
+    #[cfg(target_os = "macos")]
+    pub const SETTINGS: Self = Self { letter: ",", shift: false };
 
     pub fn show(self, ui: &mut egui::Ui) {
         let modifier = if cfg!(target_os = "macos") { "Cmd" } else { "Strg" };
         let shift = if self.shift { " + Umschalt" } else { "" };
-        let description = format!("{modifier}{shift} + {}", self.letter);
+        let key = if self.letter == "," { "Komma" } else { self.letter };
+        let description = format!("{modifier}{shift} + {key}");
         let (rect, response) = ui.allocate_exact_size(egui::vec2(self.width(), 22.0), egui::Sense::hover());
         self.paint(ui, rect.right_center());
         response.accessible_name(&description).on_hover_text(description);

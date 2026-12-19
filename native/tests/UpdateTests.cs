@@ -75,7 +75,8 @@ internal static class UpdateTests
         var keyId = RandomNumberGenerator.GetBytes(8);
         var publicKey = Convert.ToBase64String([.. "Ed"u8, .. keyId, .. key.GeneratePublicKey().GetEncoded()]);
         var updates = new Updates(workspace, () => new HttpClient(routes, disposeHandler: false), publicKey);
-        const string version = "1.2.0";
+        var installedVersion = Version.Parse(Updates.Current);
+        var version = new Version(installedVersion.Major, installedVersion.Minor, installedVersion.Build + 1).ToString();
         var os = Updates.Os;
         var arch = Updates.Arch;
         var feed = $"https://update.kico-dev.de/v1/tauri/it-organizer-pro/{(os == "macos" ? "darwin" : os)}/{arch}/{Updates.Current}?channel=stable";
@@ -92,8 +93,8 @@ internal static class UpdateTests
             throw new Exception("Local update trusted a test issuer instead of the built-in release key");
         }
         catch (InvalidDataException) { }
-        Func<HttpResponseMessage> Offer(string address, string signature, string offered = version) =>
-            () => JsonResponse(new { version = offered, url = address, signature, notes = "Test" });
+        Func<HttpResponseMessage> Offer(string address, string signature, string? offered = null) =>
+            () => JsonResponse(new { version = offered ?? version, url = address, signature, notes = "Test" });
         Func<HttpResponseMessage> Catalog(string address, string hash) => () => JsonResponse(new {
             schemaVersion = 1, appId = "it-organizer-pro", channel = "stable", version,
             platform = os, arch, url = address, sha256 = hash, size = bytes.Length
@@ -154,6 +155,8 @@ internal static class UpdateTests
             routes.Responses[feed] = Offer(url, Sign(key, keyId, bytes, wrong));
             await Fails(() => Check(), "Paketidentität");
         }
+        routes.Responses[feed] = Offer(url, "", Updates.Current);
+        await Fails(() => Check(), "nicht neuer");
         routes.Responses[feed] = Offer(url, "", "1.0.0");
         await Fails(() => Check(), "nicht neuer");
         routes.Responses[feed] = Offer(url, "", "ungültig");

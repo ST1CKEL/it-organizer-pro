@@ -1,6 +1,4 @@
-using System.Security.Cryptography;
 using System.Text.Json;
-using Organizer.Team;
 
 namespace Organizer;
 
@@ -83,26 +81,17 @@ public sealed partial class Workspace
                     var suffix = CacheSuffix(profile);
                     if (profile.CacheHash.Length != 0 || File.Exists(TeamPath(profile.Id, suffix)))
                     {
-                        var bytes = ReadTeamFile(profile.Id, suffix);
-                        if (profile.CacheHash.Length != 0 && Convert.ToHexStringLower(SHA256.HashData(bytes)) != profile.CacheHash)
-                            throw new InvalidDataException("Die Offline-Kopie wurde verändert.");
-                        var state = JsonSerializer.Deserialize<TeamState>(bytes, TeamJson.Options)
-                            ?? throw new InvalidDataException("Die Offline-Kopie fehlt.");
-                        ValidateTeamState(profile, state);
+                        var state = ReadTeamState(profile);
                         CheckDraft(profile, state.Ciphertext);
                     }
                 }
                 if (profile.Pending is not { } pending || pending.Kind == "join") continue;
                 if (pending.Kind != "create")
                 {
-                    var bytes = ReadTeamFile(profile.Id, OutboxSuffix(pending, "base"));
-                    var original = JsonSerializer.Deserialize<TeamState>(bytes, TeamJson.Options);
-                    if (original is null || original.Revision != pending.BaseRevision)
-                        throw new InvalidDataException("Der Ausgangsstand passt nicht zum offenen Vorgang.");
-                    ValidateTeamState(profile, original);
+                    var original = ReadTeamState(profile, pending);
                     CheckDraft(profile, original.Ciphertext);
                 }
-                CheckDraft(profile, ReadTeamFile(profile.Id, OutboxSuffix(pending, "draft"), 41_000_000));
+                CheckDraft(profile, OpenTeamFile(profile, OutboxSuffix(pending, "draft")));
             }
             catch (Exception e) when (e is IOException or InvalidDataException or JsonException or InvalidOperationException or UnauthorizedAccessException)
             {

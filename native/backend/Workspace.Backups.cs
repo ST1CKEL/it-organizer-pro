@@ -22,7 +22,7 @@ public sealed partial class Workspace
     static string BackupId(Guid? profile) => profile?.ToString("N") ?? "local";
 
     internal static bool SameBackupPlan(Settings left, Settings right) =>
-        left.BackupDirectory == right.BackupDirectory && left.BackupPassphrase == right.BackupPassphrase
+        left.BackupDirectory == right.BackupDirectory
         && left.BackupRetention == right.BackupRetention && left.BackupHours == right.BackupHours;
 
     void ClearObsoleteBackupFailures(WorkspaceStore next)
@@ -79,10 +79,14 @@ public sealed partial class Workspace
             lock (gate)
             {
                 RequireBackupContext(expectedContext);
+                CheckExportPath(path);
+                // Old clients may still submit a separate password. Never create
+                // a file under a silently different password than they expect.
+                if (password.Length != 0) VerifyMaster(password);
                 profile = selectedTeam?.Profile;
                 expectedGeneration = generation;
             }
-            WriteBackup(profile, expectedGeneration, path, password);
+            WriteBackup(profile, expectedGeneration, path);
         }
     }
 
@@ -124,7 +128,7 @@ public sealed partial class Workspace
             if (generation != expectedGeneration || data is null) return;
             plan = (profile.HasValue ? data : store!.Local).Settings;
         }
-        try { WriteBackup(profile, expectedGeneration, null, null); }
+        try { WriteBackup(profile, expectedGeneration, null); }
         catch (Exception exception)
         {
             lock (gate)
@@ -137,7 +141,7 @@ public sealed partial class Workspace
         }
     }
 
-    void WriteBackup(Guid? profile, int expectedGeneration, string? path, string? password)
+    void WriteBackup(Guid? profile, int expectedGeneration, string? path)
     {
         var automatic = path is null;
         var id = BackupId(profile);
@@ -188,9 +192,18 @@ public sealed partial class Workspace
             prefix = profile.HasValue ? $"itop-auto-team-{device}-{id}-" : $"itop-auto-lokal-{device}-";
             path = Path.Combine(plan.BackupDirectory, prefix + DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfffffff")
                 + "-" + Guid.NewGuid().ToString("N") + ".itbackup");
-            password = plan.BackupPassphrase;
         }
-        CryptoStore.Export(copy, path!, password!);
+        byte[] backupKey;
+        KeyProtection slot;
+        lock (gate)
+        {
+            if (generation != expectedGeneration || data is null)
+                throw new InvalidOperationException("Der Arbeitsbereich wurde gewechselt oder gesperrt.");
+            backupKey = key!.ToArray();
+            slot = protection!;
+        }
+        try { CryptoStore.Export(copy, path!, backupKey, slot, "backup"); }
+        finally { CryptographicOperations.ZeroMemory(backupKey); }
 
         lock (gate)
         {
@@ -204,7 +217,7 @@ public sealed partial class Workspace
                 ? next.Teams.Single(team => team.Id == profile.Value).BackupSettings!
                 : next.Local.Settings;
             if (automatic && !SameBackupPlan(plan, settings))
-                return; // A new destination or passphrase still needs its first backup.
+                return; // A changed plan still needs its first backup.
             settings.LastBackupPath = path!;
             settings.LastBackup = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             if (automatic) settings.LastAutomaticBackup = settings.LastBackup;

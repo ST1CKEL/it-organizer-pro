@@ -127,18 +127,40 @@ impl App {
     }
 
     pub(super) fn approval_dialog(&mut self, ctx: &egui::Context, request: &Value) {
-        let catalog = request["kind"] == "catalog";
-        let read = request["kind"] == "read";
+        let (heading, hint, label, approve) = match request["kind"].as_str() {
+            Some("connect") => (
+                "KI möchte eine Sitzung öffnen",
+                "Prüfe Ziel und Verbindung. Die Sitzung öffnet sich nur in dieser App. Der KI-Client erhält keinen Zugriff auf die Sitzung.",
+                "Verbindung", "Sitzung einmal öffnen",
+            ),
+            Some("vault") => (
+                "KI möchte einen Zugang öffnen",
+                "Der Passwortmanager zeigt dir den Eintrag mit verborgenem Passwort. Es wird nichts kopiert oder an den KI-Client weitergegeben.",
+                "Zugang", "Im Passwortmanager öffnen",
+            ),
+            Some("vault-save") => (
+                "KI möchte einen Zugang speichern",
+                "Prüfe den Eintrag und die Änderungen. Der KI-Client erhält keine gespeicherten Werte zurück.",
+                "Vorgesehene Änderungen", "Zugang einmal speichern",
+            ),
+            Some("catalog") => (
+                "KI möchte den Bestand aktualisieren",
+                "Prüfe alle Ergänzungen und Änderungen. Diese Vorschau bleibt in der App.",
+                "Vorgesehene Änderungen", "Diese Änderungen einmal übernehmen",
+            ),
+            Some("command") => (
+                "KI möchte einen Befehl ausführen",
+                "Prüfe den vollständigen Befehl und mögliche Auswirkungen. Die Freigabe gilt genau einmal.",
+                "Angeforderter Befehl", "Diesen Befehl einmal erlauben",
+            ),
+            _ => ("Unbekannte KI-Anfrage", "Diese Anfrage kann nur abgelehnt werden.", "Anfrage", ""),
+        };
+        let finish_form = request["kind"] == "connect" && self.form.is_some();
         design::modal(ctx, "approval").show(ctx, |ui| {
             ui.set_width(design::dialog_width(ctx, 640.0));
-            design::dialog_header(ui, if read {
-                "KI möchte Daten lesen"
-            } else if catalog {
-                "KI möchte den Bestand aktualisieren"
-            } else {
-                "KI möchte einen Befehl ausführen"
-            });
+            design::dialog_header(ui, heading);
             egui::ScrollArea::vertical()
+                .id_salt(s(request, "id"))
                 .max_height((ctx.content_rect().height() - 210.0).clamp(48.0, 390.0))
                 .show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
@@ -148,28 +170,33 @@ impl App {
                         ui.weak(format!("Noch {}", remaining_time(request)));
                     });
                     ui.add(egui::Label::new(self.grant_target(request)).wrap());
-                    ui.label(if read {
-                        "Prüfe die gesamte Antwort. Nur diese Daten werden einmalig weitergegeben."
-                    } else if catalog {
-                        "Prüfe alle Ergänzungen und Änderungen (vorher / nachher). Es werden nur die angezeigten Katalogdaten lokal gespeichert. Die Bestätigung gilt genau einmal."
-                    } else {
-                        "Prüfe den vollständigen Befehl und mögliche Auswirkungen. Die Freigabe gilt genau einmal."
-                    });
+                    ui.label(hint);
                     reading_area(ui, |ui| {
-                        let label = if read { "Werkzeug und Antwort" } else if catalog { "Vorgesehene Änderungen" } else { "Angeforderter Befehl" };
                         ui.label(RichText::new(label).font(design::bold(14.0)));
                         ui.separator();
                         read_only_text(ui, label, request["command"].as_str().unwrap_or_default());
                     });
                 });
-            design::dialog_footer(ui, |ui| {
-                if ui.button("Ablehnen").clicked() {
-                    self.call("approve", json!({"id":request["id"], "allow":false}));
+            if finish_form {
+                ui.weak("Schließe zuerst das offene Formular, um die Sitzung zu starten.");
+            }
+            // Mouse-down and release must address the same request even when another expires.
+            ui.push_id(s(request, "id"), |ui| {
+                if self.busy.contains("approve") {
+                    ui.disable();
                 }
-                let approve = if read { "Diese Antwort einmal freigeben" } else if catalog { "Diese Änderungen einmal übernehmen" } else { "Diesen Befehl einmal erlauben" };
-                if ui.button(approve).clicked() {
-                    self.call("approve", json!({"id":request["id"], "allow":true}));
-                }
+                design::dialog_footer(ui, |ui| {
+                    if ui.button("Ablehnen").clicked() {
+                        self.call("approve", json!({"id":request["id"], "allow":false}));
+                    }
+                    if finish_form {
+                        if ui.button("Zurück zum Formular").clicked() {
+                            self.review_approval = None;
+                        }
+                    } else if !approve.is_empty() && ui.button(approve).clicked() {
+                        self.call("approve", json!({"id":request["id"], "allow":true}));
+                    }
+                });
             });
         });
     }

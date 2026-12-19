@@ -278,8 +278,8 @@ with tempfile.TemporaryDirectory(prefix='itop-packaged-team-rpc-') as folder:
             'history lists earlier revisions without encrypted payloads',
         )
         grant = alice.call(
-            'grant-read',
-            dict(label='Scoped read', scopes=['search'], serverId=sid, serverIds=[sid], confirmed=True),
+            'grant',
+            dict(label='Scoped connection', scopes=['connect'], serverId=sid),
         )
         alice.edit('team-restore-revision', dict(revision=source, confirmed=True))
         bob.call('team-refresh')
@@ -290,8 +290,8 @@ with tempfile.TemporaryDirectory(prefix='itop-packaged-team-rpc-') as folder:
             'restore invalidates local grants and publishes data for current members',
         )
         member_grant = bob.call(
-            'grant-read',
-            dict(label='Member read', scopes=['search'], serverId=sid, serverIds=[sid], confirmed=True),
+            'grant',
+            dict(label='Member connection', scopes=['connect'], serverId=sid),
         )
         member = next(m for m in alice.call('snapshot')['context']['members'] if m['name'] == 'Bob')
         alice.edit('team-revoke-member', dict(id=member['id'], confirmed=True))

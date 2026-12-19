@@ -11,8 +11,8 @@ public sealed class RemoteSessions(Workspace workspace) : IDisposable
     readonly Dictionary<string, (string Kind, RemoteConnection Connection)> sessions = [];
     readonly Dictionary<string, RemoteConnection> connecting = [];
 
-    public Task<object> OpenSsh(string id, int columns = 120, int rows = 36, bool parallel = false) =>
-        Open("ssh", parallel, c => c.OpenSsh(id, columns, rows));
+    public Task<object> OpenSsh(string id, int columns = 120, int rows = 36, bool parallel = false, string mcpBinding = "") =>
+        Open("ssh", parallel, c => c.OpenSsh(id, columns, rows, mcpBinding));
 
     public Task<object> OpenVnc(JsonElement a) =>
         Open("vnc", Api.B(a, "parallel"), c => c.OpenVnc(a));

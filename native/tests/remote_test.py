@@ -18,6 +18,8 @@ import threading
 import time
 
 import paramiko
+from catalog_mcp_test import Rpc as McpClient
+from catalog_mcp_test import content, pending, tool
 from cryptography.hazmat.decrepit.ciphers.algorithms import TripleDES
 from cryptography.hazmat.primitives.ciphers import Cipher, modes
 
@@ -307,6 +309,28 @@ def until(callback):
     raise AssertionError('Timed out')
 
 
+def approved_launch(rpc, server_id, protocol):
+    grant = rpc.call('grant', dict(label='Loopback launch', serverId=server_id, protocol=protocol, scopes=['connect']))
+    client = McpClient([str(BACKEND), '--mcp', grant['profile']])
+    try:
+        with concurrent.futures.ThreadPoolExecutor() as pool:
+            result = pool.submit(tool, client, 'open_connection')
+            review = pending(rpc)
+            assert review['kind'] == 'connect' and 'vnc-pass' not in review['command']
+            if protocol == 'VNC':
+                assert 'SSH-Tunnel' in review['command']
+            launch = rpc.call('approve', dict(id=review['id'], allow=True))
+            assert content(result.result(10)) == {'approved': True}
+        assert launch['serverId'] == server_id and launch['protocol'] == protocol
+        connection = rpc.call(protocol.lower() + '-open', dict(id=server_id, mcpBinding=launch['mcpBinding']))
+        assert 'error' in tool(client, protocol.lower() + '-io', dict(sessionId=connection['sessionId']))
+        print('PASS approved MCP ' + protocol + ' launch keeps session I/O local')
+        return connection
+    finally:
+        client.close()
+        rpc.call('revoke', dict(id=grant['id']))
+
+
 def create_test_vault(rpc):
     deadline = time.monotonic() + 20
     if options.desktop_lock or options.standby:
@@ -407,7 +431,7 @@ with tempfile.TemporaryDirectory(prefix='itop-remote-') as directory, tempfile.T
         pins = rpc.call('snapshot')['hostPins']
         assert [pin['algorithm'] for pin in pins] in (['rsa-sha2-512'], ['rsa-sha2-256']), pins
         print('PASS confirmed host key records its negotiated algorithm')
-        opened = rpc.call('ssh-open', dict(id=sid))
+        opened = approved_launch(rpc, sid, 'SSH')
         until(lambda: 'console-ready' in rpc.call('ssh-io')['output'])
         result = rpc.call('ssh-io', dict(input='hello\n'))
         if 'received:hello' not in result['output']:
@@ -487,7 +511,7 @@ with tempfile.TemporaryDirectory(prefix='itop-remote-') as directory, tempfile.T
                     ),
                 ),
             )
-            connection = rpc.call('vnc-open', dict(id=target_id))
+            connection = approved_launch(rpc, target_id, 'VNC')
             until(lambda: rpc.call('vnc-io', dict(sessionId=connection['sessionId'])).get('width') == 2)
             assert rpc.call('ssh-io', dict(sessionId=session))['connected']
             pointer_events = [dict(type='pointer', x=1, y=0, buttons=mask) for mask in [1, 0, 8, 0, 16, 0]]

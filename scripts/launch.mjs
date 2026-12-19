@@ -4,9 +4,13 @@ import { resolveExecutable, root } from './app-paths.mjs';
 const legacy = process.argv.includes('--tauri');
 const executable = await resolveExecutable(legacy);
 if (!executable) {
-  console.error(legacy
-    ? 'IT-Organizer Classic fehlt. Die Tauri-Ausgabe mit npm run build erstellen.'
-    : 'Das native Paket fehlt. Build und Paketpfade stehen in native/README.md. Unter Linux: bash native/scripts/build-linux.sh');
+  if (legacy) {
+    console.error('IT-Organizer Classic fehlt. Die Tauri-Ausgabe mit npm run build erstellen.');
+  } else if (process.platform === 'darwin') {
+    console.error('Das native macOS-Paket fehlt. Mit bash native/scripts/build-macos.sh erstellen. Bei eigener Ausgabe ITOP_OUTPUT_ROOT auch beim Start setzen.');
+  } else {
+    console.error('Das native Paket fehlt. Build und Paketpfade stehen in native/README.md. Unter Linux: bash native/scripts/build-linux.sh');
+  }
   process.exitCode = 1;
 } else {
   const child = spawn(executable, [], { cwd: root, stdio: 'inherit' });

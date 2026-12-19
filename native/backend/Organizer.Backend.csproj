@@ -33,13 +33,23 @@
     <SessionObserverDir>$(BaseIntermediateOutputPath)session-watch/$(Configuration)/$(RuntimeIdentifier)</SessionObserverDir>
     <SessionObserverArch Condition="'$(RuntimeIdentifier)' == 'osx-arm64'">-arch arm64</SessionObserverArch>
     <SessionObserverArch Condition="'$(RuntimeIdentifier)' == 'osx-x64'">-arch x86_64</SessionObserverArch>
+    <TouchIdArch Condition="'$(RuntimeIdentifier)' == 'osx-arm64'">arm64</TouchIdArch>
+    <TouchIdArch Condition="'$(RuntimeIdentifier)' == 'osx-x64'">x86_64</TouchIdArch>
+    <TouchIdArch Condition="'$(TouchIdArch)' == ''">`uname -m`</TouchIdArch>
   </PropertyGroup>
   <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <Content Include="$(SessionObserverDir)/libitop-touch-id.dylib" Link="libitop-touch-id.dylib" CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <Content Include="$(SessionObserverDir)/itop-device-key" Link="itop-device-key" CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <Content Include="$(SessionObserverDir)/itop-session-watch" Link="itop-session-watch" CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
+  <Target Name="BuildMacTouchId" BeforeTargets="PrepareForBuild" Condition="$([MSBuild]::IsOSPlatform('OSX'))"
+          Inputs="macos/touch-id.swift;$(MSBuildProjectFullPath)" Outputs="$(SessionObserverDir)/libitop-touch-id.dylib">
+    <MakeDir Directories="$(SessionObserverDir)" />
+    <Exec Command="xcrun swiftc -O -emit-library -target $(TouchIdArch)-apple-macosx$(MacMinimumSystemVersion) -module-name ITOPTouchID -Xlinker -install_name -Xlinker @rpath/libitop-touch-id.dylib macos/touch-id.swift -o &quot;$(SessionObserverDir)/libitop-touch-id.dylib&quot;" />
+  </Target>
   <Target Name="BuildMacSessionObserver" BeforeTargets="PrepareForBuild" Condition="$([MSBuild]::IsOSPlatform('OSX'))"
           Inputs="macos/session-watch.m;macos/device-key.m;$(MSBuildProjectFullPath)" Outputs="$(SessionObserverDir)/itop-session-watch;$(SessionObserverDir)/itop-device-key">
     <MakeDir Directories="$(SessionObserverDir)" />

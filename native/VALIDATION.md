@@ -1,5 +1,25 @@
 # Prüfstand – native Ausgaben
 
+## Tresor, Komplettsicherungen und MCP am 19. Dezember 2026
+
+Lokale Entwicklungsvorschau für macOS ARM64. Die Prüfungen verwenden künstliche Daten und temporäre Verzeichnisse.
+
+- Die Backend-Tests prüfen die Umstellung von PBKDF2 auf Argon2id, den zufälligen Datenschlüssel, die Authentifizierung der Datei und des verschlüsselten Schlüssels, lokale Wartezeiten, Passwortwechsel sowie die Wiederherstellung auf einem leeren Zielgerät. Eine alte Sicherung bleibt beim Öffnen unverändert.
+- 131 native Teamprüfungen und 19 Vergleichsprüfungen bestanden. Sie umfassen verschlüsselte Teamdateien, vertauschte Dateien, Wiederherstellung mit Vorgängerkopie sowie unabhängige Sicherungspläne unter dem Masterpasswort. Die Linux-spezifische TLS-Prüfung ist auf macOS ausgenommen.
+- 149 Oberflächentests liefen jeweils mit und ohne das Merkmal `ui-test`. Hinzu kommen sechs Rust-Tests des Migrationsmoduls.
+- Die MCP-Tests verwenden echte lokale Prozesse und temporäre Freigaben. Sie prüfen abgewiesene Leseoperationen, Einzelbestätigung, Widerruf, geänderte Ziele, verborgene Befehlsausgabe und lokale Passworterzeugung. SSH und VNC liefen gegen lokale Testgegenstellen. Bei RDP wurden Startanforderung und Zielprüfung getestet. Eine Live-Anmeldung an einem Windows-Server und eine Entsperrung mit echtem Fingerabdruck stehen für diesen Stand aus.
+
+## macOS 1.1.10 auf Apple Silicon am 18. Dezember 2026
+
+Lokale Entwicklungsvorschau auf Basis von `efd8f91`, getestet unter macOS 27.2.1 auf ARM64. Der Build verwendete .NET SDK 10.0.402, Rust 1.98.1 und Python 3.12.16. Die installierte App und der persönliche Arbeitsbereich blieben unverändert.
+
+- Die Backend-Suite einschließlich Geräteentsperrung mit Testanbieter sowie der gesonderte RDP-Test für verzögerte Anmeldungen bestanden. 148 Frontend-Tests und sechs Migrationstests waren erfolgreich. Elf ausgewählte grafische Szenarien prüften unter anderem kleine Fenster, die RDP-Schnellverbindung, Sicherheitseinstellungen, Sperrbildschirm und Tastaturabläufe.
+- Das Paket ließ sich mit und ohne integriertes RDP bauen und ad hoc signieren. Die Pakettests verwendeten temporäre Arbeitsbereiche für Teamidentität, Schlüssel, Sicherung, Sperren, erneutes Öffnen und Sitzungsnamen. Beim portablen Paket bestanden zusätzlich der Import einer Classic-Testsicherung sowie die lokalen SSH-, VNC- und MCP-Tests.
+- Das [portable RDP-Modul](rdp/README.md#macos) bestand die vier Gateway-Tests mit In-Memory-Verbindungen und 16 lokale TLS-Fälle. Eine angepasste FreeRDP-Beispielgegenstelle auf `127.0.0.1` prüfte mit einem Wegwerfkonto die NLA-Anmeldung und die Ablehnung eines falschen Passworts. Bei Anforderung von einem und zwei Monitoren wurden synthetische Vollbilder mit 1280 × 720 Pixeln, Teilbilder mit 32 × 32 Pixeln, Mausbewegung, Tastendruck und Loslassen sowie das reguläre Trennen geprüft.
+- Die Touch-ID-Erweiterung erkannte den Sensor und die Secure Enclave ohne Anmeldedialog. Der Zugriff auf einen temporären biometrisch gebundenen Schlüssel scheiterte bei gesperrter Interaktion wie erwartet. Ein separater Testschlüssel bestätigte die Ver- und Entschlüsselung mit CryptoKit HPKE und die Ablehnung einer falschen Bindungs-ID. Tests mit einem simulierten Anbieter prüften die ausdrückliche Einrichtung, Abbruch, bestehende Bindung und Entsperrung mit Passphrase.
+- Neun isolierte Tests des Sperrbildschirms mit temporären Tresoren und simulierter Touch-ID-Bestätigung prüften die Auswahl vor und nach der Passworteingabe, Maus und Tastatur, den zweiten Versuch nach einer falschen Passphrase, beide Abbruchwege, den normalen Login und die sichtbare Fehlermeldung bei abgelehnter Bestätigung.
+- Eine Entsperrung mit echtem Fingerabdruck, ein Intel-Mac, reale Mehrmonitor-Hardware und eine Verbindung zu Windows Server über RD-Gateway mit MFA waren nicht Teil der Prüfung. Die Vorschau wurde weder notarisiert noch veröffentlicht.
+
 ## Linux 1.1.11 am 18. Dezember 2026
 
 Das signierte [Linux-x64-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.11-linux) aus [be9354d](https://github.com/ST1CKEL/it-organizer-pro/tree/be9354d71e77e636656572c5a49f6b3ce93a0964) umfasst 57.376.269 Bytes. Die SHA-256-Prüfsumme lautet `f5a26f1e06ac851706e350eedeea0fd35eb835a8d27cb645cc719a98db517b5c`.

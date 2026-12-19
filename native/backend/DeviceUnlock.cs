@@ -31,8 +31,8 @@ public sealed partial class Workspace
     }
 
     // Only the wrapping key goes to the platform service. Neither the passphrase
-    // nor the derived vault key is a credential entry, process argument or RPC result.
-    internal async Task ConfigureDevice(string password, bool enable)
+    // nor the random vault key is a credential entry, process argument or RPC result.
+    internal async Task ConfigureDevice(string password, bool enable, bool onlyIfMissing = false)
     {
         if (!await deviceOperation.WaitAsync(0)) throw new InvalidOperationException("Geräteprüfung läuft.");
         var wrapping = RandomNumberGenerator.GetBytes(32);
@@ -42,19 +42,16 @@ public sealed partial class Workspace
         {
             Ticket? old = null;
             int start;
+            KeyProtection slot;
             lock (gate)
             {
                 Require();
                 start = generation;
-                var check = CryptoStore.Derive(password, salt!, iterations);
-                try
-                {
-                    if (!CryptographicOperations.FixedTimeEquals(check, key!))
-                        throw new InvalidDataException("Master-Passphrase stimmt nicht.");
-                }
-                finally { CryptographicOperations.ZeroMemory(check); }
+                VerifyMaster(password);
+                slot = protection!;
                 if (File.Exists(DeviceFile))
                 {
+                    if (onlyIfMissing) throw new InvalidOperationException("Geräteentsperrung ist bereits eingerichtet.");
                     try { old = ReadTicket(); } catch (Exception) when (!enable) { }
                 }
                 if (!enable) File.Delete(DeviceFile);
@@ -66,8 +63,8 @@ public sealed partial class Workspace
                 lock (gate)
                 {
                     Require();
-                    if (generation != start) throw new InvalidOperationException("APP_CONTEXT_CHANGED");
-                    var ticket = new Ticket(id, salt!, RandomNumberGenerator.GetBytes(12), new byte[32], new byte[16], blob);
+                    if (generation != start || protection != slot) throw new InvalidOperationException("APP_CONTEXT_CHANGED");
+                    var ticket = new Ticket(id, slot.Salt, RandomNumberGenerator.GetBytes(12), new byte[32], new byte[16], blob);
                     using var cipher = new AesGcm(wrapping, 16);
                     cipher.Encrypt(ticket.Nonce, key!, ticket.Ciphertext, ticket.Tag, ticket.Salt);
                     CryptoStore.WriteAtomic(DeviceFile, JsonSerializer.SerializeToUtf8Bytes(ticket, Json.Options));
@@ -136,17 +133,64 @@ internal sealed partial class PlatformKeys : IDeviceKeys
     const string Action = "de.stickelbroeck.it-organizer.unlock";
     const string SecretTool = "/usr/bin/secret-tool";
     static string MacHelper => Path.Combine(AppContext.BaseDirectory, "itop-device-key");
+    static readonly MacDeviceProbe Mac = new(MacHelper);
     internal static string Name => OperatingSystem.IsWindows() ? "Windows Hello" : OperatingSystem.IsMacOS() ? "Touch ID" : "Linux-Systemanmeldung";
     internal static bool Available => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)
-        || OperatingSystem.IsMacOS() && File.Exists(MacHelper)
+        || OperatingSystem.IsMacOS() && (MacTouchId.Available || Mac.Current.TouchId)
         || OperatingSystem.IsLinux() && File.Exists(SecretTool) && File.Exists("/usr/bin/pkcheck")
             && File.Exists("/usr/share/polkit-1/actions/" + Action + ".policy")
             && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS"));
+
+    // Status is polled every two seconds. Cache missing signature entitlements for
+    // this process, but allow recovery after a temporary biometric lockout.
+    internal sealed class MacDeviceProbe(string helper)
+    {
+        readonly Lock gate = new();
+        long refreshAt;
+        (bool Keychain, bool TouchId) status;
+
+        internal (bool Keychain, bool TouchId) Current
+        {
+            get
+            {
+                lock (gate)
+                {
+                    if (Environment.TickCount64 < refreshAt) return status;
+                    var code = Probe();
+                    refreshAt = code == 10 ? long.MaxValue : Environment.TickCount64 + 30_000;
+                    status = (code is 0 or 2, code == 0);
+                    return status;
+                }
+            }
+        }
+
+        int Probe()
+        {
+            if (!File.Exists(helper)) return -1;
+            try
+            {
+                using var child = Process.Start(new ProcessStartInfo(helper, "probe")
+                {
+                    UseShellExecute = false, RedirectStandardInput = true,
+                    RedirectStandardOutput = true, RedirectStandardError = true,
+                });
+                if (child is null) return -1;
+                child.StandardInput.Close();
+                if (child.WaitForExit(1000)) return child.ExitCode;
+                child.Kill();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            return -1;
+        }
+    }
 
     public async Task<byte[]> Save(Guid id, byte[] wrappingKey)
     {
         EnsureAvailable();
         if (OperatingSystem.IsWindows()) return await Task.Run(() => Windows(wrappingKey, true));
+        if (OperatingSystem.IsMacOS() && MacTouchId.Available)
+            return await MacTouchId.Protect(id, wrappingKey);
         await Unix("store", id, wrappingKey);
         return [];
     }
@@ -154,11 +198,16 @@ internal sealed partial class PlatformKeys : IDeviceKeys
     {
         EnsureAvailable();
         if (OperatingSystem.IsWindows()) return await Task.Run(() => Windows(protectedData, false));
+        // Existing keychain tickets have no embedded device binding.
+        if (OperatingSystem.IsMacOS() && protectedData.Length > 0)
+            return await MacTouchId.Unprotect(id, protectedData);
         return await Unix("lookup", id, null);
     }
     public async Task Delete(Guid id)
     {
-        if (!OperatingSystem.IsWindows() && Available) await Unix("clear", id, null);
+        // Removing the binding is still possible when the sensor is unavailable.
+        if (OperatingSystem.IsMacOS() ? Mac.Current.Keychain : OperatingSystem.IsLinux() && Available)
+            await Unix("clear", id, null);
     }
     static void EnsureAvailable()
     {

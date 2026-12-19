@@ -324,9 +324,9 @@ public static class WorkspaceFeatureTests
                 "server import remaps saved VNC credential atomically"
             );
             var backup = Path.Combine(root, "all.itbackup");
-            await Call("backup", new { path = backup, password = "backup-passphrase" });
+            await Call("backup", new { path = backup });
             var backupEnvelope = CryptoStore.Read(backup);
-            var backupKey = CryptoStore.Derive("backup-passphrase", backupEnvelope.Salt);
+            var backupKey = CryptoStore.Derive("feature-master-passphrase", backupEnvelope);
             var restored = CryptoStore.Decrypt(backupEnvelope, backupKey);
             CryptographicOperations.ZeroMemory(backupKey);
             Check(restored.Settings.TabLabels is null && Labels().Single() == first,
@@ -351,17 +351,15 @@ public static class WorkspaceFeatureTests
                 workspace.Clone().Templates.Single().Vnc is null,
                 "templates exclude VNC identities and credential references"
             );
-            // Create an actual encrypted native v1 file; unlock must not write it.
+            // The converted checkpoint must preserve the old data without the old KDF.
             using var old = new Workspace(Path.Combine(root, "v1"));
-            var salt = RandomNumberGenerator.GetBytes(32);
-            var oldKey = CryptoStore.Derive("old-version-passphrase", salt);
-            var bytes = CryptoStore.Encrypt(new WorkspaceData { Version = 1 }, oldKey, salt);
-            CryptoStore.WriteAtomic(old.FilePath, bytes);
-            old.Unlock("old-version-passphrase", false);
-            Check(
-                File.ReadAllBytes(old.FilePath).SequenceEqual(bytes),
-                "v1 unlock migrates in memory without writing"
-            );
+            const string original = "old-version-passphrase";
+            CryptoStore.WriteAtomic(old.FilePath, KeyDerivationTests.Legacy(new WorkspaceData { Version = 1 }, original));
+            old.Unlock(original, false);
+            var checkpoint = old.FilePath + ".pre-v2";
+            var bytes = File.ReadAllBytes(checkpoint);
+            Check(CryptoStore.Read(checkpoint).Version == 2 && CryptoStore.Read(old.FilePath).Version == 2,
+                "v1 unlock protects the initial checkpoint and vault with the new KDF");
             old.Change(d =>
             {
                 d.Servers.Add(new Server { Name = "Upgraded", Host = "192.0.2.1" });
@@ -383,12 +381,11 @@ public static class WorkspaceFeatureTests
             );
             old.ChangePassword("old-version-passphrase", "new-version-passphrase");
             var envelope = CryptoStore.Read(old.FilePath + ".pre-v2");
-            var newKey = CryptoStore.Derive("new-version-passphrase", envelope.Salt);
+            var newKey = CryptoStore.Derive("new-version-passphrase", envelope);
             Check(
                 CryptoStore.Decrypt(envelope, newKey).Servers.Count == 0,
                 "passphrase change also rekeys upgrade checkpoint"
             );
-            CryptographicOperations.ZeroMemory(oldKey);
             CryptographicOperations.ZeroMemory(newKey);
             Console.WriteLine($"{checks} workspace feature checks passed.");
         }

@@ -27,6 +27,18 @@ fn secondary_action(ui: &mut egui::Ui, text: &str) -> egui::Response {
     ui.add(egui::Button::new(text).frame_when_inactive(false).wrap())
 }
 
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn consume_shortcut(events: &mut Vec<egui::Event>) -> bool {
+    let before = events.len();
+    events.retain(|event| {
+        !matches!(event,
+            egui::Event::Key { key: egui::Key::Comma, pressed: true, repeat: false, modifiers, .. }
+            if modifiers.matches_exact(egui::Modifiers::MAC_CMD)
+        )
+    });
+    before != events.len()
+}
+
 impl App {
     pub(super) fn settings(&mut self, ui: &mut egui::Ui) {
         ui.set_max_width(ui.available_width().min(1040.0));
@@ -139,8 +151,11 @@ impl App {
         use design::Shortcut;
         for (label, shortcut) in [
             ("Befehlsübersicht", Shortcut::COMMANDS),
+            ("Sitzungen", Shortcut::SESSIONS),
             ("Serversuche", Shortcut::SERVERS),
             ("Suche in SSH, VNC und RDP", Shortcut::REMOTE),
+            #[cfg(target_os = "macos")]
+            ("Einstellungen", Shortcut::SETTINGS),
         ] {
             if ui.available_width() >= 264.0 {
                 ui.horizontal(|ui| {
@@ -163,7 +178,7 @@ impl App {
         let workspace_id = s(&self.snapshot["context"], "id");
         design::section_heading(ui, Icon::Shield, "Bestand sichern");
         ui.weak(&workspace_name);
-        ui.label("Die Sicherung enthält Server, Schlüssel, Zugänge, Dokumentation, Anhänge und Protokolle. KI-Freigaben werden nicht übertragen.");
+        ui.label("Die Sicherung enthält Server, Schlüssel, Zugänge, Dokumentation, Anhänge und Protokolle. KI-Freigaben werden nicht übertragen. Zum Öffnen brauchst du die Master-Passphrase vom Zeitpunkt der Sicherung.");
         ui.add_space(4.0);
         if design::primary_icon(ui, Icon::Plus, "Sicherung erstellen").clicked() {
             self.file_form(
@@ -255,12 +270,6 @@ impl App {
                 "Sicherungsverzeichnis (leer = deaktiviert)",
                 Kind::Text,
             )
-            .field(
-                "backupPassphrase",
-                "Sicherungs-Passphrase (leer = beibehalten)",
-                "",
-                Kind::Password,
-            )
             .input(
                 "backupHours",
                 "Sicherungsintervall in Stunden",
@@ -273,7 +282,7 @@ impl App {
             );
             self.form = Some(f.args(json!({"backupContext":workspace_id})));
         }
-        ui.weak("Der Plan läuft, solange der Tresor entsperrt ist.");
+        ui.weak("Der Plan läuft bei entsperrtem Tresor. Jede neue Sicherung verwendet die aktuelle Master-Passphrase.");
     }
 
     pub(super) fn previous_backup_form(&mut self) {
@@ -319,7 +328,7 @@ impl App {
                         .field("current", "Bisherige Passphrase", "", Kind::Password)
                         .field(
                             "password",
-                            "Neue Passphrase (mindestens 12 Zeichen)",
+                            "Neue Passphrase (mindestens 15 Zeichen, nur hier verwenden)",
                             "",
                             Kind::Password,
                         ),
@@ -332,7 +341,14 @@ impl App {
         if !name.is_empty() {
             ui.add_space(10.0);
             ui.strong(format!("Geräteentsperrung · {name}"));
-            ui.weak("Optional für dieses Benutzerkonto. Der Systemschlüsselbund schützt einen zusätzlichen Schlüssel. Die Master-Passphrase bleibt gültig und wird nach einer Änderung erneut benötigt.");
+            if cfg!(target_os = "macos") {
+                if device["available"] != true {
+                    ui.label("Touch ID ist derzeit nicht verfügbar. Prüfe in den Systemeinstellungen, ob ein Fingerabdruck eingerichtet ist.");
+                }
+                ui.weak("Die Secure Enclave schützt den zusätzlichen Schlüssel auf diesem Mac. Änderst du die gespeicherten Fingerabdrücke, musst du Touch ID für die App neu einrichten. Deine Master-Passphrase bleibt gültig.");
+            } else {
+                ui.weak("Optional für dieses Benutzerkonto. Der Systemschlüsselbund schützt einen zusätzlichen Schlüssel. Die Master-Passphrase bleibt gültig und wird nach einer Änderung erneut benötigt.");
+            }
             if cfg!(target_os = "linux") && device["available"] != true {
                 ui.label("Erfordert Secret Service, secret-tool und die mitgelieferte Polkit-Richtlinie. Einrichtung siehe LIESMICH.");
             }
@@ -358,12 +374,8 @@ impl App {
     }
 
     fn catalog_access(&mut self, ui: &mut egui::Ui) {
-        design::section_heading(ui, Icon::Shield, "Bestandsverwaltung per MCP");
-        ui.label("Ein freigegebener KI-Client kann Server, öffentliche Schlüsselzuordnungen und Notizen für diesen Bestand vorschlagen. Jeden Import bestätigst du in einer Vorschau.");
-        ui.add_space(4.0);
-        if ui.button("Bestandsverwaltung per MCP freigeben").clicked() {
-            self.grant_catalog();
-        }
+        design::section_heading(ui, Icon::Shield, "KI-Freigaben per MCP");
+        self.mcp_workspace_grants(ui);
         if ui.link("Alle KI-Freigaben ansehen").clicked() {
             self.section = Section::AllAi;
         }
@@ -455,5 +467,37 @@ impl App {
                 ui.label(s(update, "message"));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_consumes_only_a_fresh_command_comma() {
+        use egui::Modifiers;
+        let comma = |modifiers, pressed, repeat| egui::Event::Key {
+            key: egui::Key::Comma,
+            physical_key: None,
+            pressed,
+            repeat,
+            modifiers,
+        };
+        let cmd = Modifiers::MAC_CMD | Modifiers::COMMAND;
+        let other = vec![
+            comma(Modifiers::NONE, true, false),
+            comma(Modifiers::CTRL, true, false),
+            comma(cmd | Modifiers::CTRL, true, false),
+            comma(cmd | Modifiers::ALT, true, false),
+            comma(cmd | Modifiers::SHIFT, true, false),
+            comma(cmd, true, true),
+            comma(cmd, false, false),
+        ];
+        let mut events = other.clone();
+        events.insert(0, comma(cmd, true, false));
+        assert!(consume_shortcut(&mut events));
+        assert_eq!(events, other);
+        assert!(!consume_shortcut(&mut events));
     }
 }

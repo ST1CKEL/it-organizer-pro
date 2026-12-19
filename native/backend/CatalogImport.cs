@@ -19,8 +19,8 @@ public sealed class CatalogKey
 public sealed class CatalogServer
 {
     public string Id { get; set; } = "";
-    public string Name { get; set; } = "";
-    public string Host { get; set; } = "";
+    public string? Name { get; set; }
+    public string? Host { get; set; }
     public int? Port { get; set; }
     public string? User { get; set; }
     public string? Protocol { get; set; }
@@ -49,6 +49,11 @@ public sealed class CatalogImport(Workspace workspace)
 {
     readonly ConcurrentDictionary<string, CatalogPlan> previews = new();
     public void Clear() => previews.Clear();
+    public void Expire()
+    {
+        foreach (var p in previews.Where(p => p.Value.Expires <= Environment.TickCount64))
+            previews.TryRemove(p.Key, out _);
+    }
     public void Revoke(string grantId)
     {
         foreach (var entry in previews.Where(p => p.Value.GrantId == grantId))
@@ -56,7 +61,7 @@ public sealed class CatalogImport(Workspace workspace)
     }
     public static string Revision(WorkspaceData d) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Json.Write(new { d.Servers, d.Keys }))));
-    public static object Metadata(Server s) => new
+    static object Metadata(Server s) => new
     {
         s.Id,
         s.Name,
@@ -78,31 +83,13 @@ public sealed class CatalogImport(Workspace workspace)
         s.Source,
         notes = s.Notes.Select(n => new { n.Id, n.Title, n.Text, n.Source, n.Archived }),
     };
-    public object List(int offset)
-    {
-        if (offset < 0) throw new InvalidDataException("Ungültiger Seitenbeginn.");
-        return workspace.Read(d => (object)new
-        {
-            servers = d.Servers.Skip(offset).Take(100).Select(s => new
-            { s.Id, s.Name, s.Host, s.Port, s.User, s.Protocol, s.Project, s.KeyId, s.Archived }),
-            keys = d.Keys.Skip(offset).Take(100).Select(k => new
-            { k.Id, k.Name, k.Fingerprint, k.Type, k.Archived }),
-            serverCount = d.Servers.Count,
-            keyCount = d.Keys.Count,
-            nextOffset = offset + 100,
-        });
-    }
-    public object Get(string id) => workspace.Read(d => Metadata(
-        d.Servers.SingleOrDefault(s => s.Id == id)
-        ?? throw new InvalidDataException("Server wurde nicht gefunden.")));
     public object Preview(GrantRecord grant, JsonElement args)
     {
         var input = args.GetProperty("batch");
         if (Encoding.UTF8.GetByteCount(input.GetRawText()) > 60000)
             throw new InvalidDataException("Import höchstens 60 KB; Bestand in kleinere Pakete aufteilen.");
         var batch = Json.Read<CatalogBatch>(input.GetRawText());
-        foreach (var p in previews.Where(p => p.Value.Expires <= Environment.TickCount64))
-            previews.TryRemove(p.Key, out _);
+        Expire();
         if (previews.Count >= 20) throw new InvalidOperationException("Zu viele Importvorschauen.");
         var current = workspace.Clone();
         var draft = Json.Clone(current);
@@ -114,7 +101,9 @@ public sealed class CatalogImport(Workspace workspace)
         var id = Guid.NewGuid().ToString("N");
         previews[id] = new(grant.Id, grant.Generation, Environment.TickCount64 + 300000,
             Revision(current), batch, display);
-        return new { previewId = id, expiresInSeconds = 300, changes };
+        // "changes" contains existing server data. Only the native approval dialog
+        // may see the diff, even when the caller supplied a matching ID.
+        return new { previewId = id, expiresInSeconds = 300 };
     }
     public CatalogPlan Take(GrantRecord grant, string id)
     {
@@ -125,19 +114,20 @@ public sealed class CatalogImport(Workspace workspace)
             throw new InvalidOperationException("Importvorschau ist abgelaufen oder bereits verwendet.");
         return plan;
     }
-    public object Apply(CatalogPlan plan, Func<bool> authorized) => workspace.Change(d =>
+    public List<string> Apply(CatalogPlan plan, Func<bool> authorized) => workspace.Change(d =>
     {
         if (!authorized() || workspace.Generation != plan.Generation)
             throw new InvalidOperationException("Freigabe wurde widerrufen.");
         if (Revision(d) != plan.Revision)
             throw new InvalidOperationException("Bestand wurde geändert. Neue Importvorschau erforderlich.");
-        var changes = Merge(d, plan.Batch);
+        var changed = new List<string>();
+        Merge(d, plan.Batch, changed);
         d.Audit.Add(new(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "", "MCP-Bestandsimport",
             "catalog_apply_import", "completed", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(plan.Display)))));
         if (d.Audit.Count > 20000) d.Audit.RemoveRange(0, d.Audit.Count - 20000);
-        return (object)new { saved = true, changes };
+        return changed;
     });
-    static object Merge(WorkspaceData d, CatalogBatch batch)
+    static object Merge(WorkspaceData d, CatalogBatch batch, List<string>? changed = null)
     {
         if (batch.Servers is null || batch.Keys is null || batch.Servers.Count > 100 || batch.Keys.Count > 100)
             throw new InvalidDataException("Höchstens 100 Server und 100 öffentliche Schlüssel pro Import.");
@@ -176,30 +166,40 @@ public sealed class CatalogImport(Workspace workspace)
             keyMap[k.Id] = existing.Id;
         }
         var serverChanges = new List<object>();
-        var targets = new HashSet<string>();
         foreach (var input in batch.Servers)
         {
-            Validation.Text(input.Name, 100, "Servername", true);
-            Validation.Text(input.Host, 255, "Adresse", true);
             if (input.Notes is null || input.Notes.Count > 100)
                 throw new InvalidDataException("Höchstens 100 Notizen pro Server.");
             Unique(input.Notes.Select(n => n.Id));
-            var matches = d.Servers.Where(s => s.Id == input.Id
-                || s.Name.Equals(input.Name, StringComparison.OrdinalIgnoreCase)
-                || (s.Host.Equals(input.Host, StringComparison.OrdinalIgnoreCase)
-                    && s.Port == (input.Port ?? Server.DefaultPort(input.Protocol)) && s.User == (input.User ?? "")
-                    && s.Protocol == (input.Protocol ?? "SSH"))).ToList();
-            if (matches.Count > 1) throw new InvalidDataException("Serverzuordnung mehrdeutig: " + input.Name);
-            var s = matches.SingleOrDefault();
-            if (s?.Archived == true) throw new InvalidDataException("Archivierten Server zuerst in der App prüfen: " + input.Name);
+            // Never infer an update target from a name or endpoint. A caller can
+            // patch metadata by ID without being given the current values.
+            var s = d.Servers.SingleOrDefault(s => s.Id == input.Id);
             var added = s is null;
+            if (added && (d.Credentials.Any(c => c.AssignedTo(input.Id))
+                || d.Servers.Any(other => other.Vnc?.GatewayId == input.Id)))
+                throw new InvalidDataException("Bestehende Zuordnung zuerst in der App prüfen.");
             s ??= new Server { Id = input.Id };
-            if (!targets.Add(s.Id)) throw new InvalidDataException("Mehrere Importeinträge betreffen denselben Server.");
             var before = Metadata(Json.Clone(s));
-            s.Name = input.Name; s.Host = input.Host;
-            if (input.Port is { } port) s.Port = port;
-            if (input.User is { } user) s.User = user;
-            if (input.Protocol is { } protocol) s.Protocol = protocol;
+            if (added)
+            {
+                s.Host = input.Host ?? "";
+                if (input.Port is { } port) s.Port = port;
+                if (input.User is { } user) s.User = user;
+                if (input.Protocol is { } protocol) s.Protocol = protocol;
+            }
+            // Reject supplied binding fields even if equal: a successful preview
+            // must never confirm a guessed hostname, user or key assignment.
+            else if (s.Archived || input.Host is not null || input.Port is not null || input.User is not null
+                || input.Protocol is not null || input.KeyId is not null)
+                throw new InvalidDataException("Archiv und Verbindungsziel nur in der App ändern.");
+            if (input.Name is { } name)
+            {
+                if (d.Servers.Any(other => other.Id != s.Id && other.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidDataException("Servername ist bereits vergeben.");
+                s.Name = name;
+            }
+            Validation.Text(s.Name, 100, "Servername", true);
+            Validation.Text(s.Host, 255, "Adresse", true);
             if (input.Project is { } project) s.Project = project;
             if (input.Environment is { } environment) s.Environment = environment;
             if (input.Os is { } os) s.Os = os;
@@ -216,7 +216,10 @@ public sealed class CatalogImport(Workspace workspace)
             if (input.KeyId is { } keyId)
             {
                 if (keyId.Length == 0) throw new InvalidDataException("Schlüsselzuordnungen werden per Import nicht gelöscht.");
-                s.KeyId = keyMap.GetValueOrDefault(keyId, keyId);
+                var resolved = keyMap.GetValueOrDefault(keyId, keyId);
+                if (d.PrivateKeys.ContainsKey(resolved))
+                    throw new InvalidDataException("Private Schlüssel nur in der App zuordnen.");
+                s.KeyId = resolved;
             }
             foreach (var note in input.Notes)
             {
@@ -234,6 +237,7 @@ public sealed class CatalogImport(Workspace workspace)
             var after = Metadata(s);
             if (added || Json.Write(before) != Json.Write(after))
             {
+                changed?.Add(s.Id);
                 s.History.Add(new("MCP-Bestandsimport: Metadaten und Dokumentation übernommen", DateTime.Today.ToString("yyyy-MM-dd")));
                 serverChanges.Add(new { action = added ? "add" : "update", before = added ? null : before, after });
             }

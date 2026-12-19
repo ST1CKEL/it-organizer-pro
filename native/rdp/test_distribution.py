@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from check_distribution import OPENSSL_SUPPORT_END, OPENSSL_VERSION, WINDOWS_DLL_HASHES, audit, digest
+from check_distribution import OPENSSL_SUPPORT_END, OPENSSL_VERSION, WINDOWS_DLL_HASHES, audit, audit_macos, digest
 
 
 class DistributionTests(unittest.TestCase):
@@ -30,6 +30,36 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(audit(worker)['problems'], [])
         self.stage('libwinpr3.so.3')
         self.assertIn('Unexpected library', audit(worker)['problems'][0])
+
+    def test_portable_mac_requires_target_arch_system_imports_and_notices(self):
+        worker = self.root / 'Contents/MacOS/itop-rdp'
+        worker.parent.mkdir(parents=True)
+        worker.write_bytes(b'FreeRDP/3.34.2\0OpenSSL 3.5.10 release')
+        worker.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, 'executable'):
+            audit_macos(worker, 'macos-arm64')
+        worker.chmod(0o755)
+        notices = self.root / 'Contents/Resources/licenses/RDP-NOTICES.txt'
+        notices.parent.mkdir(parents=True)
+        notices.write_text('reviewed test notices')
+        libraries = 'itop-rdp:\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1.0.0)\n'
+        self.enterContext(patch('check_distribution.MACOS_NOTICES_HASH', digest(notices)))
+
+        def verify(arch='arm64', imports=libraries, platform='macos-arm64'):
+            with patch('subprocess.check_output', side_effect=[arch + '\n', imports]):
+                return audit_macos(worker, platform)['problems']
+
+        self.assertFalse(verify())
+        self.assertFalse(verify(arch='x86_64', platform='macos-x64'))
+        self.assertTrue(verify(arch='x86_64'))
+        self.assertTrue(verify(imports=libraries + '\t/opt/homebrew/lib/libssl.dylib\n'))
+        self.assertTrue(verify(imports=libraries + '\t@rpath/libfreerdp3.dylib\n'))
+        with patch('check_distribution.GATEWAY_PATCH_HASH', '0' * 64):
+            self.assertIn('patch', verify()[0])
+        notices.unlink()
+        self.assertIn('notices', verify()[0])
+        worker.write_bytes(b'FreeRDP/3.34.2')
+        self.assertIn('version', verify()[-1])
 
     def test_linux_stable_requires_patch_notices_and_no_dynamic_freerdp(self):
         worker = self.stage('itop-rdp', 'libc.so.6', 'libm.so.6', 'libssl.so.3', 'libcrypto.so.3', 'libz.so.1')

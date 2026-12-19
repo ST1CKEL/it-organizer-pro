@@ -19,7 +19,7 @@ Die Zuordnung eines Zugangskontos zu bestimmten Servern steuert, wo du es auswä
 3. Trage das Geheimnis ein oder öffne **Passwort erzeugen**. Die Voreinstellung erzeugt 24 Zeichen. Für klassisches VNC gibt es einen Modus mit acht ASCII-Zeichen.
 4. Speichere den Zugang. Änderungen im Passwortmanager wirken nur auf den Tresor. Ändere das Passwort auch beim jeweiligen Dienst.
 
-Unter **Kopieren** kannst du das Konto oder das Geheimnis direkt übernehmen. Ein Klick auf die Bezeichnung öffnet die Details. Ein angezeigtes Passwort verschwindet nach 15 Sekunden. Die App versucht, kopierte Geheimnisse nach 30 Sekunden aus der Zwischenablage zu löschen, sofern der Inhalt noch unverändert ist. Ein systemweiter Zwischenablageverlauf kann Kopien behalten.
+Unter **Kopieren** kannst du das Konto oder das Geheimnis direkt übernehmen. Ein Klick auf die Bezeichnung öffnet die Details. Ein angezeigtes Passwort verschwindet nach 15 Sekunden. Die App versucht, kopierte Geheimnisse nach 30 Sekunden aus der Zwischenablage zu löschen, sofern der Inhalt noch unverändert ist. Auf dem Mac markiert die App kopierte Geheimnisse als vertraulich. Ein Zwischenablageverlauf kann trotzdem Kopien behalten, wenn er diese Markierung ignoriert.
 
 Beim Bearbeiten lässt du das Passwortfeld leer, um den bisherigen Wert zu behalten.
 
@@ -94,6 +94,10 @@ Gleiche Einträge mit identischer Bezeichnung, Konto, Webadresse, Passwort und T
 
 Die App übernimmt von gültigen Webadressen nur Schema, Host und gegebenenfalls Port. Pfade und Abfrageparameter können Geheimnisse enthalten. Notizen, Passkeys, Anhänge, Karten und fremde Passwortverläufe werden ausgelassen. Einträge ohne lesbares Passwort können nicht importiert werden. Verschlüsselte Datenbanken wie KDBX, verschlüsselte Bitwarden-Exporte und proprietäre RDM-Geheimnisse erfordern einen passenden Export im Quellprogramm.
 
+## Aktionen über MCP
+
+Unter **Einstellungen → Sicherheit → Passwortmanager per MCP freigeben** erlaubst du einem Client, das Öffnen, Anlegen und Bearbeiten von Zugängen anzufragen. Bestätige jeden Vorgang in der App. Beim Öffnen wird nur der Eintrag ausgewählt. Passwörter, Verlauf, TOTP-Codes und Kontodaten gibt die App nicht an MCP zurück. Lasse neue Passwörter mit `generate: true` lokal erzeugen. [MCP-Freigaben](TEAM-MCP.md)
+
 ## Sicherung und Weitergabe
 
-Verwende für eine vollständige Wiederherstellung die verschlüsselte Sicherung des jeweiligen Arbeitsbereichs. Ein einzelnes Serverpaket mit privaten Daten übernimmt nur die direkt zugeordneten aktuellen Zugangsdaten. TOTP-Schlüssel, Passwortverläufe und Zuordnungen weiterer Server bleiben dabei im Tresor.
+Verwende für eine vollständige Wiederherstellung die verschlüsselte Sicherung des jeweiligen Arbeitsbereichs und die Master-Passphrase zum Zeitpunkt der Sicherung. Ältere Dateien benötigen die damals vergebene Sicherungs-Passphrase. Ein einzelnes Serverpaket mit privaten Daten übernimmt nur die direkt zugeordneten aktuellen Zugangsdaten. TOTP-Schlüssel, Passwortverläufe und Zuordnungen weiterer Server bleiben dabei im Tresor.

@@ -98,12 +98,13 @@ internal sealed partial class RemoteConnection(Workspace workspace) : IDisposabl
             throw new InvalidOperationException("Veraltete Verbindung. Erneut verbinden.");
     }
 
-    public async Task<object> OpenSsh(string id, int columns = 120, int rows = 36)
+    public async Task<object> OpenSsh(string id, int columns = 120, int rows = 36, string mcpBinding = "")
     {
         await workspace.VerifyTeamAccess();
         Size(columns, rows);
         var state = workspace.Read(d => (Data: Json.Clone(d), Generation: workspace.Generation));
         var server = state.Data.Servers.Single(s => s.Id == id);
+        Broker.CheckBinding(state.Data, server, "SSH", state.Generation, mcpBinding);
         var (client, privateKey) = Client(state.Data, server);
         using var keyOwnership = privateKey;
         var (stop, attempt) = Begin("ssh");
@@ -258,6 +259,7 @@ internal sealed partial class RemoteConnection(Workspace workspace) : IDisposabl
         await workspace.VerifyTeamAccess();
         var state = workspace.Read(d => (Data: Json.Clone(d), Generation: workspace.Generation));
         var server = state.Data.Servers.Single(s => s.Id == Api.S(a, "id"));
+        Broker.CheckBinding(state.Data, server, "VNC", state.Generation, Api.S(a, "mcpBinding"));
         if (server.Archived)
             throw new InvalidOperationException("Aktiven Server auswählen.");
         // Legacy callers can still supply port/password; saved profiles are authoritative.

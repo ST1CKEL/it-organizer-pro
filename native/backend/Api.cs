@@ -33,6 +33,7 @@ public sealed class Api(Workspace workspace)
     sealed record PreviewEntry(WorkspaceData Data, WorkspaceStore? Device, long Revision, int Generation, long Expires, string Kind);
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, PreviewEntry> previews = new();
     readonly object previewGate = new();
+    readonly PassphraseAttempts previewAttempts = new();
 
     public static string S(JsonElement a, string name, string fallback = "") =>
         a.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String
@@ -75,8 +76,22 @@ public sealed class Api(Workspace workspace)
         }
         if (method == "unlock")
         {
-            if (Monitor is null) Workspace.Unlock(S(a, "password"), B(a, "create"));
-            else Monitor.Unlock(S(a, "password"), B(a, "create"));
+            var password = S(a, "password");
+            var create = B(a, "create");
+            var enroll = B(a, "enrollTouchId");
+            if (enroll && (create || !OperatingSystem.IsMacOS()))
+                throw new InvalidOperationException("Touch ID benötigt einen bestehenden Arbeitsbereich auf einem Mac.");
+            if (Monitor is null) Workspace.Unlock(password, create);
+            else Monitor.Unlock(password, create);
+            if (enroll)
+            {
+                try { await Workspace.ConfigureDevice(password, true, onlyIfMissing: true); }
+                catch
+                {
+                    Workspace.Lock();
+                    throw;
+                }
+            }
             return Workspace.Snapshot();
         }
         if (method == "lock")
@@ -98,7 +113,7 @@ public sealed class Api(Workspace workspace)
         {
             if (!B(a, "confirmed"))
                 throw new InvalidOperationException("Ersetzen ausdrücklich bestätigen.");
-            Validation.Password(S(a, "password"));
+            Validation.MasterPassword(S(a, "password"));
             var entry = TakePreview(S(a, "id"), "backup");
             var device = entry.Device;
             if (device is null)
@@ -213,6 +228,7 @@ public sealed class Api(Workspace workspace)
                 return Workspace.Snapshot();
             case "change-password":
                 Workspace.ChangePassword(S(a, "current"), S(a, "password"));
+                Broker.RevokeAll();
                 return true;
             case "save-server":
                 return Workspace.Change(d =>
@@ -667,9 +683,8 @@ public sealed class Api(Workspace workspace)
                                     ?? throw new InvalidDataException("Sicherungsverzeichnis muss Text sein.");
                                 break;
                             case "backuppassphrase":
-                                var password = field.Value.GetString()
-                                    ?? throw new InvalidDataException("Sicherungs-Passphrase muss Text sein.");
-                                if (password.Length > 0) s.BackupPassphrase = password;
+                                if (field.Value.GetString() != "")
+                                    throw new InvalidDataException("Sicherungen verwenden die Master-Passphrase des Geräts.");
                                 break;
                             // Older forms send the entire snapshot or Settings object.
                             // Backup history belongs to the writer, including its scheduling timestamp.
@@ -682,7 +697,6 @@ public sealed class Api(Workspace workspace)
                     var planChanged = !Organizer.Workspace.SameBackupPlan(s, d.Settings);
                     if (planChanged && s.BackupDirectory.Length > 0)
                     {
-                        Validation.Password(s.BackupPassphrase);
                         if (!Path.IsPathFullyQualified(s.BackupDirectory))
                             throw new InvalidDataException(
                                 "Absolutes Sicherungsverzeichnis wählen."
@@ -709,7 +723,8 @@ public sealed class Api(Workspace workspace)
                     S(a, "id"),
                     a.TryGetProperty("columns", out var columns) ? columns.GetInt32() : 120,
                     a.TryGetProperty("rows", out var rows) ? rows.GetInt32() : 36,
-                    B(a, "parallel")
+                    B(a, "parallel"),
+                    S(a, "mcpBinding")
                 ));
             case "sftp":
                 return await Remote.Sftp(a);
@@ -748,8 +763,7 @@ public sealed class Api(Workspace workspace)
                 Broker.Revoke(S(a, "id"), audit: true);
                 return true;
             case "approve":
-                Broker.Decide(S(a, "id"), B(a, "allow"));
-                return true;
+                return await Broker.Decide(S(a, "id"), B(a, "allow"));
             case "export-inventory":
             {
                 var d = Workspace.Clone();
@@ -871,22 +885,20 @@ public sealed class Api(Workspace workspace)
             else
             {
                 var envelope = CryptoStore.Read(path, userSelected);
-                var key = CryptoStore.Derive(S(a, "password"), envelope);
-                try
+                if (kind == "previous" && envelope.Purpose is not (null or "vault"))
+                    throw new InvalidDataException("Kein lokaler Wiederherstellungsstand.");
+                var opened = previewAttempts.Verify(() =>
                 {
-                    if (kind == "previous")
-                    {
-                        device = CryptoStore.DecryptStore(envelope, key);
-                        Workspace.ValidateRecoveryFiles(device);
-                        d = device.Local;
-                    }
-                    else
-                        d = CryptoStore.Decrypt(envelope, key);
-                }
-                finally
+                    var key = CryptoStore.Derive(S(a, "password"), envelope);
+                    try { return CryptoStore.DecryptStore(envelope, key); }
+                    finally { CryptographicOperations.ZeroMemory(key); }
+                });
+                if (kind == "previous")
                 {
-                    CryptographicOperations.ZeroMemory(key);
+                    device = opened;
+                    Workspace.ValidateRecoveryFiles(device);
                 }
+                d = opened.Local;
             }
         }
         if (generation != Workspace.Generation)

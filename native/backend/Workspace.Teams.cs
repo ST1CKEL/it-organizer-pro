@@ -35,16 +35,7 @@ public sealed partial class Workspace
     TeamProfile Profile(Guid id) => store!.Teams.SingleOrDefault(p => p.Id == id)
         ?? throw new InvalidDataException("Lokaler Teamzugang wurde nicht gefunden.");
     string TeamPath(Guid id, string suffix) => Path.Combine(DirectoryPath, "team-" + id.ToString("N") + suffix);
-    void WriteTeamFile(Guid id, string suffix, byte[] bytes) => CryptoStore.WriteAtomic(TeamPath(id, suffix), bytes);
-    byte[] ReadTeamFile(Guid id, string suffix, int limit = 56_000_000)
-    {
-        var path = TeamPath(id, suffix); CryptoStore.SafePath(path);
-        if (new FileInfo(path).Length > limit) throw new InvalidDataException("Lokale Teamdatei ist zu groß.");
-        return File.ReadAllBytes(path);
-    }
     static string CacheSuffix(TeamProfile profile) => profile.CacheHash.Length == 0 ? ".cache" : ".cache-" + profile.CacheHash;
-    TeamState Cache(TeamProfile profile) => JsonSerializer.Deserialize<TeamState>(ReadTeamFile(profile.Id, CacheSuffix(profile)), TeamJson.Options)
-        ?? throw new InvalidDataException("Lokaler Teamstand fehlt.");
     static string OutboxSuffix(TeamPending pending, string kind) => "." + kind + "-" + pending.OperationId.ToString("N");
     public IDisposable ExpectEdit(string context, long revision, string token = "")
     {
@@ -127,8 +118,7 @@ public sealed partial class Workspace
     {
         var next = Json.Clone(store!);
         draft.Settings.KeepTabsFor(draft.Servers);
-        var planChanged = draft.Settings.BackupDirectory != data!.Settings.BackupDirectory
-            || draft.Settings.BackupPassphrase != data.Settings.BackupPassphrase;
+        var planChanged = !SameBackupPlan(draft.Settings, data!.Settings);
         if (selectedTeam is null) next.Local = draft;
         else
         {
@@ -261,9 +251,7 @@ public sealed partial class Workspace
         }
         profile.IssuedInvitations.RemoveAll(i => !state.Invitations.Any(p => p.Id == i.Id));
         if (clearPending) { profile.Pending = null; comparisonSession = null; }
-        var cacheBytes = JsonSerializer.SerializeToUtf8Bytes(state, TeamJson.Options);
-        profile.CacheHash = Convert.ToHexStringLower(SHA256.HashData(cacheBytes));
-        WriteTeamFile(profileId, CacheSuffix(profile), cacheBytes);
+        WriteTeamState(profile, state);
         SaveStore(next);
         if (selectedTeam?.Profile == profileId)
         {
@@ -299,7 +287,7 @@ public sealed partial class Workspace
             lock (gate)
             {
                 Current(work);
-                var profile = new TeamProfile { Identity = identity.Identity, Recipient = identity.Recipient, Token = TeamStoreToken(), BackupSettings = new Settings() };
+                var profile = new TeamProfile { Identity = identity.Identity, Recipient = identity.Recipient, Token = TeamStoreToken(), BackupSettings = new Settings(), SealedTeamFiles = true };
                 var next = Json.Clone(store!); next.Teams.Add(profile); SaveStore(next); catalogRevision++;
                 return new { id = profile.Id.ToString("N"), profile.Recipient };
             }
@@ -354,11 +342,11 @@ public sealed partial class Workspace
                 profile.Pending = new TeamPending { Kind = "create", InventoryDigest = inventory is null ? "" : inventoryDigest };
                 lock (gate)
                 {
-                    Current(work); WriteTeamFile(profileId, OutboxSuffix(profile.Pending, "draft"), cipher);
+                    Current(work); SealTeamFile(profile, OutboxSuffix(profile.Pending, "draft"), cipher);
                     var next = Json.Clone(store!); next.Teams[next.Teams.FindIndex(p => p.Id == profileId)] = profile; SaveStore(next); catalogRevision++;
                 }
             }
-            else cipher = ReadTeamFile(profileId, OutboxSuffix(profile.Pending, "draft"), 41_000_000);
+            else cipher = OpenTeamFile(profile, OutboxSuffix(profile.Pending, "draft"));
             using var client = new TeamClient(address);
             var state = await client.Create(new(profile.TeamId, name, profile.MemberId, memberName, profile.Recipient, TokenHash(profile.Token), cipher), bootstrap, work.Cancel);
             var content = await Decode(profile, state, work);
@@ -425,7 +413,7 @@ public sealed partial class Workspace
             lock (gate) { Current(work); profile = Json.Clone(Profile(id.Value)); }
             if (!profile.Joined) throw new InvalidOperationException("Einrichtung oder Beitritt zuerst abschließen.");
             TeamState state;
-            if (offline) state = Cache(profile);
+            if (offline) state = ReadTeamState(profile);
             else
             {
                 try { using var client = new TeamClient(profile.Address); state = await client.Get(profile.TeamId, profile.Token, work.Cancel); }

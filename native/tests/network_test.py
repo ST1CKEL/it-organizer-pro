@@ -193,15 +193,19 @@ with tempfile.TemporaryDirectory(prefix='itop-network-') as directory:
             )
             tools = mcp.request('tools/list', {}, True)['result']['tools']
             check(
-                {t['name'] for t in tools} == {'server_context', 'diagnostics', 'request_change'},
+                {t['name'] for t in tools} == {'diagnostics', 'request_change'},
                 'MCP advertises only granted scopes',
             )
             context = mcp.request('tools/call', {'name': 'server_context', 'arguments': {}}, True)
-            check('PRIVATE KEY' not in json.dumps(context), 'MCP context does not leak private key material')
+            check('error' in context and 'Loopback only' not in json.dumps(context), 'MCP cannot read server context')
             rejected = mcp.request('tools/call', {'name': 'git_status', 'arguments': {}}, True)
             check('error' in rejected, 'ungranted MCP tool denied')
             result = mcp.request('tools/call', {'name': 'diagnostics', 'arguments': {}}, True)
-            check('loopback-ssh-output' in json.dumps(result), 'MCP diagnostic executes through verified SSH')
+            check(
+                json.loads(result['result']['content'][0]['text']) == {'ok': True}
+                and commands[-1] == 'uname -a; uptime; df -h',
+                'MCP diagnostic executes through verified SSH without exposing output',
+            )
             sibling = rpc.call(
                 'grant', {'serverId': sid, 'label': 'Second client', 'minutes': 1, 'scopes': ['diagnostics']}
             )
@@ -215,7 +219,7 @@ with tempfile.TemporaryDirectory(prefix='itop-network-') as directory:
                     hold_response.clear()
                     resume_response.set()
                 check(
-                    'loopback-ssh-output' in json.dumps(active.result(10)),
+                    json.loads(active.result(10)['result']['content'][0]['text']) == {'ok': True},
                     'revoking sibling grant preserves active diagnostic on same server',
                 )
             with concurrent.futures.ThreadPoolExecutor() as pool:
@@ -239,7 +243,8 @@ with tempfile.TemporaryDirectory(prefix='itop-network-') as directory:
                 rpc.call('approve', {'id': pending[0]['id'], 'allow': True})
                 result = future.result(10)
                 check(
-                    'echo individually-approved' in commands and 'result' in result,
+                    'echo individually-approved' in commands
+                    and json.loads(result['result']['content'][0]['text']) == {'ok': True},
                     'approved exact command executes once',
                 )
                 check(

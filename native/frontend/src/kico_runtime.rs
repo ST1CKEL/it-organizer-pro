@@ -173,16 +173,13 @@ impl Drop for Handle {
 }
 
 fn download(progress: &Progress) -> Result<Vec<u8>, &'static str> {
+    let agent: Vec<u16> = concat!("IT-Organizer Pro/", env!("CARGO_PKG_VERSION"), "\0")
+        .encode_utf16()
+        .collect();
     // Synchronous WinHTTP. Keep the system's normal TLS policy and disable
     // cookies, redirects and automatic authentication on this public request.
     unsafe {
-        let session = Handle::open(WinHttpOpen(
-            w!("IT-Organizer Pro/1.1.10").as_ptr(),
-            4,
-            null(),
-            null(),
-            0,
-        ))?;
+        let session = Handle::open(WinHttpOpen(agent.as_ptr(), 4, null(), null(), 0))?;
         if WinHttpSetTimeouts(session.0, 15000, 30000, 30000, 90000) == 0 {
             return Err(NETWORK);
         }

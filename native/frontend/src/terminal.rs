@@ -1,6 +1,12 @@
 use eframe::egui::{self, Color32};
 use std::num::NonZeroU16;
 
+const TERMINAL_KEYS: &str = if cfg!(target_os = "macos") {
+    "Ctrl+C unterbricht · Cmd+C kopiert die Auswahl · Cmd+V fügt ein · Cmd+Umschalt+K öffnet die Serversuche"
+} else {
+    "Strg+C unterbricht · Strg+Umschalt+C kopiert die Auswahl · Strg+Umschalt+V fügt ein · Strg+Umschalt+K öffnet die Serversuche"
+};
+
 #[derive(Default)]
 struct Callbacks {
     replies: Vec<u8>,
@@ -96,9 +102,14 @@ impl Terminal {
         };
         let font = egui::FontId::monospace(15.0);
         let cell = egui::vec2(ui.fonts_mut(|fonts| fonts.glyph_width(&font, 'M')), 20.0);
+        // Reserve the wrapped hint even before focus so clicking never resizes the PTY.
+        let keys = egui::WidgetText::from(TERMINAL_KEYS).into_galley(
+            ui, Some(egui::TextWrapMode::Wrap), ui.available_width(), egui::TextStyle::Small,
+        );
+        let height = ui.available_height().min(ui.clip_rect().bottom() - ui.cursor().top());
         let size = egui::vec2(
             ui.available_width().max(80.0),
-            ui.available_height().min(ui.clip_rect().bottom() - ui.cursor().top()).max(24.0),
+            (height - keys.size().y - ui.spacing().item_spacing.y).max(24.0),
         );
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
         if response.clicked() && enabled {
@@ -323,7 +334,11 @@ impl Terminal {
                 egui::StrokeKind::Inside,
             );
         }
-        ui.small(if response.has_focus(){"Terminal aktiv · Strg+C unterbricht · Auswahl: Strg+Umschalt+C · Einfügen: Strg+Umschalt+V / Kontextmenü · Strg+Umschalt+K: Server suchen"}else{"Zum Schreiben ins Terminal klicken. Doppelklick wählt eine Zeile."});
+        if enabled && response.has_focus() {
+            ui.label(keys);
+        } else {
+            ui.small("Zum Schreiben ins Terminal klicken. Doppelklick wählt eine Zeile.");
+        }
         actions
     }
 }
@@ -455,6 +470,54 @@ mod tests {
         assert_eq!(term.paste("hello\n"), b"\x1b[200~hello\n\x1b[201~");
         assert_eq!(term.feed(b"\x1b[6n"), b"\x1b[1;1R");
     }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_terminal_keeps_command_clipboard_separate_from_control_c() {
+        use egui::{Event, Key, Modifiers};
+        let context = egui::Context::default();
+        let frame = |terminal: &mut Terminal, events| {
+            let mut result = None;
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 300.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut output = context.run_ui(input, |ui| {
+                let id = ui.next_auto_id();
+                ui.memory_mut(|memory| memory.request_focus(id));
+                result = Some(terminal.ui(ui, true));
+                assert!(ui.min_rect().bottom() <= ui.clip_rect().bottom() + 1.0);
+            });
+            output.textures_delta.clear();
+            result.unwrap()
+        };
+        let key = |key, modifiers| Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let cmd = Modifiers::MAC_CMD | Modifiers::COMMAND;
+        let mut terminal = Terminal::default();
+        frame(&mut terminal, vec![]);
+        terminal.feed(b"alpha");
+        terminal.selection = Some(((0, 0), (0, 4)));
+        for event in [Event::Copy, key(Key::C, cmd)] {
+            let copy = frame(&mut terminal, vec![event]);
+            assert_eq!(copy.copy.as_deref(), Some("alpha"));
+            assert!(copy.input.is_empty());
+        }
+        let paste = frame(&mut terminal, vec![key(Key::V, cmd), Event::Paste("beta".into())]);
+        assert_eq!(paste.input, b"beta");
+        assert!(!paste.paste, "native paste must not trigger a second clipboard read");
+        let interrupt = frame(&mut terminal, vec![key(Key::C, Modifiers::CTRL)]);
+        assert_eq!(interrupt.input, b"\x03");
+    }
+
     #[test]
     fn terminal_keeps_focus_for_tab_arrows_and_escape() {
         let context = egui::Context::default();

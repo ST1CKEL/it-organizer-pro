@@ -13,6 +13,9 @@ public sealed class WorkspaceStore
 
     public void MigrateBackupSettings()
     {
+        Local.Settings.BackupPassphrase = "";
+        foreach (var profile in Teams)
+            if (profile.BackupSettings is { } settings) settings.BackupPassphrase = "";
         var legacy = Teams.Where(profile => profile.BackupSettings is null).ToList();
         if (legacy.Count == 0) return;
         // The former device-wide timestamp cannot identify which joined workspace was backed up.
@@ -55,6 +58,7 @@ public sealed class TeamProfile
     public string Token { get; set; } = "";
     public bool Joined { get; set; }
     public bool Revoked { get; set; }
+    public bool SealedTeamFiles { get; set; }
     public string CacheHash { get; set; } = "";
     public Settings? BackupSettings { get; set; }
     public List<HostPin> HostPins { get; set; } = [];

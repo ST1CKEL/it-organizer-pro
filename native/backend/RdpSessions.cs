@@ -431,6 +431,7 @@ internal sealed class RdpSessions(Workspace workspace, Func<ProcessStartInfo>? w
                     var route = s.Quick ? QuickRoute(d, args, id) : new RdpProfiles(d).Resolve(id, profile ?? new(),
                         args.TryGetProperty("credentialId", out _) ? Api.S(args, "credentialId") : null,
                         args.TryGetProperty("gatewayCredentialId", out _) ? Api.S(args, "gatewayCredentialId") : null);
+                    Broker.CheckBinding(d, route.Target, "RDP", workspace.Generation, Api.S(args, "mcpBinding"));
                     CheckEndpoints(route, args);
                     if (profile is not null && profile.Binding != route.Binding) throw Stale();
                     s.Login = route.Login?.Id;

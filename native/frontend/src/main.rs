@@ -19,7 +19,7 @@ mod maintenance;
 mod navigation;
 mod preferences;
 mod preview_ui;
-mod read_access;
+mod mcp;
 mod rdp;
 mod rdp_diagnosis;
 mod remote_tabs;
@@ -136,6 +136,7 @@ struct App {
     archived: bool,
     password: String,
     confirm: String,
+    enrolling_touch_id: bool,
     error: String,
     message: String,
     form: Option<Form>,
@@ -218,6 +219,7 @@ impl App {
             archived: false,
             password: String::new(),
             confirm: String::new(),
+            enrolling_touch_id: false,
             error: String::new(),
             message: String::new(),
             form: None,
@@ -373,6 +375,9 @@ impl App {
         self.terminal = terminal::Terminal::default();
         self.copy_requested = false;
         self.review_approval = None;
+        if let Some(broker) = self.status.get_mut("broker") {
+            *broker = Value::Null;
+        }
         self.ssh_pending.zeroize();
         self.vnc_draft.clear();
         self.vnc_texture = None;
@@ -399,7 +404,7 @@ impl App {
         self.vault_selection = Default::default();
         self.maintenance_filter = Default::default();
         self.selected.clear();
-        if !keep_form || self.form.as_ref().is_some_and(|f| matches!(f.method.as_str(), "rdp-open" | "rdp-paste" | "rdp-record" | "rdp-snapshot" | "team-restore-revision" | "grant-read" | "save-credential" | "apply-vault-import")) {
+        if !keep_form || self.form.as_ref().is_some_and(|f| matches!(f.method.as_str(), "rdp-open" | "rdp-paste" | "rdp-record" | "rdp-snapshot" | "team-restore-revision" | "grant" | "grant-catalog" | "save-credential" | "apply-vault-import")) {
             self.form = None;
         }
         self.secret.zeroize();
@@ -413,6 +418,7 @@ impl App {
         self.clear_context(false);
         self.section = Section::Home;
         self.unlocked = false;
+        self.enrolling_touch_id = false;
         self.password.zeroize();
         self.confirm.zeroize();
     }
@@ -442,6 +448,9 @@ impl App {
             let owns_form = reply.method != "rdp-open" && self.form.as_ref().is_some_and(|form| reply.form_id == Some(form.id));
             match reply.value {
                 Err(e) => {
+                    if reply.method == "status" && self.unlocked {
+                        self.enrolling_touch_id = false;
+                    }
                     // The backend reports the same failure for a wrong passphrase and a modified vault.
                     if reply.method == "unlock" && self.preferences.show_server_cat
                         && e == "Passphrase stimmt nicht oder die Datei wurde verändert."
@@ -649,11 +658,17 @@ impl App {
                         self.call("status", json!({}));
                     }
                     "locked" => {
+                        // Failed enrollment locks the workspace before the RPC error
+                        // arrives. Clearing the session invalidates that later reply.
+                        let interrupted = self.enrolling_touch_id && self.busy.contains("unlock");
                         // Manual locks already cleared the UI. Automatic locks arrive while open.
                         let wave = self.preferences.show_server_cat
                             && (self.unlocked || self.busy.contains("lock"))
                             && !self.busy.contains("restore-backup");
                         self.clear();
+                        if interrupted {
+                            self.error = "Touch ID konnte nicht eingerichtet werden. Versuche es erneut oder entsperre mit deiner Master-Passphrase.".into();
+                        }
                         if wave {
                             branding::LockGesture::Wave.start(ctx);
                         }
@@ -661,6 +676,14 @@ impl App {
                     }
                     "status" => {
                         let open = v["workspace"]["unlocked"] == true;
+                        if open && self.unlocked && self.enrolling_touch_id {
+                            self.enrolling_touch_id = false;
+                            if v["workspace"]["deviceUnlock"]["enabled"] == true {
+                                self.message = "Touch ID ist eingerichtet. Du kannst es beim nächsten Entsperren verwenden.".into();
+                            } else {
+                                self.error = "Touch ID ist nicht aktiviert. Prüfe die Einrichtung unter Einstellungen → Sicherheit.".into();
+                            }
+                        }
                         if !open && self.unlocked {
                             self.clear();
                         }
@@ -678,6 +701,9 @@ impl App {
                         self.confirm.zeroize();
                         if matches!(reply.method.as_str(), "unlock" | "device-unlock") {
                             self.error.clear();
+                        }
+                        if reply.method == "unlock" && self.enrolling_touch_id {
+                            self.call("status", json!({}));
                         }
                         if reply.method == "unlock" && self.status["workspace"]["exists"] == true
                             && self.preferences.show_server_cat
@@ -725,6 +751,9 @@ impl App {
                     "vnc-io" => self.vnc_frame(&v),
                     "approve" => {
                         self.review_approval = None;
+                        if let Err(message) = self.approved_mcp_action(&v) {
+                            self.error = message.into();
+                        }
                         self.call("status", json!({}));
                     }
                     "remote-close" | "activity" => {}
@@ -803,7 +832,7 @@ impl App {
                             serde_json::to_string_pretty(&v).unwrap_or_default(),
                         ))
                     }
-                    "grant" | "grant-catalog" | "grant-read" => {
+                    "grant" | "grant-catalog" => {
                         if owns_form { self.end_form(); }
                         self.output = Some((
                             "KI-Client verbinden".into(),
@@ -925,13 +954,20 @@ impl App {
             dialog.pick_file()
         };
         if let Some(path) = path {
-            let mut form = Form::new(title, method).field(
-                "password",
-                "Passphrase für diese Datei",
-                "",
-                Kind::Password,
-            );
-            if save {
+            let mut form = Form::new(title, method);
+            if method == "backup" {
+                form = form.confirm(
+                    "Sicherung mit der aktuellen Master-Passphrase schützen. Zum Wiederherstellen brauchst du genau diese Passphrase.",
+                );
+            } else {
+                let label = if method == "preview-backup" {
+                    "Damalige Master-Passphrase (bei älteren Sicherungen die Sicherungs-Passphrase)"
+                } else {
+                    "Passphrase für diese Datei"
+                };
+                form = form.field("password", label, "", Kind::Password);
+            }
+            if save && method != "backup" {
                 form = form.field(
                     "passwordRepeat",
                     "Passphrase wiederholen",
@@ -1026,13 +1062,6 @@ impl App {
             }
         });
     }
-    fn grant_catalog(&mut self) {
-        self.form = Some(
-            Form::new("Bestandsverwaltung per MCP freigeben", "grant-catalog")
-                .field("label", "KI-Client", "Codex", Kind::Text)
-                .field("minutes", "Gültigkeit in Minuten (1–60)", 15, Kind::Number),
-        );
-    }
     fn ai(&mut self, ui: &mut egui::Ui, server: Value) {
         ui.horizontal(|ui| {
             if server.is_null() {
@@ -1057,41 +1086,11 @@ impl App {
     }
 
     fn ai_access(&mut self, ui: &mut egui::Ui, server: &Value) {
-        ui.label("Codex und Claude Code greifen über den lokalen MCP-Broker zu. Private Schlüssel werden nicht an den KI-Client übergeben. Jede Änderung erfordert eine Einzelbestätigung.");
-        self.read_access_controls(ui, server);
+        ui.label("Über MCP kann ein KI-Client Aktionen anfragen. Gespeicherte Einträge, Zugangsdaten und Sitzungsinhalte bleiben für ihn verborgen.");
         if server.is_null() {
-            ui.label("Bestandsverwaltung erlaubt Lesen und Importieren aller Servermetadaten und Notizen. Jeder Import benötigt eine Vorschau und deine Bestätigung. Private Schlüssel und Zugangstresor bleiben ausgeschlossen.");
-            if ui.button("Bestandsverwaltung per MCP freigeben").clicked() {
-                self.grant_catalog();
-            }
-        }
-        if server["protocol"] == "SSH" && ui.button("SSH-Zugriff für KI freigeben").clicked() {
-            let mut f = Form::new("KI-Zugriff freigeben", "grant")
-                .field(
-                    "label",
-                    "KI-Client",
-                    "Codex",
-                    Kind::Choice(vec![
-                        ("Codex".into(), "Codex".into()),
-                        ("Claude Code".into(), "Claude Code".into()),
-                    ]),
-                )
-                .field("minutes", "Gültigkeit in Minuten", 15, Kind::Number)
-                .field(
-                    "scope",
-                    "Umfang",
-                    "diagnostics",
-                    Kind::Choice(vec![
-                        ("diagnostics".into(), "Lesende Diagnose".into()),
-                        ("git".into(), "Diagnose und Git lesen".into()),
-                        (
-                            "write".into(),
-                            "Zusätzlich Änderungen mit Einzelbestätigung".into(),
-                        ),
-                    ]),
-                );
-            f.args = json!({"serverId":self.selected});
-            self.form = Some(f);
+            self.mcp_workspace_grants(ui);
+        } else {
+            self.mcp_server_grants(ui, server);
         }
         for g in list(&self.status["broker"], "grants") {
             if !server.is_null() && g["serverId"] != server["id"] {
@@ -1102,16 +1101,15 @@ impl App {
             ui.label(format!("{} · noch {}", self.grant_target(&g), remaining_time(&g)));
             let scopes = g["scopes"].as_array().into_iter().flatten().filter_map(|scope|
                 match scope.as_str()? {
-                    "catalog" => Some("Bestandsverwaltung"),
+                    "catalog" => Some("Bestandsänderungen mit Bestätigung"),
+                    "vault" => Some("Öffnen und Bearbeiten mit Bestätigung"),
+                    "connect" => Some("Sitzung mit Bestätigung öffnen"),
                     "diagnostics" => Some("Diagnose"),
-                    "git" => Some("Git lesen"),
-                    "write" => Some("Änderungen mit Bestätigung"),
-                    key => read_access::label(key),
+                    "git" => Some("Git-Status"),
+                    "write" => Some("Befehle mit Bestätigung"),
+                    _ => None,
                 }).collect::<Vec<_>>().join(", ");
             ui.label(scopes);
-            if g["confirmEach"] == true {
-                ui.weak("Jede Antwort erfordert deine Freigabe.");
-            }
             ui.horizontal_wrapped(|ui| {
                 if ui.button("MCP-Verbindung testen").clicked() {
                     self.call("mcp-test", json!({"id":g["id"]}));
@@ -1163,19 +1161,24 @@ impl App {
         );
     }
     fn grant_target(&self, value: &Value) -> String {
-        if let Some(target) = value["target"].as_str() {
-            return target.to_string();
+        if matches!(value["kind"].as_str(), Some("vault" | "vault-save")) || value["scopes"][0] == "vault" {
+            return "Passwortmanager".into();
         }
         let id = &value["serverId"];
         if id.as_str().unwrap_or_default().is_empty() {
-            if s(value, "client").contains(" · Kunde ") {
-                return "Lesezugriff".into();
-            }
-            return "Bestandsverwaltung".into();
+            return if value["kind"] == "catalog" || value["scopes"][0] == "catalog" {
+                "Bestandsverwaltung".into()
+            } else {
+                "Arbeitsbereich".into()
+            };
         }
-        self.snapshot["servers"].as_array().and_then(|servers|
+        let name = self.snapshot["servers"].as_array().and_then(|servers|
             servers.iter().find(|server| &server["id"] == id))
-            .map(|server| s(server, "name")).unwrap_or_else(|| s(value, "serverId"))
+            .map(|server| s(server, "name")).unwrap_or_else(|| s(value, "serverId"));
+        match value["protocol"].as_str() {
+            Some(protocol) if !protocol.is_empty() => format!("{name} · {protocol}"),
+            _ => name,
+        }
     }
     fn dialogs(&mut self, ctx: &egui::Context) {
         if self.sessions.manager_open() {
@@ -1328,9 +1331,7 @@ impl App {
                             }
                         }
                         Ok(mut args) => {
-                            if form.method == "grant-read" {
-                                read_access::bind_scopes(&mut args);
-                            } else if form.method == "grant" {
+                            if form.method == "grant" && args.get("scope").is_some() {
                                 let scope = s(&args, "scope");
                                 args.as_object_mut().unwrap().remove("scope");
                                 args["scopes"] = json!(match scope.as_str() {
@@ -1361,7 +1362,7 @@ impl App {
                     }
                 } else if design::primary(ui, "Wiederherstellung vorbereiten").clicked() {
                     self.form = Some(Form::new("Arbeitsbereich wiederherstellen", "restore-backup")
-                        .field("password", "Neue Master-Passphrase", "", Kind::Password)
+                        .field("password", "Neue Master-Passphrase (mindestens 15 Zeichen)", "", Kind::Password)
                         .confirm("Den lokalen Gerätebestand durch den geprüften Stand ersetzen.")
                         .args(json!({"id": value["id"]})));
                     true
@@ -1442,6 +1443,16 @@ impl eframe::App for App {
                 );
             });
             self.open_commands(&ctx);
+        }
+        #[cfg(target_os = "macos")]
+        if self.unlocked
+            && !self.commands.open
+            && !self.has_dialog()
+            && !self.session_workspace()
+            && !egui::Popup::is_any_open(&ctx)
+            && ctx.input_mut(|input| settings_ui::consume_shortcut(&mut input.events))
+        {
+            self.section = Section::Settings;
         }
         if self.unlocked
             && !self.commands.open

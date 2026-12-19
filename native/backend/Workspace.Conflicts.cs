@@ -18,12 +18,9 @@ public sealed partial class Workspace
             if (profile.Pending is not { Kind: "write" }) throw new InvalidOperationException("Kein Datenentwurf zum Vergleichen vorhanden.");
             if (profile.Pending.RestoredFrom != 0) throw new InvalidOperationException("Wiederherstellung erneut prüfen oder verwerfen und im aktuellen Verlauf neu bestätigen.");
         }
-        var original = JsonSerializer.Deserialize<TeamState>(ReadTeamFile(profile.Id, OutboxSuffix(profile.Pending, "base")), TeamJson.Options)
-            ?? throw new InvalidDataException("Ausgangsstand des Entwurfs fehlt.");
-        if (original.Id != profile.TeamId || original.Revision != profile.Pending.BaseRevision)
-            throw new InvalidDataException("Ausgangsstand passt nicht zum Entwurf.");
+        var original = ReadTeamState(profile, profile.Pending);
         var before = await Decode(profile, original, work);
-        var mine = await Decode(profile, original with { Ciphertext = ReadTeamFile(profile.Id, OutboxSuffix(profile.Pending, "draft"), 41_000_000) }, work);
+        var mine = await Decode(profile, original with { Ciphertext = OpenTeamFile(profile, OutboxSuffix(profile.Pending, "draft")) }, work);
         try
         {
             using var client = new TeamClient(profile.Address);

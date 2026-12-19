@@ -1,7 +1,17 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
 
 namespace Organizer;
+
+public sealed record WrappedKey(
+    string Kdf, int MemoryKiB, int Parallelism, byte[] Nonce, byte[] Ciphertext, byte[] Tag
+);
+
+// Retain only public wrapping metadata between saves, never the passphrase or its derived key.
+internal sealed record KeyProtection(byte[] Salt, int Iterations, WrappedKey WrappedKey);
 
 public sealed record Envelope(
     string Format,
@@ -10,69 +20,151 @@ public sealed record Envelope(
     byte[] Salt,
     byte[] Nonce,
     byte[] Ciphertext,
-    byte[] Tag
+    byte[] Tag,
+    WrappedKey? WrappedKey = null,
+    string? Purpose = null
 );
 
 public static class CryptoStore
 {
-    /// <summary>
-    /// PBKDF2 iterations for everything encrypted from now on. Each file records the value it was
-    /// written with, so raising it later needs no format change: files are read with their own value,
-    /// and the workspace is re-encrypted with the current value on its next unlock.
-    /// </summary>
-    public static int Iterations { get; internal set; } = 600_000;
-    // Lower values are a downgrade; higher ones would let a crafted file stall the app.
-    public const int MinimumIterations = 600_000;
-    public const int MaximumIterations = 10_000_000;
     public const string Format = "stickelbroeck-it-organizer-aes256gcm";
-    public static readonly byte[] Context = Encoding.UTF8.GetBytes(Format + ":1");
+    internal const string AuthenticationError = "Passphrase stimmt nicht oder die Datei wurde verändert.";
+    const string Kdf = "argon2id-v19";
+    const int MemoryKiB = 65536, Parallelism = 4;
+    internal const int Iterations = 3;
 
-    public static byte[] Derive(string passphrase, byte[] salt) => Derive(passphrase, salt, Iterations);
-
-    /// <summary>Derives the key for an existing file, with the parameters it was written with.</summary>
-    public static byte[] Derive(string passphrase, Envelope envelope) => Derive(passphrase, envelope.Salt, envelope.Iterations);
-
-    public static byte[] Derive(string passphrase, byte[] salt, int iterations)
+    // Version 1 used PBKDF2 directly. Never accept arbitrary costs from an import.
+    static bool ValidHeader(Envelope e) => e.Version switch
     {
-        if (iterations is < MinimumIterations or > MaximumIterations)
-            throw new InvalidDataException("Unbekannte Schlüsselableitung.");
-        return Rfc2898DeriveBytes.Pbkdf2(passphrase, salt, iterations, HashAlgorithmName.SHA256, 32);
+        1 => e.WrappedKey is null && e.Purpose is null && e.Iterations is >= 600_000 and <= 10_000_000,
+        2 => e.Purpose is "vault" or "backup" or "package" && e.Iterations is >= 3 and <= 10
+            && e.WrappedKey is { Kdf: Kdf, MemoryKiB: MemoryKiB, Parallelism: Parallelism,
+                Nonce.Length: 12, Ciphertext.Length: 32, Tag.Length: 16 },
+        _ => false,
+    };
+
+    static byte[] WrappingKey(string passphrase, byte[] salt, int iterations)
+    {
+        if (passphrase.Length > 2048) throw new InvalidDataException(AuthenticationError);
+        var generator = new Argon2BytesGenerator();
+        generator.Init(new Argon2Parameters.Builder(Argon2Parameters.Argon2id)
+            .WithVersion(Argon2Parameters.Version13).WithSalt(salt).WithIterations(iterations)
+            .WithMemoryAsKB(MemoryKiB).WithParallelism(Parallelism).Build());
+        var password = Encoding.UTF8.GetBytes(passphrase);
+        var wrapping = new byte[32];
+        try
+        {
+            generator.GenerateBytes(password, wrapping);
+            return wrapping;
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(wrapping);
+            throw;
+        }
+        finally { CryptographicOperations.ZeroMemory(password); }
     }
 
-    /// <param name="iterations">The iterations <paramref name="key"/> was derived with; default: current.</param>
-    public static byte[] Encrypt(WorkspaceData data, byte[] key, byte[] salt, int? iterations = null) =>
-        EncryptObject(data, key, salt, iterations ?? Iterations);
+    static string Header(byte[] salt, int iterations) => FormattableString.Invariant(
+        $"{Format}:2:{Kdf}:{MemoryKiB}:{Parallelism}:{iterations}:{Convert.ToBase64String(salt)}");
 
-    public static byte[] EncryptStore(WorkspaceStore store, byte[] key, byte[] salt, int? iterations = null)
+    static byte[] PayloadContext(Envelope e)
+    {
+        if (e.Version == 1) return Encoding.ASCII.GetBytes(Format + ":1");
+        // Authenticate the full key slot even when the OS supplied the data key directly.
+        var slot = e.WrappedKey!;
+        return Encoding.ASCII.GetBytes(Header(e.Salt, e.Iterations) + ":" + e.Purpose + ":"
+            + Convert.ToBase64String(slot.Nonce) + ":" + Convert.ToBase64String(slot.Ciphertext)
+            + ":" + Convert.ToBase64String(slot.Tag));
+    }
+
+    internal static KeyProtection Protect(string password, byte[] key)
+    {
+        var salt = RandomNumberGenerator.GetBytes(32);
+        var slot = new WrappedKey(Kdf, MemoryKiB, Parallelism, RandomNumberGenerator.GetBytes(12), new byte[32], new byte[16]);
+        var wrapping = WrappingKey(password, salt, Iterations);
+        try
+        {
+            using var aes = new AesGcm(wrapping, 16);
+            aes.Encrypt(slot.Nonce, key, slot.Ciphertext, slot.Tag, Encoding.ASCII.GetBytes(Header(salt, Iterations)));
+            return new(salt, Iterations, slot);
+        }
+        finally { CryptographicOperations.ZeroMemory(wrapping); }
+    }
+
+    public static byte[] Derive(string passphrase, Envelope e)
+    {
+        if (e.Format != Format || !ValidHeader(e) || e.Salt is not { Length: 32 })
+            throw new InvalidDataException("Unbekannte Schlüsselableitung.");
+        if (e.Version == 1)
+            return Rfc2898DeriveBytes.Pbkdf2(passphrase, e.Salt, e.Iterations, HashAlgorithmName.SHA256, 32);
+        return Unwrap(passphrase, new(e.Salt, e.Iterations, e.WrappedKey!));
+    }
+
+    internal static byte[] Unwrap(string passphrase, KeyProtection protection)
+    {
+        var slot = protection.WrappedKey;
+        var wrapping = WrappingKey(passphrase, protection.Salt, protection.Iterations);
+        var key = new byte[32];
+        try
+        {
+            using var aes = new AesGcm(wrapping, 16);
+            aes.Decrypt(slot.Nonce, slot.Ciphertext, slot.Tag, key,
+                Encoding.ASCII.GetBytes(Header(protection.Salt, protection.Iterations)));
+            return key;
+        }
+        catch (CryptographicException)
+        {
+            CryptographicOperations.ZeroMemory(key);
+            throw new InvalidDataException(AuthenticationError);
+        }
+        finally { CryptographicOperations.ZeroMemory(wrapping); }
+    }
+
+    internal static byte[] EncryptStore(WorkspaceStore store, byte[] key, KeyProtection protection)
     {
         store.Check();
-        return EncryptObject(store, key, salt, iterations ?? Iterations);
+        return store.NativeV3 || store.Teams.Count > 0
+            ? EncryptObject(store, key, protection, "vault")
+            : EncryptObject(store.Local, key, protection, "vault");
     }
 
-    static byte[] EncryptObject<T>(T data, byte[] key, byte[] salt, int iterations)
+    static byte[] EncryptObject<T>(T data, byte[] key, KeyProtection protection, string purpose)
     {
-        var plain = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(data, Json.Options);
-        var nonce = RandomNumberGenerator.GetBytes(12);
-        var encrypted = new byte[plain.Length];
-        var tag = new byte[16];
+        var plain = JsonSerializer.SerializeToUtf8Bytes(data, Json.Options);
         try
         {
             if (plain.Length > 40_000_000)
                 throw new InvalidDataException("Arbeitsbereich überschreitet 40 MB.");
+            var envelope = new Envelope(Format, 2, protection.Iterations, protection.Salt,
+                RandomNumberGenerator.GetBytes(12), new byte[plain.Length], new byte[16], protection.WrappedKey, purpose);
             using var aes = new AesGcm(key, 16);
-            aes.Encrypt(nonce, plain, encrypted, tag, Context);
-            return Encoding.UTF8.GetBytes(
-                Json.Write(new Envelope(Format, 1, iterations, salt, nonce, encrypted, tag))
-            );
+            aes.Encrypt(envelope.Nonce, plain, envelope.Ciphertext, envelope.Tag, PayloadContext(envelope));
+            return JsonSerializer.SerializeToUtf8Bytes(envelope, Json.Options);
         }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(plain);
-        }
+        finally { CryptographicOperations.ZeroMemory(plain); }
     }
 
     public static byte[] JsonSerializerBytes(WorkspaceData data) =>
         Encoding.UTF8.GetBytes(Json.Write(data));
+
+    // A small hint for the lock screen. Actual unlock always validates the entire envelope.
+    internal static bool LegacyHeader(string path)
+    {
+        if (!File.Exists(path)) return false;
+        try
+        {
+            SafePath(path);
+            using var stream = File.OpenRead(path);
+            Span<byte> header = stackalloc byte[512];
+            var reader = new Utf8JsonReader(header[..stream.Read(header)], isFinalBlock: false, state: default);
+            while (reader.Read())
+                if (reader.TokenType == JsonTokenType.PropertyName && reader.ValueTextEquals("version"u8))
+                    return reader.Read() && reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var v) && v == 1;
+        }
+        catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException) { }
+        return false;
+    }
 
     public static Envelope Read(string path) => Read(path, userSelected: false);
 
@@ -88,8 +180,7 @@ public static class CryptoStore
         var e = Json.Read<Envelope>(File.ReadAllText(path));
         if (
             e.Format != Format
-            || e.Version != 1
-            || e.Iterations is < MinimumIterations or > MaximumIterations
+            || !ValidHeader(e)
             || e.Salt is null
             || e.Nonce is null
             || e.Tag is null
@@ -111,7 +202,7 @@ public static class CryptoStore
         try
         {
             using var aes = new AesGcm(key, 16);
-            aes.Decrypt(e.Nonce, e.Ciphertext, e.Tag, plain, Context);
+            aes.Decrypt(e.Nonce, e.Ciphertext, e.Tag, plain, PayloadContext(e));
             using var document = System.Text.Json.JsonDocument.Parse(plain);
             if (document.RootElement.TryGetProperty("version", out var version) && version.GetInt32() == 3)
             {
@@ -133,9 +224,7 @@ public static class CryptoStore
         }
         catch (CryptographicException)
         {
-            throw new InvalidDataException(
-                "Passphrase stimmt nicht oder die Datei wurde verändert."
-            );
+            throw new InvalidDataException(AuthenticationError);
         }
         finally
         {
@@ -233,20 +322,19 @@ public static class CryptoStore
         }
     }
 
+    // Standalone server/key packages keep their own passphrase and independent random key.
     public static void Export(WorkspaceData d, string path, string password)
     {
         Validation.Password(password);
+        var key = RandomNumberGenerator.GetBytes(32);
+        try { Export(d, path, key, Protect(password, key), "package"); }
+        finally { CryptographicOperations.ZeroMemory(key); }
+    }
+
+    internal static void Export(WorkspaceData d, string path, byte[] key, KeyProtection protection, string purpose)
+    {
         Validation.Check(d);
-        var salt = RandomNumberGenerator.GetBytes(32);
-        var key = Derive(password, salt);
-        try
-        {
-            WriteAtomic(path, Encrypt(d, key, salt));
-            _ = Decrypt(Read(path), key);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(key);
-        }
+        WriteAtomic(path, EncryptObject(d, key, protection, purpose));
+        _ = Decrypt(Read(path), key);
     }
 }

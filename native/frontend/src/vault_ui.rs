@@ -701,6 +701,7 @@ impl App {
             if ui.add_enabled(editable && key["archived"] != true, egui::Button::new("Server / Git zuordnen")).clicked() {
                 self.form = Some(assignment_form(key, scope, &self.snapshot));
             }
+            self.mcp_id_button(ui, key);
             navigation::quiet_menu(ui, "Exportieren", |ui| {
                 if ui.add_enabled(key["publicKey"].as_str().is_some_and(|s| !s.is_empty()), egui::Button::new("Öffentlich exportieren")).clicked() {
                     ui.close();
@@ -750,7 +751,16 @@ impl App {
     }
     pub(super) fn copy_text(&mut self, mut text: String, secret: bool) {
         if let Some(clipboard) = &mut self.clipboard {
-            match clipboard.set_text(text.clone()) {
+            let writer = clipboard.set();
+            #[cfg(target_os = "macos")]
+            let writer = if secret {
+                // ConcealedType is advisory. Keep our normal ownership check and timeout.
+                use arboard::SetExtApple;
+                writer.exclude_from_history()
+            } else {
+                writer
+            };
+            match writer.text(text.as_str()) {
                 Ok(()) => {
                     if secret {
                         self.clipboard_owner = Some((
@@ -771,6 +781,16 @@ impl App {
             self.error = "Zwischenablage ist nicht verfügbar.".into();
         }
         text.zeroize();
+    }
+    pub(super) fn select_credential(&mut self, id: String, name: String) {
+        self.section = Section::AllCredentials;
+        self.credential_kind.clear();
+        self.credential_server.clear();
+        self.vault_selection = Selection {
+            credential: id,
+            ..Default::default()
+        };
+        self.search.credentials = name;
     }
     pub(super) fn credentials(&mut self, ui: &mut egui::Ui, server_id: &str) {
         if vault_header(
@@ -1049,6 +1069,7 @@ impl App {
                             {
                                 self.copy_text(url.to_owned(), false);
                             }
+                            self.mcp_id_button(ui, c);
                             if ui
                                 .add_enabled(
                                     self.can_edit(),

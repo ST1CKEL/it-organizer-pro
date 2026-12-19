@@ -39,8 +39,8 @@ public static class ServerImportTests
             Check(skipped.GetProperty("added").GetInt32() == 0 && skipped.GetProperty("skipped").GetInt32() == 1
                 && originalBytes.SequenceEqual(afterSkip), "skip leaves vault file, attachments and keys untouched");
             var backupPath = Path.Combine(root.FullName, "nach-ueberspringen.itbackup");
-            await Call("backup", new { path = backupPath, password });
-            var backedUp = await Call("preview-backup", new { path = backupPath, password });
+            await Call("backup", new { path = backupPath });
+            var backedUp = await Call("preview-backup", new { path = backupPath, password = master });
             Check(backedUp.GetProperty("attachments").GetInt32() == 1 && backedUp.GetProperty("privateKeys").GetInt32() == 1
                 && backedUp.GetProperty("credentials").GetInt32() == 1, "portable backup after skip contains exactly the original attachment, key and access");
 

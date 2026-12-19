@@ -88,8 +88,9 @@ public sealed partial class Workspace
     }
     void PersistPending(Guid id, TeamState state, TeamPending pending, byte[] cipher)
     {
-        WriteTeamFile(id, OutboxSuffix(pending, "base"), JsonSerializer.SerializeToUtf8Bytes(state, TeamJson.Options));
-        WriteTeamFile(id, OutboxSuffix(pending, "draft"), cipher);
+        var profile = Profile(id);
+        WriteTeamState(profile, state, pending);
+        SealTeamFile(profile, OutboxSuffix(pending, "draft"), cipher);
         var next = Json.Clone(store!); next.Teams.Single(p => p.Id == id).Pending = pending; SaveStore(next); catalogRevision++;
     }
     async Task<object> SendMemberChange(TeamProfile profile, TeamState state, TeamPending pending, byte[] cipher, Work work)
@@ -131,9 +132,9 @@ public sealed partial class Workspace
                 profile = Json.Clone(Profile(selectedTeam.Profile));
                 pending = profile.Pending ?? throw new InvalidOperationException("Kein unbestätigter Vorgang vorhanden.");
                 if (pending.Kind is "create" or "join") throw new InvalidOperationException("Einrichtung oder Beitritt mit den ursprünglichen Angaben erneut prüfen.");
-                original = JsonSerializer.Deserialize<TeamState>(ReadTeamFile(profile.Id, OutboxSuffix(pending, "base")), TeamJson.Options)!;
+                original = ReadTeamState(profile, pending);
             }
-            var cipher = ReadTeamFile(profile.Id, OutboxSuffix(pending, "draft"), 41_000_000);
+            var cipher = OpenTeamFile(profile, OutboxSuffix(pending, "draft"));
             if (rebaseMembership)
             {
                 if (!confirmed || pending.Kind == "write") throw new InvalidOperationException("Mitgliederänderung ausdrücklich erneut bestätigen; Datenentwürfe zuerst vergleichen.");

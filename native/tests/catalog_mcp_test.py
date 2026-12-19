@@ -166,11 +166,10 @@ def run():
             check_shared_profile(g['profile'], mcp)
             tools = mcp.request('tools/list', {}, True)['result']['tools']
             check(
-                {t['name'] for t in tools}
-                == {'catalog_list', 'catalog_get_server', 'catalog_preview_import', 'catalog_apply_import'},
+                {t['name'] for t in tools} == {'catalog_preview_import', 'catalog_apply_import'},
                 'catalog tools exclude SSH commands and secret access',
             )
-            denied = dict(code=-32000, message='Werkzeug ist nicht freigegeben.')
+            denied = dict(code=-32000, message='Anfrage abgelehnt, ungültig oder abgelaufen.')
             check(tool(mcp, 'diagnostics').get('error') == denied, 'catalog grant cannot run remote diagnostics')
             check(
                 tool(mcp, 'request_change', {'command': 'true'}).get('error') == denied,
@@ -244,7 +243,8 @@ def run():
             rpc.call('save-credential', {'credential': dict(private, secret='do-not-expose-token-marker')})
             repeat = copy.deepcopy(batch)
             repeat['keys'][0]['id'] = 'same-fingerprint-other-id'
-            repeat['servers'][0]['keyId'] = 'same-fingerprint-other-id'
+            for field in ('host', 'port', 'user', 'keyId'):
+                del repeat['servers'][0][field]
             repeat['servers'][0]['os'] = 'Debian 13'
             changes = content(tool(mcp, 'catalog_preview_import', {'batch': repeat}))
             applied = content(apply(rpc, mcp, changes['previewId']))
@@ -258,8 +258,26 @@ def run():
                 saved['repositories'][0]['id'] == 'existing-repo' and len(snap['credentials']) == 1,
                 'import preserves repositories, manual notes and credentials',
             )
-            all_output = json.dumps(content(tool(mcp, 'catalog_list'))) + json.dumps(
-                content(tool(mcp, 'catalog_get_server', {'serverId': server['id']}))
+            blocked = [tool(mcp, 'catalog_list'), tool(mcp, 'catalog_get_server', {'serverId': server['id']})]
+            check(all(item.get('error') == denied for item in blocked), 'catalog read operations fail closed')
+            all_output = json.dumps(blocked)
+            check(
+                set(changes) == {'previewId', 'expiresInSeconds'} and applied == {'saved': True},
+                'catalog diff and old values stay in the local approval dialog',
+            )
+            check(
+                all(
+                    value not in json.dumps([changes, applied, blocked])
+                    for value in (
+                        'Must remain',
+                        'Artificial server',
+                        '192.0.2.21',
+                        'Inventory',
+                        'Preserved repo',
+                        public,
+                    )
+                ),
+                'catalog results omit stored names, notes, hosts, repositories and public keys',
             )
             check(
                 'do-not-expose-token-marker' not in all_output and 'PRIVATE KEY' not in all_output,
@@ -286,18 +304,39 @@ def run():
             )
             unchanged = content(tool(mcp, 'catalog_preview_import', {'batch': repeat}))
             check(
-                not unchanged['changes']['servers'] and not unchanged['changes']['keys'],
-                'identical import produces no metadata changes',
+                set(unchanged) == {'previewId', 'expiresInSeconds'},
+                'identical import does not disclose equality to the client',
             )
             content(apply(rpc, mcp, unchanged['previewId']))
+            check(
+                rpc.call('snapshot')['servers'][0]['history'] == saved['history'],
+                'identical import produces no metadata changes',
+            )
+            patch = dict(servers=[dict(id=server['id'], purpose='Edit by ID')])
+            content(apply(rpc, mcp, preview(mcp, patch)))
             before = rpc.call('snapshot')['servers'][0]
+            check(
+                before['purpose'] == 'Edit by ID' and before['host'] == server['host'],
+                'updates by ID can omit every existing field',
+            )
+            for changed in (
+                dict(host='elsewhere.invalid'),
+                dict(port=22),
+                dict(user='other'),
+                dict(protocol='RDP'),
+                dict(host=server['host']),
+                dict(port=server['port']),
+                dict(user=server['user']),
+                dict(keyId=server['keyId']),
+            ):
+                batch_with_redirect = dict(servers=[dict(id=server['id'], **changed)])
+                check(
+                    tool(mcp, 'catalog_preview_import', {'batch': batch_with_redirect}).get('error') == denied,
+                    'existing SSH endpoint and user cannot be redirected',
+                )
             ident = preview(
                 mcp,
-                dict(
-                    servers=[
-                        dict(id='inventory-server', name='Artificial server', host='192.0.2.21', os='Should not commit')
-                    ]
-                ),
+                dict(servers=[dict(id='inventory-server', name='Artificial server', os='Should not commit')]),
             )
             result = apply(rpc, mcp, ident, mutate=lambda: rpc.call('favorite', {'id': server['id']}))
             check(
@@ -328,16 +367,18 @@ def run():
             alias = dict(rdp, id='other-id', name='Renamed server')
             matched = content(tool(mcp, 'catalog_preview_import', {'batch': dict(servers=[alias])}))
             check(
-                matched['changes']['servers'][0]['after']['id'] == rdp['id'],
-                'RDP endpoint matching uses the default RDP port',
+                set(matched) == {'previewId', 'expiresInSeconds'} and rdp['id'] not in json.dumps(matched),
+                'endpoint reuse cannot discover the existing RDP ID',
             )
             rpc.call('save-server', {'server': dict(stored, port=3399)})
             pin = 'B' * 64
             rpc.call('save-rdp-profile', dict(id=rdp['id'], fingerprint=pin))
-            changes = content(tool(mcp, 'catalog_preview_import', {'batch': dict(servers=[dict(rdp, os='Windows')])}))
+            changes = content(
+                tool(mcp, 'catalog_preview_import', {'batch': dict(servers=[dict(id=rdp['id'], os='Windows')])})
+            )
             applied = content(apply(rpc, mcp, changes['previewId']))
-            detail = content(tool(mcp, 'catalog_get_server', {'serverId': rdp['id']}))
-            output = json.dumps([changes, applied, detail, content(tool(mcp, 'catalog_list'))])
+            detail = tool(mcp, 'catalog_get_server', {'serverId': rdp['id']})
+            output = json.dumps([changes, applied, detail, tool(mcp, 'catalog_list')])
             check(
                 pin not in output
                 and 'gatewayCredentialId' not in output
@@ -350,7 +391,7 @@ def run():
                     'catalog cannot replace a bound RDP endpoint or profile',
                 )
             check(rpc.call('snapshot')['servers'][1]['port'] == 3399, 'an RDP update preserves a custom port')
-            bad = dict(servers=[dict(id=server['id'], name='Other server', host='192.0.2.21')])
+            bad = dict(servers=[dict(id=server['id'], name='Other server', host=rdp['host'])])
             check(
                 'error' in tool(mcp, 'catalog_preview_import', {'batch': bad}),
                 'conflicting ID and name cannot overwrite another server',

@@ -1,4 +1,4 @@
-"""Audit the staged RDP helper with GNU objdump, without executing any package file."""
+"""Audit the staged RDP helper with objdump or Mach-O tools, without executing package files."""
 
 import argparse
 import datetime
@@ -27,6 +27,13 @@ libssl-3-x64.dll libgcc_s_seh-1.dll libwinpthread-1.dll
 LINUX_SYSTEM = {'libc.so.6', 'libfreerdp-client3.so.3', 'libfreerdp3.so.3', 'libwinpr3.so.3'}
 LINUX_STABLE_SYSTEM = {'libc.so.6', 'libm.so.6', 'libcrypto.so.3', 'libssl.so.3', 'libz.so.1'}
 LINUX_NOTICES_HASH = 'f7b1d81838afbdafefa18a91a8fbd24f97102ab4afa13104a8294f26f3111680'
+MACOS_NOTICES_HASH = '3b62f40de0380aebfa1feae1c02b467cc898ac92c902eaf6b9fbd24b1ed92949'
+MACOS_SYSTEM = {
+    '/usr/lib/libSystem.B.dylib',
+    '/usr/lib/libz.1.dylib',
+    '/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation',
+    '/System/Library/Frameworks/Security.framework/Versions/A/Security',
+}
 GATEWAY_PATCH_HASH = '3b1f504bf40cd5eb8c734ede157f45604c85d02d659d78986eb3163712582dbc'
 
 
@@ -68,6 +75,38 @@ def dependencies(path, windows):
     if 'file format elf64-x86-64' not in output or re.search(r'(?m)^\s*(RUNPATH|RPATH)\s', output):
         raise ValueError('Expected Linux x64 worker without embedded library paths')
     return sorted(set(re.findall(r'(?m)^\s*NEEDED\s+(\S+)', output)))
+
+
+def audit_macos(worker, platform):
+    if worker.name != 'itop-rdp' or worker.is_symlink() or not worker.is_file() or not worker.stat().st_mode & 0o111:
+        raise ValueError('Expected an executable macOS RDP worker')
+    problems = []
+    arch = {'macos-arm64': 'arm64', 'macos-x64': 'x86_64'}[platform]
+    if subprocess.check_output(['lipo', '-archs', str(worker)], text=True).strip() != arch:
+        problems.append(f'Expected a thin {arch} worker')
+    libraries = subprocess.check_output(['otool', '-L', str(worker)], text=True)
+    imports = sorted(line.strip().split(' (compatibility version')[0] for line in libraries.splitlines()[1:])
+    if '/usr/lib/libSystem.B.dylib' not in imports or set(imports) - MACOS_SYSTEM:
+        problems.append('Unexpected macOS runtime dependencies')
+    patch = digest(Path(__file__).with_name('freerdp-3.34.2-rdg-close.patch'))
+    if patch != GATEWAY_PATCH_HASH:
+        problems.append('Unreviewed RD Gateway patch')
+    notices = worker.parent.parent / 'Resources/licenses/RDP-NOTICES.txt'
+    if not notices.is_file() or notices.is_symlink() or digest(notices) != MACOS_NOTICES_HASH:
+        problems.append('Missing or unreviewed macOS RDP notices')
+    data = worker.read_bytes()
+    if b'FreeRDP/3.34.2' not in data or f'OpenSSL {OPENSSL_VERSION} '.encode() not in data:
+        problems.append('Unexpected macOS FreeRDP or OpenSSL version')
+    if datetime.datetime.now(datetime.UTC).date() >= OPENSSL_SUPPORT_END:
+        problems.append(f'OpenSSL 3.5 support deadline reached on {OPENSSL_SUPPORT_END}')
+    return {
+        'platform': platform,
+        'files': {worker.name: {'sha256': digest(worker), 'imports': imports}},
+        'gatewayPatchSha256': patch,
+        'freerdp': '3.34.2',
+        'openssl': OPENSSL_VERSION,
+        'problems': problems,
+    }
 
 
 def audit(worker, libgcc_source=None, *, linux_stable=False):
@@ -190,13 +229,18 @@ def audit(worker, libgcc_source=None, *, linux_stable=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('worker', type=Path)
-    parser.add_argument('--linux-stable', action='store_true', help='Require the integrated Linux release module')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--linux-stable', action='store_true', help='Require the integrated Linux release module')
+    mode.add_argument('--macos-portable', choices=['macos-arm64', 'macos-x64'], help='Audit a signed macOS app worker')
     parser.add_argument('--libgcc-source', type=Path, help='Exact source archive for separate distribution')
     args = parser.parse_args()
     if args.worker.name not in {'itop-rdp', 'itop-rdp.exe'}:
         parser.error('Pass the staged itop-rdp or itop-rdp.exe')
     try:
-        result = audit(args.worker, args.libgcc_source, linux_stable=args.linux_stable)
+        if args.macos_portable:
+            result = audit_macos(args.worker, args.macos_portable)
+        else:
+            result = audit(args.worker, args.libgcc_source, linux_stable=args.linux_stable)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

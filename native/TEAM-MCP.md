@@ -1,4 +1,4 @@
-# Teamgruppen und KI-Leserechte
+# Teamgruppen und MCP-Freigaben
 
 ## Eine Gruppe für einen Kunden einrichten
 
@@ -22,23 +22,21 @@ Die Rechte am Zielserver und im Guacamole-Portal verwaltest du dort separat. Ber
 
 Öffne **Arbeitsbereiche → Mitglieder und Einladungen → Verlauf laden**. Der Dienst behält bis zu zwölf vorherige Revisionen. Über **Wiederherstellen** veröffentlicht die Administration einen alten Datenbestand als neue Revision. Die App verschlüsselt ihn für die heutigen Mitglieder und gültigen Einladungen. Auch frühere Geheimnisse werden dabei erneut zugänglich. Mitgliedschaften, lokale Hostbestätigungen und Zugriffsprotokolle bleiben unverändert.
 
-Unter **Sicherungsplan öffnen** oder **Einstellungen → Sicherungen → Sicherungsplan bearbeiten** wählst du pro Bestand Verzeichnis, Sicherungs-Passphrase, Intervall und Aufbewahrung. Die App sichert den lokalen und den gerade geöffneten gemeinsamen Bestand, solange sie entsperrt ist. Verwahre die Passphrase getrennt. Eine portable Sicherung wird als lokaler Bestand wiederhergestellt. Eine Teammitgliedschaft lässt sich damit nicht wiederherstellen.
+Unter **Einstellungen → Sicherungen → Sicherungsplan bearbeiten** wählst du pro Bestand Verzeichnis, Intervall und Aufbewahrung. Die App sichert den lokalen und den gerade geöffneten gemeinsamen Bestand, solange sie entsperrt ist. Für alle neuen Komplettsicherungen benötigst du die Master-Passphrase dieses Geräts vom Sicherungszeitpunkt. Eine portable Sicherung wird als lokaler Bestand wiederhergestellt. Teammitgliedschaft, Gerätebindung und Sicherungspläne bleiben auf dem Ursprungsgerät.
 
-## Einen KI-Client gezielt lesen lassen
+## Einem KI-Client Aktionen erlauben
 
-Öffne **Werkzeuge → KI-Freigaben → Nur lesen** für einen Kunden oder beim einzelnen Server **KI-Freigaben → Leserechte für diesen Server**. Wähle Clientname, Laufzeit von 1 bis 60 Minuten und die benötigten Rechte. Übernimm die angezeigte MCP-Konfiguration in den Client. Die App muss geöffnet und entsperrt bleiben.
+Wähle unter **KI-Freigaben** die gewünschte Aktion, den Clientnamen und eine Laufzeit von 1 bis 60 Minuten. Übernimm die angezeigte MCP-Konfiguration in den Client und behandle die Profildatei vertraulich. Für Sitzungen öffnest du die Freigaben direkt am Server. Die App muss geöffnet und entsperrt sein. Eine ausdrücklich offline geöffnete Teamkopie lässt keine MCP-Freigabe zu.
 
-| Werkzeug | Freigegebene Daten |
-| --- | --- |
-| `server_search` | Kennung, Name, Kunde und Protokoll. Filter über `customer` und `query`. |
-| `open_maintenance` | Offene Wartungen mit Fälligkeit, Überfälligkeit und Wiederholungsintervall. |
-| `expiring_certificates` | Offene Termine vom Typ **Zertifikatsablauf** bis einschließlich heute plus `days` Tage, standardmäßig 30. Die App prüft die eingetragenen Termine und kontaktiert keine Zertifikatsserver. |
-| `compare_servers` | Unterschiede bei Protokoll, Port, Betriebssystem, Rolle und Umgebung zweier Server über `leftId` und `rightId`. |
-| `draft_documentation` | Textentwurf aus den ausgewählten Betriebsdaten. Der Client kann ihn mit diesem Recht nicht speichern. |
-| `approved_logs` | Bis zu 20 lokale Zugriffsereignisse des Servers mit Zeitpunkt, Aktion und Ergebnis. Vor jeder Antwort ist eine Einzelbestätigung nötig. |
+| Freigabe | Was der Client anfragen kann | Was der Client erfährt |
+| --- | --- | --- |
+| SSH-, VNC- oder RDP-Sitzung | `open_connection` startet nach deiner Bestätigung den lokalen Tab für das ausgewählte Ziel. Für RDP ist das integrierte Modul erforderlich. | Ob du den Start bestätigt hast. Den Verbindungsstatus siehst du im Tab. |
+| Passwortmanager | `vault_open` wählt den Eintrag in der App aus. `vault_save` legt ihn an oder bearbeitet ihn. Du bestätigst jeden Vorgang. | Bestätigung oder Speicherstatus, bei Neuanlage zusätzlich eine zufällig erzeugte ID. |
+| Bestandsverwaltung | `catalog_preview_import` bereitet Änderungen an Servern, öffentlichen Schlüsseln oder Notizen vor. `catalog_apply_import` zeigt dir die Vorschau zur Bestätigung. | Befristete Vorschau-ID und Speicherstatus. |
+| Separate SSH-Befehle | Je nach Umfang feste Diagnose, Git-Status oder ein von dir einzeln bestätigter Befehl. | Erfolgsstatus ohne Ausgabe des Zielservers. |
 
-Für Dokumentation und Protokoll ist bei mehreren Servern die `serverId` erforderlich. Die Serversuche liefert die Kennungen. Listen liefern bis zu 50 Treffer pro Seite. Verwende den zurückgegebenen `nextOffset` als `offset` der nächsten Anfrage.
+**Gespeicherte Einträge bleiben in der App.** Die bisherigen Lesewerkzeuge sind abgeschaltet. Mit **ID für MCP kopieren** kannst du eine einzelne Kennung für eine Bearbeitung weitergeben. Prüfe, ob eine importierte Kennung selbst sensible Angaben enthält. Verbindungsziele und private Schlüsselzuordnungen änderst du in der App.
 
-**Jede Antwort vor der Weitergabe prüfen** ist anfangs aktiviert. Die Vorschau zeigt die tatsächlichen Antwortdaten. Lehne vertrauliche Angaben ab. Kundennamen und Serverfelder sollten keine Geheimnisse enthalten. Notizen, Anmeldedaten, Schlüssel, Rohprotokolle und Befehlsausgaben sind von diesen Leserechten ausgeschlossen. Der Lesezugriff öffnet keine Verbindung zum Zielsystem. Die separaten Funktionen für Bestandsimport und SSH haben eigene, weitergehende Berechtigungen.
+Für ein neues Passwort übergibst du an `vault_save` etwa `{"name":"Neuer Zugang","generate":true}`. Der Organizer erzeugt das Passwort lokal. Für eine Änderung gibst du `credentialId` und die zu ändernden Felder an. Bei einer Umbenennung bleiben Geheimnis und Zuordnungen erhalten. Wenn du dem Client ein Passwort als `secret` gibst, kennt er diesen Wert bereits.
 
-Unter **KI-Freigaben** findest du die aktiven Rechte, **Widerrufen** und das Zugriffsprotokoll. Die Freigabe erfasst nur die bei der Bestätigung ausgewählten Server. Sperren und Arbeitsbereichswechsel beenden sie.
+Unter **KI-Freigaben** siehst du aktive Rechte und das Zugriffsprotokoll. **Widerrufen**, Sperren, Ablauf und Arbeitsbereichswechsel beenden die Freigabe. Bereits genehmigte lokale Aktionen bleiben unter deiner Kontrolle. Prüfe vorgeschlagene SSH-Befehle besonders sorgfältig. Sie können mit den Rechten des Zielkontos Daten ändern oder versenden.

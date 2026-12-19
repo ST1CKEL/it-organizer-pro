@@ -491,15 +491,11 @@ impl App {
                     self.open_directory_server(id, archived, section);
                 }
             }
+            Action::Vault(Section::AllCredentials,id,name) => self.select_credential(id, name),
             Action::Vault(section,id,name) => {
                 self.section = section;
                 self.vault_selection = Default::default();
-                if section == Section::AllCredentials {
-                    self.credential_kind.clear();
-                    self.credential_server.clear();
-                    self.vault_selection.credential = id;
-                    self.search.credentials = name;
-                } else if section == Section::AllKeys {
+                if section == Section::AllKeys {
                     self.vault_selection.key = id;
                     self.search.keys = name;
                 }

@@ -300,6 +300,10 @@ impl App {
     }
 
     pub(super) fn open_rdp(&mut self, server: &Value) {
+        self.open_rdp_with_binding(server, None);
+    }
+
+    pub(super) fn open_rdp_with_binding(&mut self, server: &Value, binding: Option<&Value>) {
         let id = s(server, "id");
         let Ok(_) = rdp::target(server) else {
             self.error = "Gültigen RDP-Server mit Adresse und Port auswählen.".into();
@@ -309,7 +313,7 @@ impl App {
             self.enter_remote(Section::Rdp);
             self.selected = id;
         } else if self.snapshot["rdpAvailable"] != true {
-            if s(&server["rdp"], "gatewayId").is_empty()
+            if binding.is_none() && s(&server["rdp"], "gatewayId").is_empty()
                 && s(&server["rdp"], "fingerprint").is_empty()
             {
                 self.external_rdp(server);
@@ -317,9 +321,17 @@ impl App {
                 self.error = "Für dieses Profil wird das FreeRDP-Modul benötigt.".into();
             }
         } else if s(&server["rdp"], "credentialId").is_empty() {
-            self.form = Some(login_form(server, &self.snapshot));
+            let mut form = login_form(server, &self.snapshot);
+            if let Some(binding) = binding {
+                form.args["mcpBinding"] = binding.clone();
+            }
+            self.form = Some(form);
         } else {
-            self.connect_rdp(connection_args(server, &self.snapshot));
+            let mut args = connection_args(server, &self.snapshot);
+            if let Some(binding) = binding {
+                args["mcpBinding"] = binding.clone();
+            }
+            self.connect_rdp(args);
         }
     }
 

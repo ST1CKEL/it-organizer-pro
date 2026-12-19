@@ -29,7 +29,7 @@
 #include <winpr/synch.h>
 #include <winpr/thread.h>
 #include <winpr/ssl.h>
-#ifdef __linux__
+#if defined(__linux__) || defined(__APPLE__)
 #include <winpr/winpr.h>
 #endif
 #include <freerdp/config.h>
@@ -694,7 +694,7 @@ static uint32_t connection_error(Session *session, uint32_t fallback)
     if (session->use_gateway && session->gateway_verified && !session->verified) {
         if (last == ERROR_TIMEOUT)
             return GATEWAY_TIMEOUT;
-        if (last == FREERDP_ERROR_CONNECT_ACCESS_DENIED || last == E_ACCESSDENIED ||
+        if (last == FREERDP_ERROR_CONNECT_ACCESS_DENIED || last == (UINT32)E_ACCESSDENIED ||
             last == 0x800759DAu || last == 0x800759DBu) /* RDG RAP / NAP */
             return GATEWAY_DENIED;
         return GATEWAY_UNAVAILABLE;
@@ -765,7 +765,7 @@ static BOOL clear_passwords(rdpContext *context)
 
 int main(int argc, char **argv)
 {
-#ifdef __linux__
+#if defined(__linux__) || defined(__APPLE__)
     int major, minor, patch;
     freerdp_get_version(&major, &minor, &patch);
     if (major != 3 || minor < 33)

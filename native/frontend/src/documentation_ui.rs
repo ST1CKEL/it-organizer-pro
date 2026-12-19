@@ -191,6 +191,8 @@ impl App {
             }
             if note["archived"] == true {
                 ui.weak("Archiviert");
+            } else {
+                self.mcp_id_button(ui, note);
             }
         });
         let text = note["text"].as_str().unwrap_or_default();
@@ -339,6 +341,7 @@ impl App {
             {
                 self.copy_text(remote.into(), false);
             }
+            self.mcp_id_button(ui, repo);
         });
         let key = entries(&self.snapshot, "keys").iter().find(|key| key["id"] == repo["keyId"]);
         let max_width = (ui.available_width() - 132.0).max(64.0);

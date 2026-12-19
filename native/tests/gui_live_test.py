@@ -375,10 +375,10 @@ if __name__ == '__main__':
                         ),
                     )
                 backup = str(pathlib.Path(backup_directory) / 'full.itbackup')
-                rpc.call('backup', dict(path=backup, password='vm-backup-passphrase'))
+                rpc.call('backup', dict(path=backup))
                 baseline = rpc.call('snapshot')
                 rpc.call('save-server', dict(server=dict(name='Restore probe', host='192.0.2.99')))
-                preview = rpc.call('preview-backup', dict(path=backup, password='vm-backup-passphrase'))
+                preview = rpc.call('preview-backup', dict(path=backup, password=password))
                 rpc.call('restore-backup', dict(id=preview['id'], password=password, confirmed=True))
                 rpc.call('unlock', dict(password=password))
                 restored = rpc.call('snapshot')

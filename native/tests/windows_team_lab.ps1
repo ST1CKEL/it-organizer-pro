@@ -97,7 +97,7 @@ if($Mode -eq 'Encoding') {
  $expected=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('R3LDvMOfZSDigqwg5ryi5a2XIPCflJE='))
  $folder=Join-Path ([IO.Path]::GetTempPath()) ('itop-ui-encoding-'+[guid]::NewGuid().ToString('N'));New-Item -ItemType Directory $folder|Out-Null
  try {
-  Start-Rpc $folder;Call-Rpc unlock @{password=$expected;create=$true}|Out-Null
+  Start-Rpc $folder;Call-Rpc unlock @{password=($expected + '-Test');create=$true}|Out-Null
   $script:rpcId++;$text='{"id":'+$rpcId+',"method":"save-server","args":{"server":{"name":"'+$expected+'","host":"192.0.2.50"}}}'+"`n"
   $bytes=[Text.Encoding]::UTF8.GetBytes($text);$split=[Array]::IndexOf($bytes,[byte]240)+1;if($split -eq 0){throw 'Expected literal four-byte UTF-8 fixture'}
   $rpc.StandardInput.BaseStream.Write($bytes,0,$split);$rpc.StandardInput.BaseStream.Flush();Start-Sleep -Milliseconds 20
@@ -105,7 +105,7 @@ if($Mode -eq 'Encoding') {
   do{$response=$rpc.StandardOutput.ReadLine()|ConvertFrom-Json}while($response.id -ne $rpcId)
   if(!$response.ok){throw 'Split UTF-8 request failed'};$server=$response.result
   $credential=Call-Rpc save-credential @{credential=@{name=$expected;username=$expected;secret=$expected;serverId=$server}}
-  Call-Rpc lock|Out-Null;Call-Rpc unlock @{password=$expected}|Out-Null;$snapshot=Call-Rpc snapshot
+  Call-Rpc lock|Out-Null;Call-Rpc unlock @{password=($expected + '-Test')}|Out-Null;$snapshot=Call-Rpc snapshot
   if($snapshot.servers[0].name -cne $expected -or $snapshot.credentials[0].username -cne $expected -or (Call-Rpc reveal-credential @{id=$credential}) -cne $expected){throw 'UTF-8 names, username or secret changed across stdio/save/reopen'}
   Save-Json (Join-Path $state.output 'encoding-result.json') @{literalUnicodeRoundTrip=$true;splitFourByteCharacter=$true;unicodePassphrase=$true;usernameAndSecretPreserved=$true;lockReopen=$true}
   'PASS Windows UTF-8 stdio: literal umlauts, euro, CJK, emoji, split bytes, passphrase and secret after reopen'
@@ -137,9 +137,9 @@ if($Mode -eq 'Encoding') {
    $scan=Call-Rpc host-scan @{id=$id};if($scan.fingerprint -ne $state.info.fingerprint){throw 'Independent fingerprint mismatch'}
    Call-Rpc host-confirm @{scanId=$scan.scanId;fingerprint=$state.info.fingerprint;confirmed=$true}|Out-Null
   }
-  $backup=Join-Path $state.root 'live.itbackup';Call-Rpc backup @{path=$backup;password='vm-backup-passphrase'}|Out-Null;$before=Call-Rpc snapshot
+  $backup=Join-Path $state.root 'live.itbackup';Call-Rpc backup @{path=$backup}|Out-Null;$before=Call-Rpc snapshot
   Call-Rpc save-server @{server=@{name='Restore probe';host='192.0.2.99'}}|Out-Null
-  $preview=Call-Rpc preview-backup @{path=$backup;password='vm-backup-passphrase'}
+  $preview=Call-Rpc preview-backup @{path=$backup;password='ui-test-passphrase-only'}
   Call-Rpc restore-backup @{id=$preview.id;password='ui-test-passphrase-only';confirmed=$true}|Out-Null;Call-Rpc unlock @{password='ui-test-passphrase-only'}|Out-Null
   $after=Call-Rpc snapshot
   foreach($field in @('servers','keys','credentials')){if(($before.$field|ConvertTo-Json -Depth 100 -Compress) -ne ($after.$field|ConvertTo-Json -Depth 100 -Compress)){throw ('Backup mismatch '+$field)}}

@@ -191,6 +191,8 @@ public sealed class Settings
     public List<TabLabel>? TabLabels { get; set; }
     public int IdleMinutes { get; set; } = 15;
     public string BackupDirectory { get; set; } = "";
+    // Read legacy plans, but never serialize the retired password field.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
     public string BackupPassphrase { get; set; } = "";
     public int BackupHours { get; set; } = 24;
     public int BackupRetention { get; set; } = 10;
@@ -238,8 +240,15 @@ public static class Validation
 
     public static void Password(string value)
     {
-        if (value.EnumerateRunes().Count() is < 12 or > 1024)
+        if (string.IsNullOrWhiteSpace(value) || value.EnumerateRunes().Count() is < 12 or > 1024)
             throw new InvalidDataException("Passphrase: 12 bis 1.024 Zeichen verwenden.");
+    }
+
+    // Existing vaults and exports retain their original unlock rules.
+    public static void MasterPassword(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.EnumerateRunes().Count() is < 15 or > 1024)
+            throw new InvalidDataException("Master-Passphrase mit 15 bis 1.024 Zeichen verwenden.");
     }
 
     public static void Target(Server s, bool login = false)

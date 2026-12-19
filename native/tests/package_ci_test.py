@@ -16,6 +16,8 @@ from unittest.mock import patch
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / 'native/scripts/package-ci.py'
 SYMBOLS = {'Organizer.Backend.pdb', 'Organizer.Team.Client.pdb', 'Organizer.Team.Protocol.pdb'}
+MAC_TOUCH_ID = 'libitop-touch-id.dylib'
+MAC_PUBLISH = {'Organizer.Backend', 'itop-session-watch', 'itop-device-key', MAC_TOUCH_ID}
 HELPERS = {
     'Organizer.Backend',
     'itop-legacy-import',
@@ -56,7 +58,6 @@ def rust_fixture(fixture, windows=False):
 class PublishFilesTests(unittest.TestCase):
     def test_rejects_unknown_extra_files_before_assembling_package(self):
         windows = {'Organizer.Backend.exe'}
-        mac = {'Organizer.Backend', 'itop-session-watch', 'itop-device-key'}
         rdp = windows | {'itop-rdp.exe', 'RDP-NOTICES.txt', 'libfreerdp3.dll', 'libwinpr3.dll'}
         for platform, files, extra in [
             ('linux-x64', {'Organizer.Backend'}, 'private.png'),
@@ -65,8 +66,9 @@ class PublishFilesTests(unittest.TestCase):
             ('linux-x64', {'Organizer.Backend'}, 'private.pdb'),
             ('linux-x64', {'Organizer.Backend', 'itop-rdp'}, 'libfreerdp3.so.3'),
             ('linux-x64', {'Organizer.Backend'}, 'itop-device-key'),
-            ('macos-arm64', mac, 'runtime.json'),
-            ('macos-x64', mac, 'libunknown.dylib'),
+            ('linux-x64', {'Organizer.Backend'}, MAC_TOUCH_ID),
+            ('macos-arm64', MAC_PUBLISH, 'runtime.json'),
+            ('macos-x64', MAC_PUBLISH, 'libunknown.dylib'),
             ('windows-x64', windows, 'libwinpr3.dll'),
             ('windows-x64', windows, 'RDP-NOTICES.txt'),
             ('windows-x64', windows, 'helper.exe'),
@@ -81,9 +83,11 @@ class PublishFilesTests(unittest.TestCase):
     def test_missing_helpers_and_stable_rdp_are_rejected(self):
         self.reject('linux-x64', set(), 'Organizer.Backend')
         self.reject('windows-x64', {'Organizer.Backend.exe', 'itop-rdp.exe'}, 'RDP-NOTICES.txt')
-        self.reject('macos-arm64', {'Organizer.Backend', 'itop-session-watch'}, 'itop-device-key')
-        self.reject('macos-x64', {'Organizer.Backend', 'itop-device-key'}, 'itop-session-watch')
+        self.reject('macos-arm64', MAC_PUBLISH - {'itop-device-key'}, 'itop-device-key')
+        self.reject('macos-x64', MAC_PUBLISH - {'itop-session-watch'}, 'itop-session-watch')
+        self.reject('macos-arm64', MAC_PUBLISH - {MAC_TOUCH_ID}, MAC_TOUCH_ID)
         self.reject('linux-x64', {'Organizer.Backend', 'itop-rdp'}, 'stable updater', stable=True)
+        self.reject('macos-arm64', MAC_PUBLISH | {'itop-rdp'}, 'stable updater', stable=True)
         self.reject('windows-x64', {'Organizer.Backend.exe', 'itop-rdp.exe'}, 'libssl-3-x64.dll', stable=True)
 
     def test_rejects_directories_and_symlinks_even_under_expected_names(self):
@@ -212,14 +216,22 @@ class MacSigningTests(unittest.TestCase):
                 with self.subTest(platform=platform, reverse=reverse), tempfile.TemporaryDirectory() as temp:
                     self.check_package(pathlib.Path(temp), platform, reverse)
 
-    def check_package(self, fixture, platform, reverse):
+    def test_portable_worker_notices_and_signed_worker_audit(self):
+        for platform in ('macos-arm64', 'macos-x64'):
+            for stable in (False, True):
+                with self.subTest(platform=platform, stable=stable), tempfile.TemporaryDirectory() as temp:
+                    self.check_package(pathlib.Path(temp), platform, False, portable=True, stable=stable)
+
+    def check_package(self, fixture, platform, reverse, portable=False, stable=False):
         publish = fixture / 'publish'
         publish.mkdir()
-        stable = platform == 'macos-arm64'
-        rdp = set() if stable else {'itop-rdp'}
+        stable = stable or (platform == 'macos-arm64' and not portable)
+        rdp = {'itop-rdp'} if portable or not stable else set()
         expected = HELPERS | rdp
-        for name in {'Organizer.Backend', 'itop-session-watch', 'itop-device-key'} | SYMBOLS | rdp:
+        for name in MAC_PUBLISH | SYMBOLS | rdp:
             (publish / name).write_bytes(b'fixture')
+        if portable:
+            (publish / 'RDP-NOTICES.txt').write_text('RDP licenses')
         rust_fixture(fixture)
 
         app = fixture / 'packages' / platform / 'IT-Organizer Pro.app'
@@ -237,6 +249,13 @@ class MacSigningTests(unittest.TestCase):
 
         def run(command, **kwargs):
             nonlocal bundle_signed, verified
+            if pathlib.Path(command[1]).name == 'check_distribution.py':
+                self.assertTrue(portable)
+                self.assertIn('itop-rdp', signed)
+                self.assertFalse(bundle_signed)
+                self.assertEqual(command[2:], ['--macos-portable', platform, str(binaries / 'itop-rdp')])
+                self.assertEqual((app / 'Contents/Resources/licenses/RDP-NOTICES.txt').read_text(), 'RDP licenses')
+                return subprocess.CompletedProcess(command, 0, stdout='{}')
             if command[0] != 'codesign':
                 self.assertEqual(pathlib.Path(command[1]).name, 'collect-licenses.py')
                 pathlib.Path(command[2]).write_text('Fixture license notices\n')
@@ -256,21 +275,28 @@ class MacSigningTests(unittest.TestCase):
                     (resources / 'licenses/THIRD-PARTY-NOTICES.txt').read_text(), 'Fixture license notices\n'
                 )
                 # Signing the main executable also seals its enclosing bundle.
-                self.assertEqual(signed, expected, 'Unsigned nested code at bundle signing')
+                self.assertEqual(signed, expected | {MAC_TOUCH_ID}, 'Unsigned nested code at bundle signing')
                 self.assertEqual(target, app, 'Sign the complete bundle rather than its main executable')
                 self.assertNotIn('--deep', command)
                 self.assertFalse(bundle_signed)
                 bundle_signed = True
             else:
                 self.assertFalse(bundle_signed, 'Nested code changed after bundle signing')
-                self.assertEqual(target.parent, binaries)
-                self.assertIn(target.name, expected)
+                if target.name == MAC_TOUCH_ID:
+                    self.assertEqual(target.parent, app / 'Contents/Frameworks')
+                    self.assertEqual(target.read_bytes(), (publish / MAC_TOUCH_ID).read_bytes())
+                    self.assertEqual(command[1:-1], ['--force', '--sign', '-'])
+                else:
+                    self.assertEqual(target.parent, binaries)
+                    self.assertIn(target.name, expected)
                 self.assertNotIn(target.name, signed)
                 signed.add(target.name)
             self.assertTrue(kwargs['check'])
             return subprocess.CompletedProcess(command, 0)
 
         argv = package_arguments(fixture, platform)
+        if portable:
+            argv.append('--macos-portable-rdp')
         if stable:
             argv.append('--stable-candidate')
         with (
@@ -282,8 +308,12 @@ class MacSigningTests(unittest.TestCase):
         self.assertTrue(verified, 'Package signature was not verified')
         self.assertEqual({path.name for path in binaries.iterdir()}, expected | {'IT-Organizer-Pro'})
         self.assertEqual(plistlib.loads((app / 'Contents/Info.plist').read_bytes())['LSMinimumSystemVersion'], '15.0')
-        self.assertTrue((app.parent.with_suffix('.zip')).is_file())
+        with zipfile.ZipFile(app.parent.with_suffix('.zip')) as archive:
+            path = f'{platform}/{app.name}/Contents/Frameworks/{MAC_TOUCH_ID}'
+            self.assertEqual(archive.read(path), (publish / MAC_TOUCH_ID).read_bytes())
         build_info = json.loads((app.parent / 'BUILD-INFO.json').read_text())
+        self.assertEqual(build_info['portableRdp'], portable)
+        self.assertEqual((app.parent / 'RDP-BUILD.json').is_file(), portable)
         self.assertEqual(build_info['completionScope'], 'stable-release-candidate' if stable else 'development-preview')
         for guide in ('PASSWORTMANAGER.md', 'TEAM-MCP.md', 'rdp/README.md', 'rdp/IMPORT.md', 'team/README.md'):
             self.assertEqual((app.parent / guide).is_file(), not stable)

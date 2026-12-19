@@ -92,3 +92,11 @@ Die Vorschau vom 15. Dezember 2026 (`IT-Organizer-Pro-1.1.2-linux-x64-suite-vors
 ```bash
 python3 native/rdp/check_distribution.py "$OUT/itop-rdp" > "$OUT/RDP-BUILD.json"
 ```
+
+## macOS
+
+Der [portable Mac-Build](build-macos.sh) prüft die Archive von FreeRDP und WinPR 3.34.2 sowie OpenSSL 3.5.10 anhand der [festgelegten SHA-256-Werte](windows-inputs.sha256). [Bezugsquellen und Build](README.md#macos)
+
+Der Helfer enthält die statischen Bibliotheken, die Kanäle `drdynvc` und `disp` sowie den [Gateway-Patch](freerdp-3.34.2-rdg-close.patch) für `rdg.c`, `http.c` und `websocket.c`. Die Lizenztexte für FreeRDP, WinPR, die Unicode-Konvertierung und OpenSSL liegen in der App unter `Contents/Resources/licenses/RDP-NOTICES.txt`. Bei einem Bibliotheksupdate muss der Helfer neu gebaut werden.
+
+Der Build testet die Gateway-Schließung und die TLS-Prüfung mit temporären Zertifikaten. Nach dem Signieren des Helfers prüft `check_distribution.py` die Architektur, die dynamischen Abhängigkeiten, Versionsangaben, den Patch und die Lizenzbeilage. Erst danach wird die gesamte App signiert und geprüft.

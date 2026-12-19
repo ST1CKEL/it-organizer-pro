@@ -1,5 +1,19 @@
 # Verteilung und Updates
 
+## Version 1.2.0
+
+[Pakete und Prüfsummen auf GitHub](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.2.0) · [KICO-Katalog](https://kico-dev.de/#it-organizer-pro) · [Umstieg und Geräteentsperrung](../README.md#version-120)
+
+Die Archive für Linux x86_64, Windows x64, macOS Apple Silicon und macOS Intel tragen dieselbe Versionsnummer. Wähle die Datei für dein Betriebssystem und deine Prozessorarchitektur. Auf dem Mac das geprüfte ZIP entpacken, die bisherige App schließen und das vollständige App-Bundle ersetzen. Die Mac-Pakete sind ad hoc signiert und nicht von Apple notarisiert. Windows verwendet das bisherige selbst ausgestellte Herausgeberzertifikat.
+
+Vergleiche vor dem Entpacken die SHA-256-Prüfsumme mit der veröffentlichten Prüfsumme. Prüfe zusätzlich die zugehörige Minisign-Signatur mit dem im Projekt hinterlegten öffentlichen Schlüssel. Für Apple Silicon lautet der Befehl beispielsweise
+
+```bash
+minisign -VH -P RWSbjDZ6jskBvBmclv/BfBliaeYlXm2ViIplpmVO3lNQVMfSMEs7gZSg -m IT-Organizer-Pro-1.2.0-macos-aarch64.zip
+```
+
+Der signierte Kommentar muss zum Paket passen. Für das Beispiel lautet er `it-organizer-pro 1.2.0 macos aarch64`. Sichere den Bestand vor der Migration. Bewahre die alte Sicherung auf, bis du die neue Komplettsicherung mit der Master-Passphrase erfolgreich geprüft hast.
+
 ## Linux x64 mit RDP
 
 [Version 1.1.11 auf GitHub](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.11-linux) · [KICO-Paket](https://download.kico-dev.de/it-organizer-pro/1.1.11/IT-Organizer-Pro-1.1.11-linux-x86_64.tar.gz) · [Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.11/SHA256SUMS-linux) · [Signatur der Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.11/SHA256SUMS-linux.minisig) · [Frontend-Quellen](https://download.kico-dev.de/it-organizer-pro/1.1.11/IT-Organizer-Pro-1.1.11-linux-x86_64-frontend-sources.tar.gz)

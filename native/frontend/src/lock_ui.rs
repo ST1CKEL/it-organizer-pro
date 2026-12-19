@@ -1,5 +1,7 @@
 use super::*;
 
+const ENROLL_TOUCH_ID: &str = "Entsperren und Touch ID einrichten";
+
 impl App {
     pub(super) fn lock_screen(&mut self, ui: &mut egui::Ui) {
         let bounds = ui.available_rect_before_wrap();
@@ -27,7 +29,13 @@ impl App {
         }
         let mut right = ui.new_child(egui::UiBuilder::new().max_rect(panel));
         let exists = self.status["workspace"]["exists"].as_bool();
-        let form_height = if exists == Some(true) { 310.0 } else { 390.0 };
+        let form_height = if exists != Some(true) {
+            390.0
+        } else if cfg!(target_os = "macos") && self.status["workspace"]["deviceUnlock"]["available"] == true {
+            366.0
+        } else {
+            310.0
+        };
         egui::ScrollArea::vertical().show(&mut right, |ui| {
             let width = (ui.available_width() - 48.0).clamp(1.0, 408.0);
             let top = ((panel.height() - form_height - 82.0) * 0.45).max(12.0);
@@ -105,21 +113,45 @@ impl App {
     fn passphrase_form(&mut self, ui: &mut egui::Ui, exists: bool) {
         let busy = self.busy.contains("unlock") || self.busy.contains("device-unlock");
         let ready = !busy && !self.has_dialog();
-        ui.heading(if exists {
+        let device = &self.status["workspace"]["deviceUnlock"];
+        let upgrade = self.status["workspace"]["upgradeRequired"] == true;
+        let can_unlock = exists && !upgrade && device["available"] == true && device["enabled"] == true;
+        let can_enroll = cfg!(target_os = "macos")
+            && !upgrade
+            && exists
+            && device["available"] == true
+            && device["enabled"] == false;
+        if self.enrolling_touch_id && !can_enroll && !busy {
+            self.enrolling_touch_id = false;
+            self.password.zeroize();
+        }
+        ui.heading(if self.enrolling_touch_id {
+            "Touch ID einrichten"
+        } else if exists {
             "Arbeitsbereich entsperren"
         } else {
             "Arbeitsbereich einrichten"
         });
-        ui.weak(if exists {
-            "Gib deine Passphrase ein, um auf deine Server zuzugreifen."
+        ui.weak(if !exists {
+            "Schütze Bestand und Sicherungen mit einer langen, einzigartigen Passphrase aus zufälligen Wörtern."
+        } else if upgrade {
+            "Mit der Master-Passphrase aktualisierst du die Verschlüsselung. Ältere App-Versionen können den Bestand danach nicht mehr öffnen. Richte die Geräteentsperrung anschließend neu ein."
+        } else if cfg!(target_os = "macos") && can_unlock {
+            "Verwende Touch ID oder gib deine Master-Passphrase ein."
+        } else if self.enrolling_touch_id {
+            "Gib deine Master-Passphrase ein und drücke die Eingabetaste. Bestätige danach mit deinem Fingerabdruck."
+        } else if can_enroll {
+            "Gib deine Master-Passphrase ein oder wähle zuerst „Entsperren und Touch ID einrichten“."
+        } else if cfg!(target_os = "macos") && device["enabled"] == true && device["available"] != true {
+            "Touch ID ist derzeit nicht verfügbar. Gib deine Master-Passphrase ein."
         } else {
-            "Wähle eine Passphrase für deinen verschlüsselten Bestand."
+            "Gib deine Passphrase ein, um auf deine Server zuzugreifen."
         });
         ui.add_space(16.0);
         let password = password_input(
             ui,
             "Master-Passphrase",
-            (!exists).then_some("12 bis 1.024 Zeichen"),
+            (!exists).then_some("15 bis 1.024 Zeichen"),
             &mut self.password,
         );
         let pressed_enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
@@ -155,7 +187,9 @@ impl App {
             .add_enabled_ui(ready, |ui| {
                 design::primary_sized(
                     ui,
-                    if exists {
+                    if self.enrolling_touch_id {
+                        ENROLL_TOUCH_ID
+                    } else if exists {
                         "Entsperren"
                     } else {
                         "Arbeitsbereich anlegen"
@@ -172,23 +206,54 @@ impl App {
                     && ui.clip_rect().contains_rect(unlock.rect),
             )
         });
-        let device = &self.status["workspace"]["deviceUnlock"];
-        if exists && device["enabled"] == true && device["available"] == true {
+        let mut submit = unlock.clicked() || enter;
+        if can_unlock || can_enroll {
             ui.add_space(6.0);
-            let name = s(device, "name");
-            if ui.add_enabled(ready, egui::Button::new(format!("Mit {name} entsperren"))
-                .min_size(egui::vec2(ui.available_width(), 36.0))).clicked() {
+            let label = if self.enrolling_touch_id {
+                "Einrichtung abbrechen".to_owned()
+            } else if can_enroll {
+                ENROLL_TOUCH_ID.to_owned()
+            } else {
+                format!("Mit {} entsperren", s(device, "name"))
+            };
+            let action = ui.add_enabled(
+                ready,
+                egui::Button::new(label)
+                    .wrap()
+                    .min_size(egui::vec2(ui.available_width(), 36.0)),
+            );
+            if can_unlock && action.clicked() {
                 self.error.clear();
                 self.password.zeroize();
                 self.call("device-unlock", json!({}));
                 return;
             }
+            if ready && can_enroll {
+                let cancel = self.enrolling_touch_id
+                    && (action.clicked() || ui.input(|input| input.key_pressed(egui::Key::Escape)));
+                if cancel {
+                    self.enrolling_touch_id = false;
+                    self.password.zeroize();
+                    self.error.clear();
+                    password.request_focus();
+                    return;
+                }
+                if action.clicked() && !submit {
+                    self.enrolling_touch_id = true;
+                    self.error.clear();
+                    if self.password.is_empty() {
+                        password.request_focus();
+                        return;
+                    }
+                    submit = true;
+                }
+            }
         }
-        if ready && (unlock.clicked() || enter) {
+        if ready && submit {
             let issue = if exists && self.password.is_empty() {
                 Some("Gib deine Master-Passphrase ein.")
-            } else if !exists && !(12..=1024).contains(&self.password.chars().count()) {
-                Some("Die Master-Passphrase muss 12 bis 1.024 Zeichen enthalten.")
+            } else if !exists && !(15..=1024).contains(&self.password.chars().count()) {
+                Some("Die Master-Passphrase muss 15 bis 1.024 Zeichen enthalten.")
             } else if !exists && self.password != self.confirm {
                 Some("Die Passphrasen stimmen nicht überein.")
             } else {
@@ -198,10 +263,11 @@ impl App {
                 self.error = issue.into();
             } else {
                 self.error.clear();
-                self.call(
-                    "unlock",
-                    json!({"password": self.password, "create": !exists}),
-                );
+                let mut args = json!({"password": self.password, "create": !exists});
+                if self.enrolling_touch_id {
+                    args["enrollTouchId"] = json!(true);
+                }
+                self.call("unlock", args);
                 self.password.zeroize();
                 self.confirm.zeroize();
             }
@@ -209,7 +275,9 @@ impl App {
         if busy {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(if exists {
+                ui.label(if self.enrolling_touch_id {
+                    "Bestätige die Einrichtung mit Touch ID …"
+                } else if exists {
                     "Bestand wird entschlüsselt …"
                 } else {
                     "Bestand wird angelegt …"

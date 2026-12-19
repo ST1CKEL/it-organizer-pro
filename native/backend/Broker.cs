@@ -19,7 +19,9 @@ public sealed record GrantRecord(
     string Profile
 )
 {
-    internal ReadAccess? Read { get; init; }
+    internal string Protocol { get; init; } = "";
+    internal string Binding { get; init; } = "";
+    internal string AuditLabel => Scopes is ["vault"] ? Label + " · Passwortmanager" : Label;
 }
 
 public sealed record Approval(
@@ -30,7 +32,8 @@ public sealed record Approval(
     string Command,
     long Expires,
     TaskCompletionSource<bool> Decision,
-    string Kind = "command"
+    string Kind,
+    Func<WorkspaceData, object>? DesktopAction
 );
 
 public sealed partial class Broker(Workspace workspace) : IDisposable
@@ -62,8 +65,7 @@ public sealed partial class Broker(Workspace workspace) : IDisposable
                 g.Label,
                 g.Scopes,
                 g.Expires,
-                target = g.Read?.Target,
-                confirmEach = g.Read?.ConfirmEach,
+                g.Protocol,
             }),
             pending = pending.Values.Select(p => new
             {
@@ -73,13 +75,13 @@ public sealed partial class Broker(Workspace workspace) : IDisposable
                 p.Command,
                 p.Expires,
                 p.Kind,
-                target = grants.TryGetValue(p.GrantId, out var grant) ? grant.Read?.Target : null,
             }),
         };
     }
 
     public void Expire()
     {
+        catalog.Expire();
         foreach (var g in grants.Values)
             if (!Active(g))
                 Revoke(g.Id);
@@ -111,7 +113,7 @@ public sealed partial class Broker(Workspace workspace) : IDisposable
         }
         CancelJobs(job => job.GrantId == id);
         if (audit && g is not null && workspace.Unlocked && g.Generation == workspace.Generation)
-            workspace.Audit(g.ServerId, AuditLabel(g), "grant", "revoked", generation: g.Generation);
+            workspace.Audit(g.ServerId, g.AuditLabel, "grant", "revoked", generation: g.Generation);
     }
 
     void CancelJobs(Func<RunningJob, bool> matches)
@@ -125,7 +127,7 @@ public sealed partial class Broker(Workspace workspace) : IDisposable
 
     public void RevokeServer(string id)
     {
-        foreach (var g in grants.Values.Where(g => g.ServerId == id || g.Read?.ServerIds.Contains(id) == true))
+        foreach (var g in grants.Values.Where(g => g.ServerId == id))
             Revoke(g.Id);
         CancelJobs(job => job.ServerId == id);
     }
@@ -142,124 +144,154 @@ public sealed partial class Broker(Workspace workspace) : IDisposable
         CancelJobs(_ => true);
     }
 
+    // Retired native RPC. Old desktop clients must not silently get another permission.
+    public Task<object> GrantRead(JsonElement _) =>
+        throw new InvalidOperationException("MCP-Leserechte wurden deaktiviert.");
+
     public object Grant(JsonElement a)
     {
-        if (grants.Count >= 20)
-            throw new InvalidOperationException("Höchstens 20 gleichzeitige Freigaben.");
-        Validation.Text(Api.S(a, "label"), 200, "Clientname", true);
         var id = Api.S(a, "serverId");
-        var d = workspace.Clone();
-        var s = d.Servers.Single(s => s.Id == id);
-        Validation.Target(s, true);
-        if (s.Archived || s.Protocol != "SSH")
-            throw new InvalidDataException("Nur aktive SSH-Server können freigegeben werden.");
-        var k = d.Keys.SingleOrDefault(k => k.Id == s.KeyId);
-        if (
-            k is null
-            || k.Archived
-            || !d.PrivateKeys.ContainsKey(k.Id)
-            || !d.HostPins.Any(p => p.Host == s.Host && p.Port == s.Port)
-        )
-            throw new InvalidDataException(
-                "Aktiver privater Schlüssel und bestätigter Hostschlüssel erforderlich."
-            );
         var scopes = Api.D<string[]>(a, "scopes");
-        if (
-            scopes.Length == 0
-            || scopes.Any(x => x is not "diagnostics" and not "git" and not "write")
-        )
+        if (id.Length == 0 || scopes.Length == 0 || scopes.Distinct().Count() != scopes.Length
+            || scopes is not ["connect"] && scopes.Any(x => x is not "diagnostics" and not "git" and not "write"))
             throw new InvalidDataException("Ungültiger Freigabeumfang.");
         return CreateGrant(a, id, scopes);
     }
 
     public object GrantCatalog(JsonElement a)
     {
-        if (!workspace.Unlocked) throw new InvalidOperationException("APP_LOCKED");
-        return CreateGrant(a, "", ["catalog"]);
+        string scope = a.TryGetProperty("scope", out _) ? Api.S(a, "scope") : "catalog";
+        if (scope is not ("catalog" or "vault")) throw new InvalidDataException("Ungültiger Freigabeumfang.");
+        return CreateGrant(a, "", [scope]);
     }
 
-    object CreateGrant(JsonElement a, string id, string[] scopes, int? readGeneration = null)
+    object CreateGrant(JsonElement a, string id, string[] scopes)
     {
         string? created = null;
         var result = workspace.Read<object>(data =>
         {
-        if (grants.Count >= 20) throw new InvalidOperationException("Höchstens 20 gleichzeitige Freigaben.");
-        Validation.Text(Api.S(a, "label"), 200, "Clientname", true);
-        int generation = workspace.Generation;
-        if (readGeneration.HasValue && generation != readGeneration.Value)
-            throw new InvalidOperationException("Arbeitsbereich wurde gewechselt.");
-        int minutes = a.TryGetProperty("minutes", out var m) ? m.GetInt32() : 15;
-        if (minutes is < 1 or > 60)
-            throw new InvalidDataException("Freigabe: 1 bis 60 Minuten.");
-        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        var grantId = Guid.NewGuid().ToString("N");
-        var dir = Path.Combine(workspace.DirectoryPath, "clients");
-        Directory.CreateDirectory(dir);
-        CryptoStore.Private(dir, true);
-        var profile = Path.Combine(dir, grantId + ".json");
-        var g = new GrantRecord(
-            grantId,
-            id,
-            Api.S(a, "label", "KI-Client"),
-            scopes,
-            DateTimeOffset.UtcNow.ToUnixTimeSeconds() + minutes * 60,
-            token,
-            generation,
-            profile
-        ) { Read = readGeneration.HasValue ? BindReadAccess(a, data, scopes) : null };
-        CryptoStore.WriteAtomic(
-            profile,
-            Encoding.UTF8.GetBytes(
-                Json.Write(
-                    new
-                    {
-                        pipe = pipeName,
-                        token,
-                        id = grantId,
-                    }
+            if (grants.Count >= 20) throw new InvalidOperationException("Höchstens 20 gleichzeitige Freigaben.");
+            Validation.Text(Api.S(a, "label"), scopes is ["vault"] ? 200 - " · Passwortmanager".Length : 200, "Clientname", true);
+            int generation = workspace.Generation;
+            workspace.DemandOnlineRead();
+            string protocol = "", binding = "";
+            if (id.Length > 0)
+            {
+                var server = data.Servers.Single(s => s.Id == id && !s.Archived);
+                protocol = scopes is ["connect"] ? Api.S(a, "protocol", server.Protocol) : "SSH";
+                binding = ConnectionBinding(data, server, protocol, generation);
+                if (scopes is not ["connect"])
+                {
+                    Validation.Target(server, true);
+                    if (!data.Keys.Any(k => k.Id == server.KeyId && !k.Archived)
+                        || !data.PrivateKeys.ContainsKey(server.KeyId)
+                        || !data.HostPins.Any(p => p.Host == server.Host && p.Port == server.Port))
+                        throw new InvalidDataException("Aktiver privater Schlüssel und bestätigter Hostschlüssel erforderlich.");
+                }
+            }
+            int minutes = a.TryGetProperty("minutes", out var m) ? m.GetInt32() : 15;
+            if (minutes is < 1 or > 60)
+                throw new InvalidDataException("Freigabe: 1 bis 60 Minuten.");
+            var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            var grantId = Guid.NewGuid().ToString("N");
+            var dir = Path.Combine(workspace.DirectoryPath, "clients");
+            CryptoStore.SafePath(dir);
+            Directory.CreateDirectory(dir);
+            CryptoStore.Private(dir, true);
+            var profile = Path.Combine(dir, grantId + ".json");
+            var g = new GrantRecord(
+                grantId,
+                id,
+                Api.S(a, "label", "KI-Client"),
+                scopes,
+                DateTimeOffset.UtcNow.ToUnixTimeSeconds() + minutes * 60,
+                token,
+                generation,
+                profile
+            ) { Protocol = protocol, Binding = binding };
+            CryptoStore.WriteAtomic(
+                profile,
+                Encoding.UTF8.GetBytes(
+                    Json.Write(
+                        new
+                        {
+                            pipe = pipeName,
+                            token,
+                            id = grantId,
+                        }
+                    )
                 )
-            )
-        );
-        if (!workspace.Unlocked || workspace.Generation != generation)
-        {
-            File.Delete(profile);
-            throw new InvalidOperationException("APP_LOCKED");
-        }
-        grants[g.Id] = g;
-        created = g.Id;
-        var exe = Environment.ProcessPath!;
-        return new
-        {
-            id = g.Id,
-            profile,
-            configuration = new { command = exe, args = new[] { "--mcp", profile } },
-            expires = g.Expires,
-        };
+            );
+            if (!workspace.Unlocked || workspace.Generation != generation)
+            {
+                File.Delete(profile);
+                throw new InvalidOperationException("APP_LOCKED");
+            }
+            grants[g.Id] = g;
+            created = g.Id;
+            var exe = Environment.ProcessPath!;
+            return new
+            {
+                id = g.Id,
+                profile,
+                configuration = new { command = exe, args = new[] { "--mcp", profile } },
+                expires = g.Expires,
+            };
         });
         // Do not wait for a shared mutation while holding Workspace.Read's local gate.
         try
         {
             if (created is null || !grants.TryGetValue(created, out var grant) || !Active(grant))
                 throw new InvalidOperationException("Freigabe wurde widerrufen.");
-            workspace.Audit(id, AuditLabel(grant), "grant", "created", generation: grant.Generation);
+            workspace.Audit(id, grant.AuditLabel, "grant", "created", generation: grant.Generation);
             return result;
         }
         catch { if (created is not null) Revoke(created); throw; }
     }
 
-    public void Decide(string id, bool allow)
+    async Task RequestApproval(GrantRecord g, string kind, string display, Func<WorkspaceData, object>? desktopAction = null)
     {
-        if (
-            !pending.TryRemove(id, out var p)
-            || p.Expires <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()
-        )
+        if (pending.Count >= 10) throw new InvalidOperationException("Zu viele offene Bestätigungen.");
+        var id = Guid.NewGuid().ToString("N");
+        var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var expires = Math.Min(g.Expires, DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 120);
+        pending[id] = new(id, g.Id, g.ServerId, g.Label, display, expires, decision, kind, desktopAction);
+        try
+        {
+            if (!Active(g) || !await decision.Task.WaitAsync(TimeSpan.FromSeconds(120), lifetime.Token) || !Active(g))
+                throw new InvalidOperationException("Anfrage abgelehnt oder abgelaufen.");
+        }
+        finally { pending.TryRemove(id, out _); }
+    }
+
+    // Only the native desktop caller receives a local launch instruction. The pipe
+    // awaiting the decision above receives a Boolean, never the action or its target.
+    public async Task<object> Decide(string id, bool allow)
+    {
+        if (!pending.TryRemove(id, out var p))
             throw new InvalidOperationException("Anfrage ist abgelaufen.");
         try
         {
-            if (!grants.TryGetValue(p.GrantId, out var grant) || !Active(grant))
-                throw new InvalidOperationException("Freigabe wurde widerrufen.");
-            workspace.Audit(p.ServerId, AuditLabel(grant), "approval", allow ? "approved" : "denied", p.Command, grant.Generation);
-            p.Decision.TrySetResult(allow);
+            if (!grants.TryGetValue(p.GrantId, out var grant) || !Active(grant)
+                || p.Expires <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                throw new InvalidOperationException("Freigabe abgelaufen oder widerrufen.");
+            if (allow && p.DesktopAction is not null) await workspace.VerifyTeamAccess();
+            var action = p.Kind switch
+            {
+                "connect" => "open_connection",
+                "vault" => "vault_open",
+                "vault-save" => "vault_save",
+                _ => "approval",
+            };
+            workspace.Audit(p.ServerId, grant.AuditLabel, action, allow ? "approved" : "denied", p.Command, grant.Generation);
+            return workspace.Read<object>(d =>
+            {
+                if (!Active(grant) || p.Expires <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                    throw new InvalidOperationException("Freigabe abgelaufen oder widerrufen.");
+                object result = allow && p.DesktopAction is not null ? p.DesktopAction(d) : true;
+                p.Decision.TrySetResult(allow);
+                return result;
+            });
         }
         catch { p.Decision.TrySetResult(false); throw; }
     }
@@ -376,6 +408,7 @@ public sealed partial class Broker(Workspace workspace) : IDisposable
             var d = workspace.Clone();
             var generation = workspace.Generation;
             var s = d.Servers.Single(s => s.Id == serverId);
+            if (grant is not null) CheckBinding(d, s, "SSH", generation, grant.Binding);
             Validation.Target(s, true);
             if (s.Archived || s.Protocol != "SSH")
                 throw new InvalidOperationException("Server ist nicht für SSH verfügbar.");
@@ -402,24 +435,32 @@ public sealed partial class Broker(Workspace workspace) : IDisposable
             async Task<string> ReadBounded(Stream output)
             {
                 var buffer = new byte[4096];
-                using var result = new MemoryStream();
-                while (true)
+                // Drain both streams to avoid blocking the channel. MCP jobs
+                // discard output without accumulating or decoding it.
+                using var result = grant is null ? new MemoryStream() : null;
+                int total = 0;
+                try
                 {
-                    var n = await output.ReadAsync(buffer, cancel.Token);
-                    if (n == 0)
-                        break;
-                    if (result.Length + n > 65536)
+                    while (true)
                     {
-                        cancel.Cancel();
-                        throw new IOException("Befehlsausgabe überschreitet 64 KiB.");
+                        var n = await output.ReadAsync(buffer, cancel.Token);
+                        if (n == 0) break;
+                        total += n;
+                        if (total > 65536)
+                        {
+                            cancel.Cancel();
+                            throw new IOException("Befehlsausgabe überschreitet 64 KiB.");
+                        }
+                        result?.Write(buffer, 0, n);
                     }
-                    result.Write(buffer, 0, n);
+                    return result is null ? "" : Encoding.UTF8.GetString(result.ToArray());
                 }
-                return Encoding.UTF8.GetString(result.ToArray());
+                finally { CryptographicOperations.ZeroMemory(buffer); }
             }
             var stdout = ReadBounded(cmd.OutputStream);
             var stderr = ReadBounded(cmd.ExtendedOutputStream);
             await Task.WhenAll(execution, stdout, stderr);
+            if (grant is not null) return new { ok = cmd.ExitStatus == 0 };
             return new
             {
                 ok = cmd.ExitStatus == 0,
@@ -586,8 +627,9 @@ public sealed partial class Broker(Workspace workspace) : IDisposable
                 var result = await Mcp(grant, request.GetProperty("request"));
                 await writer.WriteLineAsync(Json.Write(new { ok = true, result }));
             }
-            catch (Exception e)
+            catch (Exception)
             {
+                // No validation, filesystem, network or team error may disclose local data.
                 try
                 {
                     await using var writer = new StreamWriter(
@@ -599,7 +641,7 @@ public sealed partial class Broker(Workspace workspace) : IDisposable
                     {
                         AutoFlush = true,
                     };
-                    await writer.WriteLineAsync(Json.Write(new { ok = false, error = e.Message }));
+                    await writer.WriteLineAsync(Json.Write(new { ok = false, error = "Anfrage abgelehnt, ungültig oder abgelaufen." }));
                 }
                 catch (Exception cleanupError)
                     when (cleanupError is IOException or UnauthorizedAccessException)
@@ -630,30 +672,23 @@ public sealed partial class Broker(Workspace workspace) : IDisposable
         if (method == "tools/list")
         {
             var list = new List<object>();
-            if (g.Read is not null)
-                list.AddRange(ReadTools(g));
-            else if (g.Scopes.Contains("catalog"))
+            if (g.Scopes.Contains("catalog"))
                 list.AddRange(CatalogTools());
-            else list.AddRange(new object[]
-            {
-                new
+            if (g.Scopes.Contains("vault"))
+                list.AddRange(VaultTools());
+            if (g.Scopes.Contains("connect"))
+                list.Add(new
                 {
-                    name = "server_context",
-                    description = "Dokumentierten Serverkontext lesen; keine Geheimnisse",
-                    inputSchema = new
-                    {
-                        type = "object",
-                        properties = new { },
-                        additionalProperties = false,
-                    },
-                },
-            });
+                    name = "open_connection",
+                    description = "Gespeicherte Verbindung nach Bestätigung auf dem lokalen Desktop öffnen. Keine Sitzungsausgaben.",
+                    inputSchema = new { type = "object", properties = new { }, additionalProperties = false },
+                });
             if (g.Scopes.Contains("diagnostics"))
                 list.Add(
                     new
                     {
                         name = "diagnostics",
-                        description = "uname, uptime und df ausführen",
+                        description = "uname, uptime und df ausführen, nur Erfolg melden",
                         inputSchema = new
                         {
                             type = "object",
@@ -667,7 +702,7 @@ public sealed partial class Broker(Workspace workspace) : IDisposable
                     new
                     {
                         name = "git_status",
-                        description = "Git-Status für eine dokumentierte Repository-ID lesen",
+                        description = "Git-Status für eine Repository-ID prüfen, nur Erfolg melden",
                         inputSchema = new
                         {
                             type = "object",
@@ -682,7 +717,7 @@ public sealed partial class Broker(Workspace workspace) : IDisposable
                     new
                     {
                         name = "request_change",
-                        description = "Befehl zur ausdrücklichen Einzelbestätigung in der App vorlegen",
+                        description = "Befehl zur Einzelbestätigung in der App vorlegen, nur Erfolg melden",
                         inputSchema = new
                         {
                             type = "object",
@@ -718,49 +753,22 @@ public sealed partial class Broker(Workspace workspace) : IDisposable
             : JsonDocument.Parse("{}").RootElement;
         object result;
         string command = "";
-        if (g.Read is { } read)
+        if (!Active(g)) throw new InvalidOperationException("Freigabe wurde widerrufen.");
+        if (g.Scopes is ["catalog"])
         {
-            result = await CallRead(g, read, name, args);
-        }
-        else if (g.Scopes.Contains("catalog"))
-        {
-            if (!Active(g)) throw new InvalidOperationException("Freigabe wurde widerrufen.");
             result = name switch
             {
-                "catalog_list" => catalog.List(args.TryGetProperty("offset", out var offset) ? offset.GetInt32() : 0),
-                "catalog_get_server" => catalog.Get(Api.S(args, "serverId")),
                 "catalog_preview_import" => catalog.Preview(g, args),
                 "catalog_apply_import" => await ApplyCatalog(g, args),
                 _ => throw new InvalidOperationException("Werkzeug ist nicht freigegeben."),
             };
+            // A lock or revocation may have raced a large preview.
+            if (!Active(g)) catalog.Revoke(g.Id);
         }
-        else if (name == "server_context")
-        {
-            result = workspace.Read(d =>
-            {
-                var s = d.Servers.Single(s => s.Id == g.ServerId);
-                return new
-                {
-                    s.Name,
-                    s.Host,
-                    s.Port,
-                    s.Protocol,
-                    s.User,
-                    s.Network,
-                    s.Os,
-                    s.Role,
-                    s.Purpose,
-                    repositories = s.Repositories.Select(r => new
-                    {
-                        r.Id,
-                        r.Name,
-                        r.Path,
-                        r.Branch,
-                    }),
-                    notes = s.Notes.Where(n => !n.Archived).Select(n => new { n.Title, n.Text }),
-                };
-            });
-        }
+        else if (g.Scopes is ["connect"] && name == "open_connection")
+            result = await RequestConnection(g, args);
+        else if (g.Scopes is ["vault"])
+            result = await RequestVault(g, name, args);
         else
         {
             if (name == "diagnostics" && g.Scopes.Contains("diagnostics"))
@@ -784,51 +792,28 @@ public sealed partial class Broker(Workspace workspace) : IDisposable
             }
             else if (name == "request_change" && g.Scopes.Contains("write"))
             {
-                if (pending.Count >= 10)
-                    throw new InvalidOperationException("Zu viele offene Bestätigungen.");
                 command = Api.S(args, "command");
                 Validation.Text(command, 8192, "Befehl", true);
-                var requestId = Guid.NewGuid().ToString("N");
-                var decision = new TaskCompletionSource<bool>(
-                    TaskCreationOptions.RunContinuationsAsynchronously
-                );
-                pending[requestId] = new(
-                    requestId,
-                    g.Id,
-                    g.ServerId,
-                    g.Label,
-                    command,
-                    DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 120,
-                    decision
-                );
-                try
-                {
-                    if (!Active(g)) throw new InvalidOperationException("Freigabe wurde widerrufen.");
-                    if (!await decision.Task.WaitAsync(TimeSpan.FromSeconds(120), lifetime.Token))
-                        throw new InvalidOperationException("Befehl abgelehnt.");
-                }
-                finally
-                {
-                    pending.TryRemove(requestId, out _);
-                }
+                await RequestApproval(g, "command", command);
             }
             else
                 throw new InvalidOperationException("Werkzeug ist nicht freigegeben.");
-            if (!Active(g) || !grants.ContainsKey(g.Id))
+            if (!Active(g))
                 throw new InvalidOperationException("Freigabe wurde widerrufen.");
-            workspace.Audit(g.ServerId, g.Label, name, "started", command);
+            workspace.Audit(g.ServerId, g.Label, name, "started", command, g.Generation);
             try
             {
                 result = await Execute(g.ServerId, command, g);
-                workspace.Audit(g.ServerId, g.Label, name, "completed", command);
+                workspace.Audit(g.ServerId, g.Label, name, "completed", command, g.Generation);
             }
             catch
             {
                 if (workspace.Unlocked)
-                    workspace.Audit(g.ServerId, g.Label, name, "failed", command);
+                    workspace.Audit(g.ServerId, g.Label, name, "failed", command, g.Generation);
                 throw;
             }
         }
+        if (!Active(g)) throw new InvalidOperationException("Freigabe wurde widerrufen.");
         return new
         {
             jsonrpc = "2.0",
@@ -844,26 +829,12 @@ public sealed partial class Broker(Workspace workspace) : IDisposable
     async Task<object> ApplyCatalog(GrantRecord g, JsonElement args)
     {
         var plan = catalog.Take(g, Api.S(args, "previewId"));
-        if (pending.Count >= 10) throw new InvalidOperationException("Zu viele offene Bestätigungen.");
-        var requestId = Guid.NewGuid().ToString("N");
-        var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        pending[requestId] = new(requestId, g.Id, "", g.Label, plan.Display,
-            DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 120, decision, "catalog");
-        try
-        {
-            if (!Active(g)) throw new InvalidOperationException("Freigabe wurde widerrufen.");
-            if (!await decision.Task.WaitAsync(TimeSpan.FromSeconds(120), lifetime.Token))
-                throw new InvalidOperationException("Bestandsimport abgelehnt.");
-            if (plan.Expires <= Environment.TickCount64) throw new InvalidOperationException("Importvorschau abgelaufen.");
-            await workspace.VerifyTeamAccess();
-            var result = catalog.Apply(plan, () => Active(g));
-            // Imported endpoint/key changes invalidate existing remote-server grants.
-            var saved = JsonSerializer.SerializeToElement(result, Json.Options);
-            foreach (var change in saved.GetProperty("changes").GetProperty("servers").EnumerateArray())
-                RevokeServer(Api.S(change.GetProperty("after"), "id"));
-            return result;
-        }
-        finally { pending.TryRemove(requestId, out _); }
+        await RequestApproval(g, "catalog", plan.Display);
+        if (plan.Expires <= Environment.TickCount64) throw new InvalidOperationException("Importvorschau abgelaufen.");
+        await workspace.VerifyTeamAccess();
+        foreach (var serverId in catalog.Apply(plan, () => Active(g)))
+            RevokeServer(serverId);
+        return new { saved = true };
     }
 
     static IEnumerable<object> CatalogTools()
@@ -880,12 +851,8 @@ public sealed partial class Broker(Workspace workspace) : IDisposable
         server["port"] = new { type = "integer", minimum = 1, maximum = 65535 };
         server["services"] = Array(String()); server["notes"] = Array(note);
         var key = Obj(new() { ["id"] = String(), ["name"] = String(), ["publicKey"] = String() }, ["id", "name", "publicKey"]);
-        var batch = Obj(new() { ["servers"] = Array(Obj(server, ["id", "name", "host"])), ["keys"] = Array(key) }, []);
-        yield return Tool("catalog_list", "Server und öffentliche Schlüsselmetadaten auflisten; seitenweise 100 Einträge, keine Geheimnisse.",
-            Obj(new() { ["offset"] = new { type = "integer", minimum = 0 } }, []));
-        yield return Tool("catalog_get_server", "Servermetadaten und Dokumentation lesen; keine Zugangsdaten oder privaten Schlüssel.",
-            Obj(new() { ["serverId"] = String() }, ["serverId"]));
-        yield return Tool("catalog_preview_import", "Importvorschau ohne Speicherung: Server, öffentliche Schlüssel und Notizen. Stabile IDs verwenden. Fehlende Felder bleiben erhalten, Dienste werden ergänzt. Mehrdeutige Zuordnungen werden abgelehnt. Keine Geheimnisse in Notizen eintragen.",
+        var batch = Obj(new() { ["servers"] = Array(Obj(server, ["id"])), ["keys"] = Array(key) }, []);
+        yield return Tool("catalog_preview_import", "Lokale Importvorschau vorbereiten. Neue Server benötigen ID, Name und Host. Bei Aktualisierungen ID angeben und host, port, user, protocol und keyId weglassen. Keine Geheimnisse in Notizen eintragen.",
             Obj(new() { ["batch"] = batch }, ["batch"]));
         yield return Tool("catalog_apply_import", "Vorschau einmalig übernehmen; wartet auf ausdrückliche Bestätigung der Änderungen in der App. Geänderter Bestand erfordert eine neue Vorschau.",
             Obj(new() { ["previewId"] = String() }, ["previewId"]));

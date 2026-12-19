@@ -3,7 +3,8 @@
 set -euo pipefail
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 out="${1:?Pass the destination directory containing Organizer.Backend}"
-python3 "$here/../scripts/collect-licenses.py" --check-locks
+python="${PYTHON_BIN:-python3}"
+"$python" "$here/../scripts/collect-licenses.py" --check-locks
 suffix=
 platform=()
 case "$(uname -s)" in
@@ -15,7 +16,7 @@ esac
 pkg-config --print-errors --exists 'freerdp3 >= 3.33.0' 'winpr3 >= 3.33.0'
 mkdir -p "$out"
 # Let pkg-config quote paths (a Homebrew prefix can contain spaces).
-python3 - "$here/itop-rdp.c" "$out/itop-rdp$suffix" "${platform[@]}" <<'PY'
+"$python" - "$here/itop-rdp.c" "$out/itop-rdp$suffix" ${platform[@]+"${platform[@]}"} <<'PY'
 import os, shlex, subprocess, sys
 source, dest, *platform = sys.argv[1:]
 packages = ['freerdp3', 'winpr3']

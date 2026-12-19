@@ -171,10 +171,10 @@ public static class SelfTests
                 "template excludes identities and sensitive assignments"
             );
             var backup = Path.Combine(dir, "complete.itbackup");
-            await Call("backup", new { path = backup, password = "backup-passphrase-123" });
+            await Call("backup", new { path = backup });
             Check(
                 File.Exists(backup) && !File.ReadAllText(backup).Contains("secret-marker-token"),
-                "complete backup encrypted with own passphrase"
+                "complete backup encrypted under the current master"
             );
             await Rejected(
                 async () =>
@@ -192,7 +192,7 @@ public static class SelfTests
                 {
                     await Call(
                         "preview-backup",
-                        new { path = tampered, password = "backup-passphrase-123" }
+                        new { path = tampered, password = "test-master-passphrase-1" }
                     );
                 },
                 "backup tampering detected"
@@ -305,7 +305,7 @@ public static class SelfTests
             preview = JsonSerializer.SerializeToElement(
                 await Call(
                     "preview-backup",
-                    new { path = backup, password = "backup-passphrase-123" }
+                    new { path = backup, password = "test-master-passphrase-1" }
                 ),
                 Json.Options
             );
@@ -471,7 +471,6 @@ public static class SelfTests
                     settings = new Settings
                     {
                         BackupDirectory = backupDir,
-                        BackupPassphrase = "automatic-backup-password",
                         BackupRetention = 1,
                     },
                 }
