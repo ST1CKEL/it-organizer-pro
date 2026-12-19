@@ -1,5 +1,17 @@
 # Prüfstand – native Ausgaben
 
+## Desktop 1.2.0 am 19. Dezember 2026
+
+[GitHub-Release](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.2.0) · [Paketprüfsummen](distribution/README.md#version-120) · [Quellstand 84820c4](https://github.com/ST1CKEL/it-organizer-pro/tree/84820c4fceaaf6288192c936b7f688b7f6540e79)
+
+Die vier signierten Archive stammen vom selben Quellstand. Die Prüfungen liefen mit separaten Testbeständen. Die SHA-256-Werte der 15 GitHub-Dateien stimmen mit den für KICO vorbereiteten Dateien überein. Die vier Paketsignaturen und die Signatur der Prüfsummenliste wurden gegen den bisherigen Herausgeberschlüssel geprüft.
+
+- **macOS** – Die beiden bisherigen Versionen 1.1.0 erstellten jeweils Testtresore und Sicherungen. Die Pakete für Apple Silicon und Intel migrierten die Bestände und öffneten Sicherungen beider Generationen. Der Austausch neuer Sicherungen zwischen den Architekturen gelang in beide Richtungen. Je Paket bestanden 209 Integrationsprüfungen für MCP, Bestandsverwaltung und Verbindungen. Alle neun Programmdateien und Bibliotheken pro App enthalten nativen Code für die Zielarchitektur. Der zusätzliche lokale Intel-Test lief unter Rosetta. Auf den GitHub-Runnern liefen die Tests nativ. Die Tests haben keine Fingerabdrücke angemeldet.
+- **Linux** – Die Updatetests über eine getrennte KICO-Instanz führten 1.1.2 und 1.1.11 auf 1.2.0. Der neue Build lädt unter Debian 12 alle fünf Programme mit den vorhandenen Systembibliotheken. Unter Ubuntu 24.04 und Arch Linux ließen sich Testtresore öffnen und das RDP-Modul starten. Die Oberfläche benötigt wie 1.1.11 glibc 2.35. Der Inhalt des veröffentlichten Quellarchivs stimmt nach dem Entpacken mit einem getrennten Export überein.
+- **Windows** – In der Windows-11-VM blieben bei der Migration von 1.1.10 die Serverkennung, der Testzugang und die Tabzuordnung erhalten. Die Updateprobe wurde erfolgreich wiederholt. Alle zwölf ausführbaren Dateien und Bibliotheken enthalten das bisherige Authenticode-Zertifikat.
+
+Der [plattformübergreifende CI-Lauf](https://github.com/ST1CKEL/it-organizer-pro/actions/runs/50477718147) verwendet denselben Produktcode. Für Xcode 16 wurde im [Pakettest](https://github.com/ST1CKEL/it-organizer-pro/commit/3c76b9c29d31c976712f2b3563a439ac1285042e) die Reihenfolge der `lipo`-Argumente korrigiert.
+
 ## Tresor, Komplettsicherungen und MCP am 19. Dezember 2026
 
 Lokale Entwicklungsvorschau für macOS ARM64. Die Prüfungen verwenden künstliche Daten und temporäre Verzeichnisse.

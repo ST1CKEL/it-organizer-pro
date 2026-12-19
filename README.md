@@ -21,7 +21,7 @@
 
 Über **Sitzung → Tastenkombination senden** kannst du **Win+R** und **Esc** direkt an den Windows-Desktop schicken. Nach der Auswahl hat der aktive RDP-Tab wieder den Tastaturfokus. Beim Trennen schließt das integrierte Modul auch die HTTPS-Verbindung zum RD-Gateway.
 
-Ab 1.1.2 öffnest du **Einstellungen → App-Info → Nach Updates suchen**. Wähle **Update installieren und neu starten**. Das Linux-Paket enthält FreeRDP und WinPR. Für RDP brauchst du glibc ab 2.34, OpenSSL 3 und zlib aus deiner Distribution.
+Ab 1.1.2 öffnest du **Einstellungen → App-Info → Nach Updates suchen**. Wähle **Update installieren und neu starten**. Das Linux-Paket enthält FreeRDP und WinPR. Die Linux-Oberfläche benötigt glibc ab 2.35. Für RDP brauchst du zusätzlich OpenSSL 3 und zlib aus deiner Distribution.
 
 ## Windows 1.2.0 mit integriertem RDP
 

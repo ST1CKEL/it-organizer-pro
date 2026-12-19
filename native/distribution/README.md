@@ -14,7 +14,18 @@ minisign -VH -P RWSbjDZ6jskBvBmclv/BfBliaeYlXm2ViIplpmVO3lNQVMfSMEs7gZSg -m IT-O
 
 Der signierte Kommentar muss zum Paket passen. Für das Beispiel lautet er `it-organizer-pro 1.2.0 macos aarch64`. Sichere den Bestand vor der Migration. Bewahre die alte Sicherung auf, bis du die neue Komplettsicherung mit der Master-Passphrase erfolgreich geprüft hast.
 
-## Linux x64 mit RDP
+### Geprüfte Downloads für 1.2.0
+
+[SHA256SUMS](https://github.com/ST1CKEL/it-organizer-pro/releases/download/v1.2.0/SHA256SUMS) · [Signatur der Prüfsummen](https://github.com/ST1CKEL/it-organizer-pro/releases/download/v1.2.0/SHA256SUMS.minisig) · [Linux-Frontend-Quellen](https://github.com/ST1CKEL/it-organizer-pro/releases/download/v1.2.0/IT-Organizer-Pro-1.2.0-linux-x86_64-frontend-sources.tar.gz) · [Prüfbericht](../VALIDATION.md#desktop-120-am-19-dezember-2026)
+
+| Paket | SHA-256 |
+| --- | --- |
+| [macOS Apple Silicon](https://github.com/ST1CKEL/it-organizer-pro/releases/download/v1.2.0/IT-Organizer-Pro-1.2.0-macos-aarch64.zip) | `f829bbc2345791574f47bf38f7bbbb9d11b5956ddb83a0ed3ad1dd3cf1060c98` |
+| [macOS Intel](https://github.com/ST1CKEL/it-organizer-pro/releases/download/v1.2.0/IT-Organizer-Pro-1.2.0-macos-x86_64.zip) | `24a785a79dc02e9661f997f70f7b2273d3eada69d3cc7057ffb8b6587c3026ff` |
+| [Windows x64](https://github.com/ST1CKEL/it-organizer-pro/releases/download/v1.2.0/IT-Organizer-Pro-1.2.0-windows-x86_64.zip) | `270ab9e5d10d4c829f3687fdceb80781a1f1588bf309155c60d5204e73ae2933` |
+| [Linux x86_64](https://github.com/ST1CKEL/it-organizer-pro/releases/download/v1.2.0/IT-Organizer-Pro-1.2.0-linux-x86_64.tar.gz) | `e624d7d91d3602e5807a88c1d9a7b75698368523fcd76d69a361ce758cebb92e` |
+
+## Linux x64 mit RDP · 1.1.11
 
 [Version 1.1.11 auf GitHub](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.1.11-linux) · [KICO-Paket](https://download.kico-dev.de/it-organizer-pro/1.1.11/IT-Organizer-Pro-1.1.11-linux-x86_64.tar.gz) · [Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.11/SHA256SUMS-linux) · [Signatur der Prüfsummen](https://download.kico-dev.de/it-organizer-pro/1.1.11/SHA256SUMS-linux.minisig) · [Frontend-Quellen](https://download.kico-dev.de/it-organizer-pro/1.1.11/IT-Organizer-Pro-1.1.11-linux-x86_64-frontend-sources.tar.gz)
 

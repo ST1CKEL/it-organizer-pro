@@ -85,7 +85,7 @@ Für gemeinsame Bestände mit Rollen, Einladungen, Konfliktvergleich und Version
 
 Das TAR.GZ-Archiv in einen dauerhaften Ordner entpacken und `IT-Organizer-Pro` starten. Die .NET-Laufzeit liegt im Paket. `install-launcher.sh` erstellt optional einen Eintrag im Anwendungsmenü (benötigt Python 3). Die App selbst benötigt kein Python. Die Oberfläche benötigt einen Grafiktreiber mit OpenGL 2.0 oder neuer und eine X11- oder Wayland-Sitzung. Für Dateidialoge verwendet sie ein XDG-Desktop-Portal und für die Erkennung der Bildschirmsperre `dbus-monitor`.
 
-Für RDP im Tab benötigt das Linux-Paket glibc ab 2.34 sowie OpenSSL 3 (`libssl.so.3` und `libcrypto.so.3`) und zlib (`libz.so.1`) aus der Distribution. FreeRDP musst du nicht separat installieren. Der RDP-Prozess benötigt Zugriff auf `/proc` und muss aus einem versiegelten Speicherbereich (`memfd`) starten dürfen. Falls er nicht starten kann, bleibt der Tresor nutzbar.
+Die Oberfläche setzt glibc ab 2.35 voraus. Für RDP im Tab benötigt das Linux-Paket zusätzlich OpenSSL 3 (`libssl.so.3` und `libcrypto.so.3`) und zlib (`libz.so.1`) aus der Distribution. FreeRDP musst du nicht separat installieren. Der RDP-Prozess benötigt Zugriff auf `/proc` und muss aus einem versiegelten Speicherbereich (`memfd`) starten dürfen. Falls er nicht starten kann, bleibt der Tresor nutzbar.
 
 Diese Ausgabe verwendet ein eigenes Datenverzeichnis. Der bisherige Tauri-Arbeitsbereich wird weder geöffnet noch geändert. Unter Linux liegt der neue Bestand üblicherweise unter `~/.local/share/StickelbroeckLabs/ITOrganizerProNative/`.
 
