@@ -93,7 +93,9 @@ Diese Ausgabe verwendet ein eigenes Datenverzeichnis. Der bisherige Tauri-Arbeit
 
 Unter Windows das ZIP vollständig in einen dauerhaften Ordner entpacken und `IT-Organizer-Pro.exe` aus diesem Ordner starten. Ein Grafiktreiber mit OpenGL 2.0 oder neuer ist erforderlich. Das Paket enthält die Laufzeitbibliotheken.
 
-Unter macOS das ZIP für Apple Silicon oder Intel entpacken und `IT-Organizer Pro.app` in den Programme-Ordner verschieben. Die Pakete setzen mindestens macOS 15 voraus. Details zu Signaturen und den geprüften Paketen stehen im [Veröffentlichungsprotokoll](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/distribution/README.md).
+Verwende auf einem Mac mit Apple-Chip das native Paket `macos-aarch64` und auf einem Intel-Mac `macos-x86_64`. Beide Varianten enthalten die App, ihre Hilfsprogramme und das RDP-Modul in der jeweiligen Prozessorarchitektur. Für den Betrieb ist Rosetta nicht erforderlich.
+
+Unter macOS das passende ZIP entpacken und `IT-Organizer Pro.app` in den Programme-Ordner verschieben. Die Pakete setzen mindestens macOS 15 voraus. Details zu Signaturen und den geprüften Paketen stehen im [Veröffentlichungsprotokoll](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/distribution/README.md).
 
 Die frühere Vorschau vom 3. November erschien für Apple Silicon. [Prüfbericht zur November-Vorschau](https://github.com/ST1CKEL/it-organizer-pro/blob/main/docs/MACOS-RELEASE-2026-11-03.md)
 

@@ -114,8 +114,24 @@ jobs:
             cargo build --locked --release --manifest-path native/frontend/Cargo.toml
             cargo build --locked --release --manifest-path native/migration/Cargo.toml
           fi
+      - name: Build and test portable RDP on native Apple Silicon and Intel runners
+        if: runner.os == 'macOS'
+        run: |
+          expected=arm64
+          if [[ "$RUNTIME_ID" == osx-x64 ]]; then expected=x86_64; fi
+          test "$(uname -m)" = "$expected"
+          test "$(sysctl -in sysctl.proc_translated)" != 1
+          command -v ninja >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install ninja
+          inputs="$(mktemp -d)"
+          curl --retry 3 -fsSL https://codeload.github.com/FreeRDP/FreeRDP/tar.gz/f7bb5b712d625c4213db35ec2b3d2688cf971ff7 -o "$inputs/FreeRDP-3.34.2.tar.gz"
+          curl --retry 3 -fsSL https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz -o "$inputs/openssl-3.5.10.tar.gz"
+          # The build script checks both SHA-256 digests before extraction.
+          PYTHON_BIN=python bash native/rdp/build-macos.sh "$inputs" native/output/publish
       - name: Package native application
-        run: python native/scripts/package-ci.py '${{ matrix.platform }}' ${{ inputs.windows_only && '--stable-candidate' || '' }}
+        run: |
+          args=()
+          if [[ "$RUNNER_OS" == macOS ]]; then args+=(--macos-portable-rdp); fi
+          python native/scripts/package-ci.py '${{ matrix.platform }}' "${args[@]}" ${{ inputs.windows_only && '--stable-candidate' || '' }}
       - name: Verify Windows product version resources
         if: runner.os == 'Windows'
         shell: pwsh

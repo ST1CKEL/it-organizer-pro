@@ -16,6 +16,12 @@ parser.add_argument('--output-root', type=pathlib.Path, default=root / 'native/o
 args = parser.parse_args()
 if args.platform.startswith('macos'):
     backend = args.output_root / args.platform / 'IT-Organizer Pro.app/Contents/MacOS/Organizer.Backend'
+    arch = {'macos-arm64': 'arm64', 'macos-x64': 'x86_64'}[args.platform]
+    for folder in (backend.parent, backend.parent.parent / 'Frameworks'):
+        for binary in folder.iterdir():
+            if binary.is_file():
+                subprocess.run(['lipo', '-verify_arch', arch, str(binary)], check=True)
+    print(f'PASS macOS app and helpers include native {arch} code')
 elif args.platform.startswith('windows'):
     backend = args.output_root / args.platform / 'IT-Organizer-Pro/Organizer.Backend.exe'
 else:
