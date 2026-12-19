@@ -20,7 +20,7 @@ if args.platform.startswith('macos'):
     for folder in (backend.parent, backend.parent.parent / 'Frameworks'):
         for binary in folder.iterdir():
             if binary.is_file():
-                subprocess.run(['lipo', '-verify_arch', arch, str(binary)], check=True)
+                subprocess.run(['lipo', str(binary), '-verify_arch', arch], check=True)
     print(f'PASS macOS app and helpers include native {arch} code')
 elif args.platform.startswith('windows'):
     backend = args.output_root / args.platform / 'IT-Organizer-Pro/Organizer.Backend.exe'
