@@ -141,7 +141,7 @@ internal static class LinuxUpdateInstaller
             }
             if (!Confirm($"IT-Organizer Pro 1.1.0 auf 1.1.2 aktualisieren?\n{frontend}\n\nOffene Änderungen speichern und die bisherige App schließen. Der Assistent prüft das Paket, installiert es und startet die App erneut."))
                 return 1;
-            Console.WriteLine("Das Update wird von kico-dev.de geladen und geprüft.");
+            Console.WriteLine("Das Update wird von stickelbroeck-labs.de geladen und geprüft.");
             await Updates.InstallFromChannel(frontend, "1.1.0", "1.1.2", null, async () =>
             {
                 if (processes.Any(p => !p.HasExited))

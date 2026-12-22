@@ -12,8 +12,8 @@ namespace Organizer;
 public sealed class Updates
 {
     const string AppId = "it-organizer-pro";
-    const string UpdateOrigin = "https://update.kico-dev.de";
-    const string DownloadOrigin = "https://download.kico-dev.de";
+    const string UpdateOrigin = "https://stickelbroeck-labs.de/updates";
+    const string DownloadOrigin = "https://stickelbroeck-labs.de/updates";
     internal static string Os => OperatingSystem.IsMacOS() ? "macos"
         : OperatingSystem.IsWindows() ? "windows"
         : OperatingSystem.IsLinux() ? "linux"
@@ -76,16 +76,16 @@ public sealed class Updates
     {
         if ((int)response.StatusCode is >= 300 and < 400)
             throw new InvalidDataException(
-                $"kico-dev.de leitet den Abruf von {file} um. Für Updates ist eine direkte HTTPS-Verbindung erforderlich."
+                $"stickelbroeck-labs.de leitet den Abruf von {file} um. Für Updates ist eine direkte HTTPS-Verbindung erforderlich."
             );
         if (response.StatusCode != HttpStatusCode.OK)
             throw new HttpRequestException(
-                $"{file} konnte von kico-dev.de nicht geladen werden (HTTP {(int)response.StatusCode}).",
+                $"{file} konnte von stickelbroeck-labs.de nicht geladen werden (HTTP {(int)response.StatusCode}).",
                 null,
                 response.StatusCode
             );
         if (string.Equals(response.Content.Headers.ContentType?.MediaType, "text/html", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException($"kico-dev.de liefert für {file} eine Webseite. Der Update-Kanal ist nicht verfügbar.");
+            throw new InvalidDataException($"stickelbroeck-labs.de liefert für {file} eine Webseite. Der Update-Kanal ist nicht verfügbar.");
         return await ReadBody(response.Content, max, token, progress);
     }
 
@@ -207,10 +207,10 @@ public sealed class Updates
                     using var error = JsonDocument.Parse(body);
                     if (error.RootElement.ValueKind == JsonValueKind.Object
                         && Api.S(error.RootElement, "error") == "Kein passendes Tauri-Release gefunden.")
-                        return Unavailable("Auf kico-dev.de ist für dieses System noch kein stabiles Update-Paket veröffentlicht.");
+                        return Unavailable("Auf stickelbroeck-labs.de ist für dieses System noch kein stabiles Update-Paket veröffentlicht.");
                 }
                 catch (JsonException) { }
-                throw new InvalidDataException("Der Update-Endpunkt auf kico-dev.de ist nicht erreichbar (HTTP 404).");
+                throw new InvalidDataException("Der Update-Endpunkt auf stickelbroeck-labs.de ist nicht erreichbar (HTTP 404).");
             }
             using var doc = JsonDocument.Parse(await Read(response, 262144, timeout.Token, "das Update-Angebot"));
             var root = doc.RootElement;
@@ -304,7 +304,7 @@ public sealed class Updates
         var offer = channel.pending;
         if (offer == null || offer.Version != to || (selectedHash != null
             && !selectedHash.Equals(offer.Sha256, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException("Das ausgewählte Update wird im stabilen Kanal nicht mehr angeboten. Bitte die aktuelle Version auf kico-dev.de prüfen.");
+            throw new InvalidOperationException("Das ausgewählte Update wird im stabilen Kanal nicht mehr angeboten. Bitte die aktuelle Version auf stickelbroeck-labs.de prüfen.");
         var bytes = await channel.VerifiedBytes(offer, progress);
         if (OperatingSystem.IsLinux()) await LinuxUpdateInstaller.Install(frontendPath, bytes, from, to, closeOldApp);
         else await WindowsUpdateInstaller.Install(frontendPath, bytes, from, to, closeOldApp);

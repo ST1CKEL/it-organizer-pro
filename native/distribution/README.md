@@ -1,5 +1,18 @@
 # Verteilung und Updates
 
+## Version 1.2.2
+
+[Pakete für alle vier Plattformen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.2.2) · [SHA256SUMS](https://github.com/ST1CKEL/it-organizer-pro/releases/download/v1.2.2/SHA256SUMS) · [Signatur der Prüfsummen](https://github.com/ST1CKEL/it-organizer-pro/releases/download/v1.2.2/SHA256SUMS.minisig) · [Linux-Frontend-Quellen](https://github.com/ST1CKEL/it-organizer-pro/releases/download/v1.2.2/IT-Organizer-Pro-1.2.2-linux-x86_64-frontend-sources.tar.gz)
+
+Ältere Clients laden das signierte Paket bei KICO Dev. Version 1.2.2 fragt den [Labs-Katalog](https://stickelbroeck-labs.de/updates/v1/apps/it-organizer-pro) ab und akzeptiert die Paketadresse nur mit dem exakten HTTPS-Pfad unter stickelbroeck-labs.de/updates. [Installation und Umstieg](../README.md#version-121). Vor dem Entpacken die Prüfsummenliste und die Signatur des gewählten Archivs prüfen. Für Apple Silicon lauten die Befehle
+
+```bash
+minisign -VH -P RWSbjDZ6jskBvBmclv/BfBliaeYlXm2ViIplpmVO3lNQVMfSMEs7gZSg -m SHA256SUMS
+minisign -VH -P RWSbjDZ6jskBvBmclv/BfBliaeYlXm2ViIplpmVO3lNQVMfSMEs7gZSg -m IT-Organizer-Pro-1.2.2-macos-aarch64.zip
+```
+
+Die signierten Kommentare müssen `it-organizer-pro 1.2.2 checksums` und `it-organizer-pro 1.2.2 macos aarch64` lauten. Die Mac-Pakete sind ad hoc signiert und nicht von Apple notarisiert. Windows verwendet das bisherige selbst ausgestellte Herausgeberzertifikat.
+
 ## Version 1.2.1
 
 [Pakete für alle vier Plattformen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.2.1) · [SHA256SUMS](https://github.com/ST1CKEL/it-organizer-pro/releases/download/v1.2.1/SHA256SUMS) · [Signatur der Prüfsummen](https://github.com/ST1CKEL/it-organizer-pro/releases/download/v1.2.1/SHA256SUMS.minisig) · [Linux-Frontend-Quellen](https://github.com/ST1CKEL/it-organizer-pro/releases/download/v1.2.1/IT-Organizer-Pro-1.2.1-linux-x86_64-frontend-sources.tar.gz)

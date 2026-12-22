@@ -79,10 +79,10 @@ internal static class UpdateTests
         var version = new Version(installedVersion.Major, installedVersion.Minor, installedVersion.Build + 1).ToString();
         var os = Updates.Os;
         var arch = Updates.Arch;
-        var feed = $"https://update.kico-dev.de/v1/tauri/it-organizer-pro/{(os == "macos" ? "darwin" : os)}/{arch}/{Updates.Current}?channel=stable";
-        var latest = $"https://update.kico-dev.de/v1/apps/it-organizer-pro/latest?os={os}&arch={arch}&channel=stable";
+        var feed = $"https://stickelbroeck-labs.de/updates/v1/tauri/it-organizer-pro/{(os == "macos" ? "darwin" : os)}/{arch}/{Updates.Current}?channel=stable";
+        var latest = $"https://stickelbroeck-labs.de/updates/v1/apps/it-organizer-pro/latest?os={os}&arch={arch}&channel=stable";
         var fileName = $"IT-Organizer-Pro-{version}-{os}-{arch}.{(os == "linux" ? "tar.gz" : "zip")}";
-        var url = $"https://download.kico-dev.de/it-organizer-pro/{version}/{fileName}";
+        var url = $"https://stickelbroeck-labs.de/updates/it-organizer-pro/{version}/{fileName}";
         var bytes = "test archive contents"u8.ToArray();
         var sha256 = Convert.ToHexString(SHA256.HashData(bytes));
         var identity = $"it-organizer-pro {version} {os} {arch}";
@@ -142,7 +142,8 @@ internal static class UpdateTests
         await Fails(() => updates.Download(path), "Zuerst");
 
         foreach (var address in new[] {
-            url.Replace("https://", "http://"), url.Replace("kico-dev.de", "kico-dev.de.example"),
+            url.Replace("https://stickelbroeck-labs.de/updates", "https://download.kico-dev.de"),
+            url.Replace("/updates/", "/"), url.Replace("https://", "http://"), url.Replace("stickelbroeck-labs.de", "stickelbroeck-labs.de.example"),
             url.Replace("it-organizer-pro/", "another-product/"), url + "?next=1",
             url.Replace($"/{version}/", "/1.0.0/"), url.Replace($"-{arch}.", "-different."),
         })

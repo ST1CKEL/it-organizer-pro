@@ -400,7 +400,7 @@ impl App {
 
     fn update_controls(&mut self, ui: &mut egui::Ui) {
         design::section_heading(ui, Icon::Import, "Updates");
-        ui.weak("Stabiler Kanal auf kico-dev.de");
+        ui.weak("Stabiler Kanal auf stickelbroeck-labs.de");
         let checking = self.busy.contains("check-update");
         let downloading = self.busy.contains("download-update");
         if ui
