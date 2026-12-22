@@ -4,26 +4,32 @@ C#/.NET 10 enthält die Daten- und Sicherheitslogik. Rust/egui stellt die native
 
 Für Linux x64, Windows x64 und macOS ab Version 15 (Apple Silicon und Intel) gibt es fertige Desktop-Pakete. Im Downloadkatalog stehen die stabilen Versionen je Plattform. Die Mac-Apps tragen eine Ad-hoc-Signatur und werden ohne Apple-Notarisierung angeboten. [Downloadkatalog](https://kico-dev.de/#it-organizer-pro) · [Prüfsummen und Plattformtests](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/distribution/README.md)
 
-## Version 1.2.0
+## Version 1.2.1
 
-**Vor dem Umstieg** sichere den bisherigen Bestand und bewahre die zugehörige Passphrase auf. Beim ersten Entsperren mit der Master-Passphrase aktualisiert die App den Tresor und die zugehörigen lokalen Rückfallkopien. Ältere Ausgaben können das neue Format nicht öffnen. Richte die Geräteentsperrung danach erneut ein.
+Auf dem neuen Sperrbildschirm sitzt Ping auf einem animierten Terminal. Beim Tippen hält sie sich die Augen zu. In hohen Fenstern steht das Terminal über dem Formular. Unter **Einstellungen → Darstellung** kannst du Ping ausblenden oder die Bewegung reduzieren.
+
+Beim Update von **1.2.0** bleibt das Tresorformat gleich.
+
+### Umstieg von Versionen vor 1.2.0
+
+Vor dem Wechsel sichere den bisherigen Bestand und bewahre die zugehörige Passphrase auf. Beim ersten Entsperren mit der Master-Passphrase aktualisiert die App den Tresor und die zugehörigen lokalen Rückfallkopien. Ältere Ausgaben können das neue Format nicht öffnen. Richte die Geräteentsperrung danach erneut ein.
 
 - Der Tresor schützt seine Daten mit einem zufälligen 256-Bit-Schlüssel und AES-GCM. Argon2id schützt den Schlüssel mit der Master-Passphrase.
 - Neue Komplettsicherungen brauchen auf dem Zielgerät die Master-Passphrase vom Zeitpunkt der Sicherung. Bei alten Sicherungen gilt die damalige Sicherungs-Passphrase.
 - MCP kann nach lokaler Freigabe Verbindungen öffnen und Einträge anlegen oder ändern. Gespeicherte Inhalte und Sitzungsdaten bleiben in der App. Richte benötigte Freigaben neu ein.
 - Unter macOS 15 oder neuer enthalten die Pakete für Apple Silicon und Intel das RDP-Modul. Auf Macs mit Touch ID und Secure Enclave ist nach der ersten Anmeldung eine Entsperrung per Fingerabdruck möglich.
 
-## Linux x64 mit RDP · 1.2.0
+## Linux x64 mit RDP · 1.2.1
 
-**Update ab 1.1.2** – Sichere den Arbeitsbereich, speichere Änderungen und beende offene Verbindungen. Wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. Kontrolliere nach dem Neustart unter **App-Info**, ob 1.2.0 angezeigt wird. Du brauchst Schreibzugriff auf den Programmordner.
+**Update ab 1.1.2** – Sichere den Arbeitsbereich, speichere Änderungen und beende offene Verbindungen. Wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. Kontrolliere nach dem Neustart unter **App-Info**, ob 1.2.1 angezeigt wird. Du brauchst Schreibzugriff auf den Programmordner.
 
-**Neu installieren** – Entpacke das [Linux-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.2.0) in einen eigenen Ordner. [Prüfsummen und Signaturen](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.2.0/native/distribution/README.md#version-120) · [Start unter Linux](#start-unter-linux)
+**Neu installieren** – Entpacke das [Linux-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.2.1) in einen eigenen Ordner. [Prüfsummen und Signaturen](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.2.1/native/distribution/README.md#version-121) · [Start unter Linux](#start-unter-linux)
 
 **RDP im Tab** – Öffne die RDP-Schnellverbindung oder doppelklicke auf einen RDP-Server. Das Paket enthält FreeRDP und WinPR 3.34.2. Die Änderung am Verbindungsmodul soll nach dem Trennen über ein RD-Gateway auch die HTTPS-Verbindung beenden.
 
 **Tastatur** – Unter **Sitzung → Tastenkombination senden → Ausführen öffnen · Win+R** kannst du den Windows-Dialog „Ausführen“ öffnen, auch wenn Linux die Tastenkombination selbst verwendet. Danach soll die Tastatur wieder den aktiven Remotedesktop bedienen. Zum Schließen drücke **Esc** oder wähle im selben Menü **Escape · Esc**.
 
-## Windows x64 mit RDP · 1.2.0
+## Windows x64 mit RDP · 1.2.1
 
 **RDP-Diagnose** – Wenn die Anmeldung scheitert, zeigt die App den Verbindungsschritt, die Wartezeit und passende Hinweise. Mit **Diagnose kopieren** erhältst du Version, Fehlercode, Verbindungsweg, Schritt und Dauer. Namen, Serveradressen und Zugangsdaten bleiben außen vor. Der RDP-Client erkennt beim Verbindungsabbau, wenn das Gateway den Kanal bereits geschlossen hat.
 
@@ -33,19 +39,19 @@ Für Linux x64, Windows x64 und macOS ab Version 15 (Apple Silicon und Intel) gi
 
 **Vor dem Update** – Windows braucht für interne RDP-Sitzungen aktuelle Sperrinformationen für beide Endpunkte und die ausstellenden Zwischenzertifikate. Bei widerrufenen oder nicht prüfbaren Zertifikaten stoppt die App die Verbindung zum betroffenen Endpunkt. Auch ein gespeicherter Fingerabdruck erlaubt keine Ausnahme. [Voraussetzungen und Abhilfe](rdp/README.md#zertifikate-und-rd-gateway)
 
-**In 1.1.4 bis 1.1.10 aktualisieren** – Sichere deinen Arbeitsbereich unter **Einstellungen → Sicherungen** und beende offene Sitzungen. Wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert 1.2.0 ohne separaten Assistenten. Solange Daten ankommen, läuft der Paketdownload ohne feste Gesamtdauer. Prüfe nach dem Neustart unter **App-Info**, ob 1.2.0 angezeigt wird. Bei älteren Versionen die angebotenen Zwischenschritte einzeln installieren und erneut nach Updates suchen.
+**Update ab 1.1.4** – Sichere deinen Arbeitsbereich unter **Einstellungen → Sicherungen** und beende offene Sitzungen. Wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert 1.2.1 ohne separaten Assistenten. Solange Daten ankommen, läuft der Paketdownload ohne feste Gesamtdauer. Prüfe nach dem Neustart unter **App-Info**, ob 1.2.1 angezeigt wird. Bei älteren Versionen die angebotenen Zwischenschritte einzeln installieren und erneut nach Updates suchen.
 
-**Neu installieren** – Lade das [vollständige Windows-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.2.0) herunter und entpacke es in einen leeren, beschreibbaren Ordner. Starte unter `windows-x64/IT-Organizer-Pro` die Datei `IT-Organizer-Pro.exe`. Lass alle Dateien zusammen. Das Paket enthält FreeRDP und WinPR 3.34.2 sowie OpenSSL 3.5.10 LTS. Per Doppelklick auf einen RDP-Server oder über **RDP-Schnellverbindung** öffnet sich die Sitzung in einem Tab.
+**Neu installieren** – Lade das [vollständige Windows-Paket](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.2.1) herunter und entpacke es in einen leeren, beschreibbaren Ordner. Starte unter `windows-x64/IT-Organizer-Pro` die Datei `IT-Organizer-Pro.exe`. Lass alle Dateien zusammen. Das Paket enthält FreeRDP und WinPR 3.34.2 sowie OpenSSL 3.5.10 LTS. Per Doppelklick auf einen RDP-Server oder über **RDP-Schnellverbindung** öffnet sich die Sitzung in einem Tab.
 
 Die App nutzt eine installierte [.NET 10 Runtime für Windows x64](https://dotnet.microsoft.com/de-de/download/dotnet/10.0) ab 10.0.16 innerhalb der 10.0-Reihe oder die geprüfte Laufzeit im Benutzerprofil. Fehlen beide, lädt sie einmalig rund 37 MB direkt von Microsoft. Bei gesperrtem Zugriff auf `builds.dotnet.microsoft.com` installiere die Laufzeit vorab.
 
-Der Herausgeber verwendet ein selbst ausgestelltes Authenticode-Zertifikat. Windows kann eine Warnung zum unbekannten Herausgeber anzeigen. Vor dem Ausführen die [Signaturhinweise und Prüfsummen](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.2.0/native/distribution/README.md) beachten. Bei abweichenden Werten abbrechen.
+Der Herausgeber verwendet ein selbst ausgestelltes Authenticode-Zertifikat. Windows kann eine Warnung zum unbekannten Herausgeber anzeigen. Vor dem Ausführen die [Signaturhinweise und Prüfsummen](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.2.1/native/distribution/README.md) beachten. Bei abweichenden Werten abbrechen.
 
 ## Weitere Plattformen und bisherige Prüfstände
 
 Die native App verbindet die dunkelgrüne Navigation mit weißen Inhaltsflächen im hellen Modus und Anthrazit im dunklen Modus. Auf der Startseite erreichst du Favoriten, Termine und Werkzeuge direkt. Serverübersicht und Einstellungen passen die Anordnung der Karten an die Fensterbreite an. [Gestaltung und Bedienung](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/DESIGN-2026.md#aktuelle-arbeitsfläche)
 
-Vor dem ersten Öffnen eines bestehenden Tresors eine verschlüsselte Sicherung erstellen. Ältere Programmstände können neue Felder ablehnen. Die macOS-Ausgabe 1.2.0 unterstützt [RDP im Tab](rdp/README.md#macos) mit einem eigenen Verbindungsmodul. [Prüfbericht](VALIDATION.md)
+Vor dem ersten Öffnen eines bestehenden Tresors eine verschlüsselte Sicherung erstellen. Ältere Programmstände können neue Felder ablehnen. Die macOS-Ausgabe 1.2.1 unterstützt [RDP im Tab](rdp/README.md#macos) mit einem eigenen Verbindungsmodul. [Prüfbericht](VALIDATION.md)
 
 Am 10. Dezember 2026 lieferte der stabile Updatekanal **1.1.2 für Linux und Windows** sowie **1.1.0 für macOS auf Apple Silicon und Intel**. In den dokumentierten Updatetests unter Fedora 45 und Windows 11 ließ sich der verschlüsselte Arbeitsbereich nach dem Neustart mit der bisherigen Passphrase öffnen. [Paketdaten und Updatetests](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/distribution/README.md)
 
@@ -199,7 +205,7 @@ Die lokale Datei `device-unlock.json` enthält den verschlüsselten Tresorschlü
 
 - **Windows 11** benötigt ein eingerichtetes [Windows Hello](https://learn.microsoft.com/en-us/windows/win32/api/userconsentverifierinterop/nf-userconsentverifierinterop-iuserconsentverifierinterop-requestverificationforwindowasync). Die Speicherung verwendet [DPAPI im Benutzerkontext](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata).
 - **macOS** benötigt einen Mac mit Secure Enclave und eingerichtetem Touch ID. Wähle **Entsperren und Touch ID einrichten**, gib deine Master-Passphrase ein und drücke die Eingabetaste. Hast du die Passphrase bereits eingegeben, wähle direkt die Schaltfläche. Bestätige anschließend mit deinem Fingerabdruck. Mit **Einrichtung abbrechen** oder **Esc** kehrst du vor dem Absenden zur normalen Anmeldung zurück. Nach erfolgreicher Einrichtung erscheint beim nächsten Sperren **Mit Touch ID entsperren**. Die App verwendet [Apples Secure Enclave](https://developer.apple.com/documentation/cryptokit/secureenclave/p256/keyagreement/privatekey) mit [Bindung an die aktuellen Fingerabdrücke](https://developer.apple.com/documentation/security/secaccesscontrolcreateflags/biometrycurrentset). Wenn sich diese ändern, entsperre mit deiner Passphrase und richte Touch ID unter **Einstellungen → Sicherheit** erneut ein.
-- **Linux** benötigt Secret Service, `secret-tool`, einen aktiven [Polkit](https://www.freedesktop.org/software/polkit/docs/latest/polkit.8.html)-Agenten und die [Polkit-Aktion aus dem Quellcode](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.2.0/native/linux/de.stickelbroeck.it-organizer.unlock.policy). Sie erlaubt nur eine erneute Authentifizierung des aktiven lokalen Benutzers. Die Administration installiert die Richtlinie einmalig aus dem Ordner mit der geprüften Richtliniendatei.
+- **Linux** benötigt Secret Service, `secret-tool`, einen aktiven [Polkit](https://www.freedesktop.org/software/polkit/docs/latest/polkit.8.html)-Agenten und die [Polkit-Aktion aus dem Quellcode](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.2.1/native/linux/de.stickelbroeck.it-organizer.unlock.policy). Sie erlaubt nur eine erneute Authentifizierung des aktiven lokalen Benutzers. Die Administration installiert die Richtlinie einmalig aus dem Ordner mit der geprüften Richtliniendatei.
 
 ```bash
 sudo install -o root -g root -m 0644 de.stickelbroeck.it-organizer.unlock.policy /usr/share/polkit-1/actions/
@@ -346,7 +352,7 @@ Die vollständige plattformweise Bedienabnahme steht in der [Abnahmecheckliste](
 - `python3 native/tests/tui_test.py` – Linux-PTY mit echten Bash-, vim- und htop-Prozessen; alternativ `ITOP_TUI_CONTAINER` mit dem über `native/tests/Containerfile.tui` gebauten Podman-Testimage.
 - Die Python-Netzwerktests verwenden `native/tests/requirements.txt` und unterstützen `ITOP_TEST_BACKEND` für Paketprüfungen.
 - `native/scripts/build-linux.sh` – eigenständiges Linux-x64-Paket; benötigt .NET SDK 10.0.402 und Rust 1.98.1 oder neuer.
-- `ITOP_RDP_INPUTS=/pfad/zu/den/quellarchiven bash native/scripts/build-linux.sh --stable-candidate` baut das Linux-Paket mit eingebettetem RDP. [Quellen und Voraussetzungen](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.2.0/native/rdp/README.md#linux)
+- `ITOP_RDP_INPUTS=/pfad/zu/den/quellarchiven bash native/scripts/build-linux.sh --stable-candidate` baut das Linux-Paket mit eingebettetem RDP. [Quellen und Voraussetzungen](https://github.com/ST1CKEL/it-organizer-pro/blob/v1.2.1/native/rdp/README.md#linux)
 - `ITOP_OUTPUT_ROOT=/absoluter/vorschauordner ITOP_ARCHIVE_NAME=fluent-preview.tar.gz native/scripts/build-linux.sh` baut eine getrennte Linux-Vorschau. Die Ausgabe enthält Quellstand und Entwicklungsstatus in `BUILD-INFO.json`; der Produktions-Build enthält keinen UI-Testtreiber.
 - `python3 native/tests/gui_fluent_test.py --frontend /pfad/zum/ui-test-frontend --backend /pfad/zum/backend --output /pfad/zu/nachweisen` prüft 78 native Ansichten, darunter RDP-Profil und Schnellverbindung, Startseite, gefiltertes Serververzeichnis, Sammlungen, Einstellungen, Server- und Zugangsformulare sowie Prüf- und Wiederherstellungsdialoge in hellen, dunklen und schmalen Fenstern. Drei zusätzliche Abläufe prüfen die Tastaturbedienung der Befehlsübersicht, das Anlegen und Entsperren per Passphrase sowie den Umgang mit verspäteten Formularantworten. `--only szenario-name` wählt einen einzelnen Fall. Die Prüfung läuft auf einem getrennten Grafikdesktop mit temporären Beständen.
 - `python3 native/tests/gui_branding_test.py --frontend /pfad/zum/ui-test-frontend --production-frontend /pfad/zum/paket/IT-Organizer-Pro --backend /pfad/zum/paket/Organizer.Backend --xvfb /pfad/zu/Xvfb --output /pfad/zu/nachweisen` prüft vier App-Info-Darstellungen, den Herausgeberlink mit echtem Shift+Tab sowie das tatsächliche X11-Fenster-Icon, den gebündelten Backendstart und reguläres Schließen des Produktionspakets. Benötigt python-xlib, Pillow, Xvfb und xauth; Display, D-Bus und Daten werden temporär getrennt angelegt.

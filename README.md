@@ -6,26 +6,32 @@
 
 [![IT-Organizer Pro im dunklen Modus mit Serververzeichnis, Zugängen und Wartungsnotiz. Alle Daten sind Beispiele.](pages/assets/serveransicht.webp)](pages/assets/serveransicht.webp)
 
-## Version 1.2.0
+## Version 1.2.1
 
-**Vor dem Umstieg** sichere den bisherigen Bestand und bewahre die zugehörige Passphrase auf. Beim ersten Entsperren mit der Master-Passphrase aktualisiert die App den Tresor und die zugehörigen lokalen Rückfallkopien. Ältere Ausgaben können das neue Format nicht öffnen. Richte die Geräteentsperrung danach erneut ein.
+Auf dem neuen Sperrbildschirm sitzt Ping auf einem animierten Terminal. Beim Tippen hält sie sich die Augen zu. In hohen Fenstern steht das Terminal über dem Formular. Unter **Einstellungen → Darstellung** kannst du Ping ausblenden oder die Bewegung reduzieren.
+
+Beim Update von **1.2.0** bleibt das Tresorformat gleich.
+
+### Umstieg von Versionen vor 1.2.0
+
+Vor dem Wechsel sichere den bisherigen Bestand und bewahre die zugehörige Passphrase auf. Beim ersten Entsperren mit der Master-Passphrase aktualisiert die App den Tresor und die zugehörigen lokalen Rückfallkopien. Ältere Ausgaben können das neue Format nicht öffnen. Richte die Geräteentsperrung danach erneut ein.
 
 - Der Tresor schützt seine Daten mit einem zufälligen 256-Bit-Schlüssel und AES-GCM. Argon2id schützt den Schlüssel mit der Master-Passphrase.
 - Neue Komplettsicherungen brauchen auf dem Zielgerät die Master-Passphrase vom Zeitpunkt der Sicherung. Bei alten Sicherungen gilt die damalige Sicherungs-Passphrase.
 - MCP kann nach lokaler Freigabe Verbindungen öffnen und Einträge anlegen oder ändern. Gespeicherte Inhalte und Sitzungsdaten bleiben in der App. Richte benötigte Freigaben neu ein.
 - Unter macOS 15 oder neuer enthalten die Pakete für Apple Silicon und Intel das RDP-Modul. Auf Macs mit Touch ID und Secure Enclave ist nach der ersten Anmeldung eine Entsperrung per Fingerabdruck möglich.
 
-## Linux 1.2.0 mit integriertem RDP
+## Linux 1.2.1 mit integriertem RDP
 
-[Linux x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.2.0) · [Installation](native/README.md#start-unter-linux) · [Signaturen und Updates](native/distribution/README.md#version-120) · [Prüfstand](native/VALIDATION.md)
+[Linux x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.2.1) · [Installation](native/README.md#start-unter-linux) · [Signaturen und Updates](native/distribution/README.md#version-121) · [Prüfstand](native/VALIDATION.md)
 
 Über **Sitzung → Tastenkombination senden** kannst du **Win+R** und **Esc** direkt an den Windows-Desktop schicken. Nach der Auswahl hat der aktive RDP-Tab wieder den Tastaturfokus. Beim Trennen schließt das integrierte Modul auch die HTTPS-Verbindung zum RD-Gateway.
 
 Ab 1.1.2 öffnest du **Einstellungen → App-Info → Nach Updates suchen**. Wähle **Update installieren und neu starten**. Das Linux-Paket enthält FreeRDP und WinPR. Die Linux-Oberfläche benötigt glibc ab 2.35. Für RDP brauchst du zusätzlich OpenSSL 3 und zlib aus deiner Distribution.
 
-## Windows 1.2.0 mit integriertem RDP
+## Windows 1.2.1 mit integriertem RDP
 
-[Windows x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.2.0) · [Installation und Update von 1.1.4 bis 1.1.10](native/README.md#windows-x64-mit-rdp--120)
+[Windows x64 herunterladen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.2.1) · [Installation und Update ab 1.1.4](native/README.md#windows-x64-mit-rdp--121)
 
 **RDP-Diagnose** – Wenn die Anmeldung scheitert, zeigt die App den Verbindungsschritt, die Wartezeit und passende Hinweise. Mit **Diagnose kopieren** erhältst du Version, Fehlercode, Verbindungsweg, Schritt und Dauer. Namen, Serveradressen und Zugangsdaten bleiben außen vor. Der RDP-Client erkennt beim Verbindungsabbau, wenn das Gateway den Kanal bereits geschlossen hat.
 
@@ -33,9 +39,7 @@ Ab 1.1.2 öffnest du **Einstellungen → App-Info → Nach Updates suchen**. Wä
 
 **Vor dem Update** – Für RDP im Tab müssen Windows aktuelle Sperrinformationen für den Server und gegebenenfalls das RD-Gateway vorliegen. Bei Widerruf oder unbekanntem Status stoppt die Anmeldung auch mit gespeichertem Fingerabdruck. [Zertifikate vorbereiten und Fehler beheben](native/rdp/README.md#zertifikate-und-rd-gateway)
 
-**In 1.1.4 bis 1.1.10 aktualisieren** – Sichere deinen Arbeitsbereich, schließe Sitzungen und wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert das vollständige Paket direkt. Ältere Versionen bieten zuerst die nötigen Zwischenschritte an. [Update und Signaturen](native/distribution/README.md#version-120)
-
-Auf dem Sperrbildschirm und der Startseite begleitet dich jetzt die Serverkatze Ping. Die Bewegungen kannst du in den Einstellungen reduzieren.
+**Update ab 1.1.4** – Sichere deinen Arbeitsbereich, schließe Sitzungen und wähle **Einstellungen → App-Info → Nach Updates suchen → Update installieren und neu starten**. KICO liefert das vollständige Paket direkt. Ältere Versionen bieten zuerst die nötigen Zwischenschritte an. [Update und Signaturen](native/distribution/README.md#version-121)
 
 Die App nutzt eine vorhandene [.NET 10 Runtime für Windows x64](https://dotnet.microsoft.com/de-de/download/dotnet/10.0) ab 10.0.16 innerhalb der 10.0-Reihe. Bei Bedarf lädt sie einmalig rund 37 MB direkt von Microsoft in das Benutzerprofil.
 

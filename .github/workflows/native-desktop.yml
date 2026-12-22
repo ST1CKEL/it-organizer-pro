@@ -11,13 +11,18 @@ on:
         description: ID of the uploaded Windows package for a Windows-only run
         value: ${{ jobs.build.outputs.windows_artifact_id }}
   workflow_dispatch:
+    inputs:
+      macos_only:
+        description: Build both macOS release candidates with portable RDP
+        type: boolean
+        default: false
   push:
     branches: ['codex/**']
     paths: ['native/**', 'assets/**', 'scripts/check-artwork.py', 'scripts/artwork-evidence.json', 'LICENSE', '.github/workflows/native-desktop.yml']
 permissions:
   contents: read
 concurrency:
-  group: native-desktop-${{ github.ref }}
+  group: native-desktop-${{ github.ref }}${{ inputs.macos_only && '-macos-release' || '' }}
   cancel-in-progress: true
 jobs:
   build:
@@ -27,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(inputs.windows_only && '["windows-x64"]' || '["linux-x64","windows-x64","macos-arm64","macos-x64"]') }}
+        platform: ${{ fromJSON(inputs.windows_only && '["windows-x64"]' || inputs.macos_only && '["macos-arm64","macos-x64"]' || '["linux-x64","windows-x64","macos-arm64","macos-x64"]') }}
     env:
       RUNTIME_ID: ${{ fromJSON('{"linux-x64":"linux-x64","windows-x64":"win-x64","macos-arm64":"osx-arm64","macos-x64":"osx-x64"}')[matrix.platform] }}
     outputs:
@@ -131,7 +136,7 @@ jobs:
         run: |
           args=()
           if [[ "$RUNNER_OS" == macOS ]]; then args+=(--macos-portable-rdp); fi
-          python native/scripts/package-ci.py '${{ matrix.platform }}' "${args[@]}" ${{ inputs.windows_only && '--stable-candidate' || '' }}
+          python native/scripts/package-ci.py '${{ matrix.platform }}' "${args[@]}" ${{ (inputs.windows_only || inputs.macos_only) && '--stable-candidate' || '' }}
       - name: Verify Windows product version resources
         if: runner.os == 'Windows'
         shell: pwsh

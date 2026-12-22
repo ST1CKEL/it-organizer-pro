@@ -1,8 +1,21 @@
 # Verteilung und Updates
 
+## Version 1.2.1
+
+[Pakete für alle vier Plattformen](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.2.1) · [SHA256SUMS](https://github.com/ST1CKEL/it-organizer-pro/releases/download/v1.2.1/SHA256SUMS) · [Signatur der Prüfsummen](https://github.com/ST1CKEL/it-organizer-pro/releases/download/v1.2.1/SHA256SUMS.minisig) · [Linux-Frontend-Quellen](https://github.com/ST1CKEL/it-organizer-pro/releases/download/v1.2.1/IT-Organizer-Pro-1.2.1-linux-x86_64-frontend-sources.tar.gz)
+
+Der neue Sperrbildschirm mit Ping ist für Linux x86_64, Windows x64, macOS Apple Silicon und macOS Intel verfügbar. [Installation und Umstieg](../README.md#version-121). Vor dem Entpacken die Prüfsummenliste und die Signatur des gewählten Archivs prüfen. Für Apple Silicon lauten die Befehle
+
+```bash
+minisign -VH -P RWSbjDZ6jskBvBmclv/BfBliaeYlXm2ViIplpmVO3lNQVMfSMEs7gZSg -m SHA256SUMS
+minisign -VH -P RWSbjDZ6jskBvBmclv/BfBliaeYlXm2ViIplpmVO3lNQVMfSMEs7gZSg -m IT-Organizer-Pro-1.2.1-macos-aarch64.zip
+```
+
+Die signierten Kommentare müssen `it-organizer-pro 1.2.1 checksums` und `it-organizer-pro 1.2.1 macos aarch64` lauten. Die Mac-Pakete sind ad hoc signiert und nicht von Apple notarisiert. Windows verwendet das bisherige selbst ausgestellte Herausgeberzertifikat.
+
 ## Version 1.2.0
 
-[Pakete und Prüfsummen auf GitHub](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.2.0) · [KICO-Katalog](https://kico-dev.de/#it-organizer-pro) · [Umstieg und Geräteentsperrung](../README.md#version-120)
+[Pakete und Prüfsummen auf GitHub](https://github.com/ST1CKEL/it-organizer-pro/releases/tag/v1.2.0) · [KICO-Katalog](https://kico-dev.de/#it-organizer-pro) · [Umstieg und Geräteentsperrung](../README.md#umstieg-von-versionen-vor-120)
 
 Die Archive für Linux x86_64, Windows x64, macOS Apple Silicon und macOS Intel tragen dieselbe Versionsnummer. Wähle die Datei für dein Betriebssystem und deine Prozessorarchitektur. Auf dem Mac das geprüfte ZIP entpacken, die bisherige App schließen und das vollständige App-Bundle ersetzen. Die Mac-Pakete sind ad hoc signiert und nicht von Apple notarisiert. Windows verwendet das bisherige selbst ausgestellte Herausgeberzertifikat.
 
