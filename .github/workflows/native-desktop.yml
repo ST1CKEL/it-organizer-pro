@@ -109,6 +109,9 @@ jobs:
           options=(--self-contained true -p:EnableCompressionInSingleFile=true)
           if [ "$RUNNER_OS" = "Windows" ]; then
             options=(--self-contained false -p:RuntimeFrameworkVersion=10.0.16 -p:DebugType=None -p:DebugSymbols=false)
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            # Keep the bundled runtime aligned with native/scripts/build-macos.sh.
+            options+=(-p:RuntimeFrameworkVersion=10.0.16 -p:DebugType=None -p:DebugSymbols=false)
           fi
           dotnet publish native/backend/Organizer.Backend.csproj -c Release -r "$RUNTIME_ID" "${options[@]}" -p:NuGetLockFilePath=obj/publish.lock.json -p:PublishSingleFile=true -o native/output/publish
           if [ "$RUNNER_OS" = "Windows" ]; then
