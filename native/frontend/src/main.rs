@@ -1701,8 +1701,10 @@ fn main() -> eframe::Result {
         .with_min_inner_size([820.0, 620.0]);
     viewport = viewport.with_icon(branding::app_icon());
     #[cfg(feature = "ui-test")]
-    if std::env::var("ITOP_UI_SIZE").unwrap_or_default() == "small" {
-        viewport = viewport.with_inner_size([820.0, 620.0]);
+    match std::env::var("ITOP_UI_SIZE").as_deref() {
+        Ok("small") => viewport = viewport.with_inner_size([820.0, 620.0]),
+        Ok("portrait") => viewport = viewport.with_inner_size([820.0, 1000.0]),
+        _ => {}
     }
     #[cfg(feature = "ui-test")]
     if std::env::var_os("ITOP_UI_OFFSET_WINDOW").is_some() {

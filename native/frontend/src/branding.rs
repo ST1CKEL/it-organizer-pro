@@ -1,12 +1,14 @@
 //! Product identity and the unchanged publisher mark have separate roles.
+mod console;
 mod ping;
 
 use eframe::egui::{self, Color32, RichText};
+pub(super) use console::lock_background;
 pub(super) use ping::{LockCat, LockGesture};
 
 const PRODUCT_ICON: &[u8] = include_bytes!("../../../assets/app-icon/icon-256.png");
 const PUBLISHER_LOGO: &[u8] = include_bytes!("../../../assets/stickelbroeck-mark.png");
-const LOCK_ART: &[u8] = include_bytes!("../../../assets/app-icon/workspace.png");
+const WORKSPACE_ART: &[u8] = include_bytes!("../../../assets/app-icon/workspace.png");
 
 pub(super) fn app_icon() -> egui::IconData {
     let image = image::load_from_memory(PRODUCT_ICON)
@@ -22,7 +24,7 @@ pub(super) fn app_icon() -> egui::IconData {
 pub(super) struct Branding {
     product: egui::TextureHandle,
     publisher: egui::TextureHandle,
-    lock_art: Option<egui::TextureHandle>,
+    workspace_art: Option<egui::TextureHandle>,
 }
 
 impl Branding {
@@ -35,7 +37,7 @@ impl Branding {
             image.as_raw(),
         );
         Self {
-            lock_art: None,
+            workspace_art: None,
             product: {
                 let icon = app_icon();
                 ctx.load_texture(
@@ -56,25 +58,16 @@ impl Branding {
     }
 
     pub fn workspace_art(&mut self, ui: &egui::Ui) -> &egui::TextureHandle {
-        self.lock_art.get_or_insert_with(|| {
-            let image = image::load_from_memory(LOCK_ART)
-                .expect("Bundled lock illustration")
+        self.workspace_art.get_or_insert_with(|| {
+            let image = image::load_from_memory(WORKSPACE_ART)
+                .expect("Bundled workspace illustration")
                 .to_rgba8();
             let pixels = egui::ColorImage::from_rgba_unmultiplied(
                 [image.width() as usize, image.height() as usize],
                 image.as_raw(),
             );
-            ui.ctx().load_texture("workspace-lock", pixels, egui::TextureOptions::LINEAR)
+            ui.ctx().load_texture("workspace", pixels, egui::TextureOptions::LINEAR)
         })
-    }
-
-    pub fn lock_background(&mut self, ui: &egui::Ui, rect: egui::Rect) -> LockCat {
-        let art = self.workspace_art(ui);
-        let scale = (rect.size() / art.size_vec2()).max_elem();
-        let size = art.size_vec2() * scale;
-        let uv = egui::Rect::from_center_size(egui::pos2(0.5, 0.5), rect.size() / size);
-        ui.painter().image(art.id(), rect, uv, Color32::WHITE);
-        LockCat::Server(egui::Rect::from_center_size(rect.center(), size))
     }
 
     pub fn product(&self, ui: &mut egui::Ui) -> egui::Rect {
@@ -131,7 +124,7 @@ impl Branding {
     }
 }
 
-/// The workspace summary shares the login artwork. Reserve the text area first
+/// Reserve the text area before drawing the server illustration
 /// so long labels, accessibility scaling and wrapping never overlap the image.
 pub(super) fn workspace_summary(
     ui: &mut egui::Ui,

@@ -90,6 +90,7 @@ cases = [
     ('locked-light', 'locked', 'light', '', False, ''),
     ('locked-dark', 'locked', 'dark', '', False, ''),
     ('locked-small-dark', 'locked', 'dark', 'small', False, ''),
+    ('locked-portrait-light', 'locked', 'light', 'portrait', False, ''),
 ]
 flows = {
     'command-keyboard': ('command-keyboard', 'server', 'dark', '', False, ''),

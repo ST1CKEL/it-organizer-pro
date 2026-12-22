@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PREFIX = 'IT-Organizer-Frontend-sources'
 # Review new modules before including them. Never archive target/, developer config or the checkout.
 MODULES = """
-branding branding/ping bridge collection_ui commands comparison_ui design design/icons dialog_ui directory_actions
+branding branding/console branding/ping branding/ping/salmon bridge collection_ui commands comparison_ui design design/icons dialog_ui directory_actions
 documentation_ui fonts forms gateway_mfa home_ui import_ui inventory_ui
 kico_recovery kico_runtime kico_start kico_upgrade
 lock_ui main maintenance mcp navigation

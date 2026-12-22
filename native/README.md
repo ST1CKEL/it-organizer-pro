@@ -43,7 +43,7 @@ Der Herausgeber verwendet ein selbst ausgestelltes Authenticode-Zertifikat. Wind
 
 ## Weitere Plattformen und bisherige Prüfstände
 
-Die native App verbindet die dunkelgrüne Navigation mit weißen Inhaltsflächen im hellen Modus und Anthrazit im dunklen Modus. Anmeldung und Startseite teilen sich das Servermotiv. Auf der Startseite erreichst du Favoriten, Termine und Werkzeuge direkt. Serverübersicht und Einstellungen passen die Anordnung der Karten an die Fensterbreite an. [Gestaltung und Bedienung](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/DESIGN-2026.md#aktuelle-arbeitsfläche)
+Die native App verbindet die dunkelgrüne Navigation mit weißen Inhaltsflächen im hellen Modus und Anthrazit im dunklen Modus. Auf der Startseite erreichst du Favoriten, Termine und Werkzeuge direkt. Serverübersicht und Einstellungen passen die Anordnung der Karten an die Fensterbreite an. [Gestaltung und Bedienung](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/DESIGN-2026.md#aktuelle-arbeitsfläche)
 
 Vor dem ersten Öffnen eines bestehenden Tresors eine verschlüsselte Sicherung erstellen. Ältere Programmstände können neue Felder ablehnen. Die macOS-Ausgabe 1.2.0 unterstützt [RDP im Tab](rdp/README.md#macos) mit einem eigenen Verbindungsmodul. [Prüfbericht](VALIDATION.md)
 
@@ -55,7 +55,11 @@ Auf `main` behebt der Quellstand `0be07a5` einen Verbindungsabbruch bei der MCP-
 
 **Für den täglichen Betrieb** findest du hier die Anleitungen für [Passwortmanager, TOTP und Import](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/PASSWORTMANAGER.md), [Teamgruppen und MCP](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/TEAM-MCP.md) sowie [RDP, Ansichten und Aufnahme](https://github.com/ST1CKEL/it-organizer-pro/blob/main/native/rdp/README.md).
 
-**Serverkatze Ping** winkt dir auf dem Sperrbildschirm zweimal zum Abschied, wenn du den Arbeitsbereich sperrst oder die automatische Sperre greift. Mit **Bewegung reduzieren** hebt sie kurz eine Pfote und hält sie still.
+**Serverkatze Ping** sitzt auf dem Sperrbildschirm auf einem kleinen Terminal. Die Animation zeigt vorgegebene Befehle und Antworten. Sie führt keine Befehle aus und zeigt keine Eingaben an. Bei wenig Platz sitzt Ping neben dem App-Namen. Mit **Bewegung reduzieren** bleibt der Terminalinhalt statisch.
+
+Sobald `scp nas:lachs /napf/` bei 100 % ankommt, angelt sich Ping den Lachs mit der Pfote aus dem Terminal und verputzt ihn in drei Bissen. Wenn du anfängst zu tippen, lässt sie den Fisch sofort los und hält sich die Augen zu.
+
+Ping winkt dir zweimal zum Abschied, wenn du den Arbeitsbereich sperrst oder die automatische Sperre greift. Mit **Bewegung reduzieren** hebt sie kurz eine Pfote und hält sie still.
 
 Wenn Ping wach ist, folgt sie dem Mauszeiger im Fenster mit den Augen. Kommst du ihr zu nahe, schnappt sie einmal mit der linken oder rechten Pfote nach dem Zeiger. Bewegst du ihn weg und wieder zu ihr, versucht sie es erneut. Verlässt der Zeiger das Fenster, schaut sie wieder geradeaus.
 

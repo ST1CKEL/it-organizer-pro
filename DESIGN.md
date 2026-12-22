@@ -2,7 +2,7 @@
 
 ![Produktzeichen auf dunklem und hellem Grund](assets/app-icon/preview.png)
 
-Das **Schlüsselsignal** ist das eigene Zeichen von IT-Organizer Pro. Ein sechseckiges **O** umschließt ein **i** mit einem Schlüsseleinschnitt. Der gelbgrüne Punkt erinnert an die Leuchte eines Servers. Auf dem Sperrbildschirm und der Startseite taucht das Zeichen auf dem oberen Modul der [Serverillustration](assets/app-icon/workspace.svg) wieder auf.
+Das **Schlüsselsignal** ist das eigene Zeichen von IT-Organizer Pro. Ein sechseckiges **O** umschließt ein **i** mit einem Schlüsseleinschnitt. Der gelbgrüne Punkt erinnert an die Leuchte eines Servers. Auf der Startseite taucht das Zeichen auf dem oberen Modul der [Serverillustration](assets/app-icon/workspace.svg) wieder auf. Auf dem Sperrbildschirm sitzt Ping auf einem animierten Terminal im Pixelstil.
 
 Für kleine Symbole von 16 bis 32 Pixeln gibt es eine [vereinfachte Zeichnung](assets/app-icon/it-organizer-small.svg). Die [SVG-Quellen und Exporte](assets/app-icon/README.md) dokumentieren Größen, Herkunft und Lizenz. Das Logo von Stickelbroeck Labs kennzeichnet den Herausgeber unter **Einstellungen → App-Info**.
 

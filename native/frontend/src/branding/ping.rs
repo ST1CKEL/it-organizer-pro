@@ -1,4 +1,6 @@
 //! Ping on the lock screen and home page. The terminal replies are purely decorative.
+mod salmon;
+
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Vec2, pos2, vec2};
 
 const REPLIES: &[(&str, &str)] = &[
@@ -7,15 +9,17 @@ const REPLIES: &[(&str, &str)] = &[
     ("$ sudo miau", "MIAU!"),
     ("$ whoami", "root. Klar."),
 ];
-const MINT: Color32 = Color32::from_rgb(143, 236, 188);
-const LIME: Color32 = Color32::from_rgb(234, 255, 102);
+pub(super) const MINT: Color32 = Color32::from_rgb(143, 236, 188);
+const JADE: Color32 = Color32::from_rgb(28, 131, 98);
+pub(super) const SALMON: Color32 = Color32::from_rgb(255, 119, 68);
+pub(super) const LIME: Color32 = Color32::from_rgb(234, 255, 102);
 const INK: Color32 = Color32::from_rgb(2, 28, 23);
-const CORAL: Color32 = Color32::from_rgb(255, 146, 132);
+pub(super) const CORAL: Color32 = Color32::from_rgb(255, 146, 132);
 const CATCH: f32 = 0.64;
 const HALF_JUMP: f32 = 0.30;
 const LAND: f32 = CATCH + HALF_JUMP;
 const HEART: f32 = 0.78;
-const HEART_SPRITE: &[&str] = &[
+pub(super) const HEART_SPRITE: &[&str] = &[
     " pp pp ", "ppppppp", "ppppppp", " ppppp ", "  ppp  ", "   p   ",
 ];
 const PAW: &[&str] = &[
@@ -32,7 +36,11 @@ const FADE: f32 = 0.18;
 
 /// Both layouts paint a decoration only. No click target or tab stop on the lock screen.
 pub(crate) enum LockCat {
-    Server(Rect),
+    Terminal {
+        center: Pos2,
+        pixel: f32,
+        salmon: Option<Pos2>,
+    },
     BesideTitle(Rect),
 }
 
@@ -272,16 +280,12 @@ impl LockCat {
         let painter = ui.painter();
         let peek = Self::peek_amount(ui, cover);
         let wave = LockGesture::Wave.elapsed(ui, cover, WAVE_END);
-        let (center, pixel) = match self {
-            Self::Server(image) => {
-                // Back edge of the top module in workspace.svg, before cropping.
-                let center = pos2(image.center().x, image.top() + image.height() * 0.35);
-                let pixel = (image.width() / 112.).round().clamp(3., 8.);
-                painter.add(egui::Shape::ellipse_filled(
-                    center,
-                    vec2(9., 1.4) * pixel,
-                    Color32::from_black_alpha(65),
-                ));
+        let (center, pixel, fish) = match self {
+            Self::Terminal {
+                center,
+                pixel,
+                salmon,
+            } => {
                 if peek.is_some_and(|p| p > 0.75) {
                     pixels(
                         painter,
@@ -292,12 +296,16 @@ impl LockCat {
                         ],
                     );
                 }
-                (center, pixel)
+                (
+                    center,
+                    pixel,
+                    salmon.map(|source| (source - center) / pixel),
+                )
             }
             Self::BesideTitle(space) => {
                 let center = space.right_center() - vec2(30., 0.);
                 painter.rect_filled(Rect::from_center_size(center, vec2(60., 44.)), 9, INK);
-                (center + vec2(4., 18.), 2.)
+                (center + vec2(4., 18.), 2., None)
             }
         };
         // A previous unlock may have left both paws up in the animation cache.
@@ -313,13 +321,20 @@ impl LockCat {
         let feet = center - vec2(3. * pixel, 0.);
         let busy = cover || peek.is_some() || wave.is_some();
         let rest = Self::rest(ui, busy);
-        let gaze = if !busy && rest == Rest::Awake && lift == 0. && ui.style().animation_time > 0. {
+        let playful = !busy && rest == Rest::Awake && lift == 0. && ui.style().animation_time > 0.;
+        let meal = salmon::update(ui, fish, playful && matches!(self, Self::Terminal { .. }));
+        let gaze = if playful && meal.is_none() {
             let eyes = center - vec2(0., 11. * pixel);
             ui.input(|i| i.pointer.hover_pos().map(|pos| (pos - eyes) / pixel))
         } else {
             None
         };
         let swat = Swat::update(ui, gaze);
+        if let Some((source, t)) = meal {
+            salmon::paint(painter, center, pixel, source, t);
+            ui.ctx().request_repaint();
+            return;
+        }
         match rest {
             Rest::Sleeping(start) => {
                 nap(ui, feet, pixel, (ui.input(|i| i.time) - start) as f32);
@@ -623,6 +638,7 @@ fn speech(painter: &Painter, area: Rect, feet: Pos2, (command, answer): (&str, &
 enum Pose {
     Nap(f32),
     Look { delta: Vec2, swat: Option<Swat> },
+    Fish { dip: f32, chewing: bool },
     Yawn { height: f32, gape: f32 },
     Stretch(f32),
     Alert,
@@ -645,6 +661,13 @@ fn draw_cat(painter: &Painter, feet: Pos2, pose: Pose, pixel: f32) {
     let smile = "ww#ww#wwwww#ww#ww";
     let (brow, eyes, height) = match pose {
         Pose::Nap(height) => (fur, closed, height),
+        Pose::Fish { dip, chewing } => {
+            if chewing {
+                (open, smile, 18. - dip)
+            } else {
+                (fur, fur, 18. - dip)
+            }
+        }
         Pose::Look { swat, .. } => {
             let dip = swat.map_or(0., |s| (1. - (s.t - 0.09).abs() / 0.09).max(0.));
             (fur, fur, 18. - dip)
@@ -677,7 +700,13 @@ fn draw_cat(painter: &Painter, feet: Pos2, pose: Pose, pixel: f32) {
     } else {
         0.
     };
-    let forward = reach * if pixel == 2. { 2. } else { 5.5 };
+    let forward = match pose {
+        Pose::Fish {
+            dip,
+            chewing: false,
+        } => dip * 0.8,
+        _ => reach * if pixel == 2. { 2. } else { 5.5 },
+    };
     let head = feet + vec2(forward - 5.5, -height) * pixel;
     if reach > 0.08 {
         stretch_body(painter, feet, pixel, reach, forward);
@@ -700,8 +729,10 @@ fn draw_cat(painter: &Painter, feet: Pos2, pose: Pose, pixel: f32) {
         );
         let paws = match raised {
             Some(s) if s.target.x < 0. => ["  aaaaawwwawwwwaa", "    aaa    wwwww "],
-            Some(_) => ["aawwwwawwwaaaaa  ", " wwwww    aaa    "],
-            None => ["aawwwwawwwawwwwaa", " wwwww     wwwww "],
+            None if !matches!(pose, Pose::Fish { .. }) => {
+                ["aawwwwawwwawwwwaa", " wwwww     wwwww "]
+            }
+            _ => ["aawwwwawwwaaaaa  ", " wwwww    aaa    "],
         };
         pixels(
             painter,
@@ -738,6 +769,14 @@ fn draw_cat(painter: &Painter, feet: Pos2, pose: Pose, pixel: f32) {
             "  aaaaaaaaaaaaa  ",
         ],
     );
+    if matches!(pose, Pose::Fish { chewing: false, .. }) {
+        pixels(
+            painter,
+            head + vec2(4., 7.) * pixel,
+            pixel,
+            &["##       ##", "##       ##"],
+        );
+    }
     if let Pose::Look { delta, .. } = pose {
         // Move both eyes together. Ease towards neutral near the nose to avoid a sudden flip.
         let direction = delta / delta.length().max(12.);
@@ -895,7 +934,7 @@ fn stretch_body(painter: &Painter, feet: Pos2, pixel: f32, reach: f32, forward: 
 }
 
 // One mesh per sprite layer keeps adjoining pixels crisp without antialiased seams.
-fn pixels(painter: &Painter, origin: Pos2, size: f32, rows: &[&str]) {
+pub(super) fn pixels(painter: &Painter, origin: Pos2, size: f32, rows: &[&str]) {
     pixel_rows(painter, origin, size, rows, |_| 0.);
 }
 
@@ -914,8 +953,11 @@ fn pixel_rows(
             let color = match pixel {
                 b'w' => Color32::from_rgb(225, 255, 241),
                 b'a' => MINT,
-                b'g' => Color32::from_rgb(28, 131, 98),
+                b'g' => JADE,
                 b'p' => CORAL,
+                b'o' => SALMON,
+                b'r' => Color32::from_rgb(181, 62, 54),
+                b'c' => Color32::from_rgb(255, 213, 147),
                 b'#' => INK,
                 b'y' => LIME,
                 _ => continue,
@@ -945,8 +987,12 @@ mod tests {
                     ..Default::default()
                 };
                 let mut output = ctx.run_ui(input, |ui| {
-                    let image = Rect::from_min_size(Pos2::ZERO, vec2(576., 864.));
-                    LockCat::Server(image).paint(ui, cover);
+                    LockCat::Terminal {
+                        center: pos2(288., 302.),
+                        pixel: 5.,
+                        salmon: None,
+                    }
+                    .paint(ui, cover);
                 });
                 output.textures_delta.clear();
                 assert!(ctx.memory(|m| m.focused().is_none()));
@@ -1042,7 +1088,11 @@ mod tests {
                     let cat = if compact {
                         LockCat::BesideTitle(Rect::from_min_size(pos2(200., 120.), vec2(60., 44.)))
                     } else {
-                        LockCat::Server(Rect::from_min_size(Pos2::ZERO, vec2(448., 672.)))
+                        LockCat::Terminal {
+                            center: pos2(224., 235.),
+                            pixel: 4.,
+                            salmon: None,
+                        }
                     };
                     cat.paint(ui, cover);
                 });
@@ -1143,8 +1193,12 @@ mod tests {
                     ..Default::default()
                 };
                 let mut output = ctx.run_ui(input, |ui| {
-                    let image = Rect::from_min_size(Pos2::ZERO, vec2(448., 672.));
-                    LockCat::Server(image).paint(ui, cover);
+                    LockCat::Terminal {
+                        center: pos2(224., 235.),
+                        pixel: 4.,
+                        salmon: None,
+                    }
+                    .paint(ui, cover);
                 });
                 output.textures_delta.clear();
                 output.shapes

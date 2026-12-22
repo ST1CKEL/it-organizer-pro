@@ -2,7 +2,7 @@
 
 ![Produktzeichen auf dunklem und hellem Grund](preview.png)
 
-Das sechseckige **O** bildet den Rahmen. Das **i** trägt einen schrägen Einschnitt wie ein Schlüssel. Sein gelbgrüner Punkt erinnert an die Statusleuchte eines Servers. Auf dem Sperrbildschirm erscheint das gleiche Motiv auf dem oberen Servermodul.
+Das sechseckige **O** bildet den Rahmen. Das **i** trägt einen schrägen Einschnitt wie ein Schlüssel. Sein gelbgrüner Punkt erinnert an die Statusleuchte eines Servers. Auf der Startseite erscheint das gleiche Motiv auf dem oberen Servermodul.
 
 ## Herkunft und Lizenz
 
@@ -19,7 +19,7 @@ Für die SVG-Dateien, die daraus exportierten Grafiken und die Vorschautafel gil
 | `icon-*.png` | Neun Größen von 16 bis 1024 Pixeln, darunter 256 für die App und 128 für die Projektseite |
 | `it-organizer.ico` | Sieben Windows-Formate bis 256 Pixel |
 | `it-organizer.icns` | Elf macOS-Repräsentationen für Standard- und Retina-Displays |
-| [workspace.svg](workspace.svg) und `workspace.png` | Serverillustration für Anmeldung und Startseite |
+| [workspace.svg](workspace.svg) und `workspace.png` | Serverillustration für die Startseite |
 
 ## Erneut exportieren
 

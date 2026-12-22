@@ -9,23 +9,23 @@ impl App {
         let mut cat = None;
         let split = bounds.width() >= 780.0 && bounds.height() >= 450.0
             && bounds.width() / bounds.height() >= 1.05;
-        if split {
-            let width = (bounds.width() * 0.45).min(bounds.height() * 0.88);
+        // In portrait, put the scene above the form if there's room for both.
+        let stacked = !split && bounds.width() >= 680.0 && bounds.height() >= 780.0;
+        if split || stacked {
             let mut art = bounds;
-            art.set_width(width);
-            panel.min.x = art.max.x;
-            cat = Some(self.branding.lock_background(ui, art));
-            let inset = art.shrink((width * 0.07).clamp(22.0, 44.0));
+            if stacked {
+                // Reserve the confirmation field and the appearance switcher during setup.
+                art.set_height((bounds.height() * 0.42).min(bounds.height() - 500.0));
+                panel.min.y = art.bottom();
+            } else {
+                art.set_width((bounds.width() * 0.45).min(bounds.height() * 0.88));
+                panel.min.x = art.right();
+            }
+            cat = Some(branding::lock_background(ui, art, self.preferences.show_server_cat));
+            let inset = art.shrink((art.size().min_elem() * 0.07).clamp(22.0, 44.0));
             let mut brand = ui.new_child(egui::UiBuilder::new().max_rect(inset));
             brand.visuals_mut().override_text_color = Some(egui::Color32::WHITE);
             self.branding.product(&mut brand);
-            brand.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                ui.horizontal(|ui| {
-                    let color = egui::Color32::from_rgb(204, 234, 215);
-                    design::icon(ui, design::Icon::Shield, 18.0, color);
-                    ui.label(RichText::new("Lokal verschlüsselt").color(color));
-                });
-            });
         }
         let mut right = ui.new_child(egui::UiBuilder::new().max_rect(panel));
         let exists = self.status["workspace"]["exists"].as_bool();
@@ -46,7 +46,7 @@ impl App {
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
                         ui.set_width(width);
-                        if !split {
+                        if !split && !stacked {
                             let title = self.branding.product(ui);
                             let space = title
                                 .with_min_x(title.right() + 8.0)

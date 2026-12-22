@@ -48,7 +48,8 @@ if args.packaged_frontend:
 
 
 def render(directory, view, theme, size=''):
-    shot = output / f'{view}-{theme}{"-small" if size else ""}.png'
+    size_suffix = f'-{size}' if size else ''
+    shot = output / f'{view}-{theme}{size_suffix}.png'
     env = dict(
         os.environ,
         ITOP_DATA_DIR=str(pathlib.Path(directory).resolve()),
@@ -66,12 +67,17 @@ def render(directory, view, theme, size=''):
         result.stderr,
     )
     report = json.loads(shot.with_suffix('.json').read_text(encoding='utf-8'))
-    assert report['unlocked'], 'render requires an initialized and unlocked backend'
+    if view == 'locked':
+        assert not report['unlocked'] and report['lockFormVisible'], report
+    else:
+        assert report['unlocked'], 'render requires an initialized and unlocked backend'
     print('PASS native VM render', view, theme, size or 'standard', flush=True)
     return report
 
 
 for view, theme, size in [
+    ('locked', 'dark', ''),
+    ('locked', 'light', 'portrait'),
     ('server', 'dark', ''),
     ('server', 'light', 'small'),
     ('credentials', 'light', ''),
